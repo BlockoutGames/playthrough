@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/BlockoutGames/playthrough/discussions/categories/q-a
+    about: Get help with setup, test specs, or using Playthrough.
+  - name: Discuss an idea
+    url: https://github.com/BlockoutGames/playthrough/discussions/categories/ideas
+    about: Get feedback on an idea before opening a feature request.
+  - name: Report a security vulnerability
+    url: https://github.com/BlockoutGames/playthrough/security/advisories/new
+    about: Send security findings privately to the maintainers.

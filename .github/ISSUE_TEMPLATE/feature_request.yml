@@ -1,0 +1,21 @@
+name: Feature request
+description: Request an improvement to the framework, tooling, or documentation.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the test or workflow and where you get stuck today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: Describe the behavior you want. A short example is welcome.
+  - type: textarea
+    id: workarounds
+    attributes:
+      label: Current workarounds
+      description: Share anything you have tried and where it falls short.
