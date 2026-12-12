@@ -1,0 +1,54 @@
+--!strict
+-- Playthrough: end-to-end tests for Roblox games. A spec file runs in a real Studio session (a
+-- server and 1 to 8 clients); tests run on the server and drive each client's screen with real
+-- input through locators, like Playwright.
+--
+--   local Playthrough = require("../DevPackages/Playthrough")
+--   local test, expect = Playthrough.test, Playthrough.expect
+--
+--   return Playthrough.spec({ clients = 1 }, function()
+--       test("the shop opens", function(session)
+--           local player = session:client(1)
+--           player:getByRole("button", { name = "Shop" }):click()
+--           expect(player:getByText("Coins")).toBeVisible()
+--       end)
+--   end)
+--
+-- Run them with the `playthrough` command (see the README).
+
+local Expect = require("@self/Expect")
+local Spec = require("@self/Spec")
+
+local Playthrough = {}
+
+Playthrough.version = "0.1.0"
+
+export type Options = Spec.Options
+export type ClientFunction = Spec.ClientFunction
+export type Expectation = Expect.Expectation
+
+-- Declares a spec file: its options (clients, timeouts) and a body that registers tests.
+Playthrough.spec = Spec.define
+
+-- test(name, fn), test(name, { timeout = 60 }, fn), test.skip, test.only, test.beforeAll,
+-- test.afterAll, test.beforeEach, test.afterEach. Each test receives the session.
+Playthrough.test = Spec.test
+
+-- expect(value) for plain values; expect(locator) for elements, retried until they pass;
+-- expect.poll(read) to retry a server-side read.
+Playthrough.expect = Expect.expect
+
+-- Code a test runs on one client with client:call(fn, ...). Declare it at the spec module's
+-- top level so every side knows its name.
+Playthrough.clientFunction = Spec.clientFunction
+
+-- Entry points of the harness scripts the runner adds to the test build.
+function Playthrough.runServer(folder: Instance)
+	require("@self/Server").run(folder)
+end
+
+function Playthrough.runClient(folder: Instance)
+	require("@self/Client").start(folder)
+end
+
+return Playthrough

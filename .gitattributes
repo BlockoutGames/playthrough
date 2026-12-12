@@ -1,0 +1,4 @@
+# Normalise line endings so every platform produces the same diffs.
+* text=auto eol=lf
+*.rbxl binary
+*.rbxm binary

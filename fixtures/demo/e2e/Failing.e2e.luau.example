@@ -1,0 +1,13 @@
+--!strict
+-- Rename to Failing.e2e.luau to see what a failure looks like: the message, the line, and the
+-- player's screen at that moment.
+
+local Playthrough = require("../DevPackages/Playthrough")
+local test, expect = Playthrough.test, Playthrough.expect
+
+return Playthrough.spec({ clients = 1 }, function()
+	test("this one fails on purpose", function(session)
+		local player = session:client(1)
+		expect(player:getByTestId("coins")).toHaveText("Coins: 99", { timeout = 2 })
+	end)
+end)

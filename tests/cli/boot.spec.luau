@@ -1,0 +1,53 @@
+--!strict
+local Playthrough = require("../../src/runtime")
+local boot = require("../../src/cli/boot")
+local test, expect = Playthrough.test, Playthrough.expect
+
+-- A result as Studio's log shows it: each chunk after Studio's own prefix.
+local function logged(json: string, size: number): string
+	local lines = { "2026-12-11T21:55:01Z,0.1,9594,6 [FLog::Output] Studio starting" }
+	local count = math.max(1, math.ceil(#json / size))
+	for index = 1, count do
+		local chunk = string.sub(json, (index - 1) * size + 1, index * size)
+		table.insert(
+			lines,
+			`2026-12-11T21:55:33Z,32.7,a09c,6,Info [FLog::CreatorOutput] {boot.MARKER}{index}/{count} {chunk}`
+		)
+	end
+	return table.concat(lines, "\r\n")
+end
+
+return Playthrough.spec(function()
+	test("a result split over several log lines is put back together", function()
+		local json = '{"file":"e2e/Shop.e2e.luau","tests":[{"name":"opens","status":"passed"}],"seconds":2}'
+		local found = boot.results(logged(json, 20))
+		expect(#found).toBe(1)
+		expect(found[1].file).toBe("e2e/Shop.e2e.luau")
+		expect(found[1].tests[1].status).toBe("passed")
+	end)
+
+	test("the boot script's own source echoed into the log is not a result", function()
+		local echo = `\tprint({string.format("%q", boot.MARKER)} .. index .. "/" .. count .. " " .. text)`
+		expect(boot.results(echo)).toEqual({})
+	end)
+
+	test("a result with a missing chunk is dropped, not misread", function()
+		local log = logged('{"file":"a","tests":[],"seconds":1}', 10)
+		local lines = string.split(log, "\r\n")
+		table.remove(lines, 3)
+		expect(boot.results(table.concat(lines, "\n"))).toEqual({})
+	end)
+
+	test("chunks stay under Studio's 1022-character log line", function()
+		expect(
+			boot.CHUNK + #"2026-12-11T21:55:33.790Z,32.790409,a09c,6,Info [FLog::CreatorOutput] " + #boot.MARKER + 12
+		).toBeLessThan(1022)
+	end)
+
+	test("the boot script carries the request and starts the right number of clients", function()
+		local source = boot.script({ file = "e2e/Shop.e2e.luau", path = { "e2e", "Shop.e2e" }, grep = "buys" })
+		expect(source).toContain('"file":"e2e/Shop.e2e.luau"')
+		expect(source).toContain("ExecuteMultiplayerTestAsync(clients, args)")
+		expect(source).toContain(`local size = {boot.CHUNK}`)
+	end)
+end)

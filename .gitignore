@@ -1,0 +1,10 @@
+# Playthrough's own work folder (test places, logs) and build output.
+.playthrough/
+build/
+Packages/
+DevPackages/
+sourcemap.json
+*.rbxl
+*.rbxm
+!fixtures/**/*.rbxm
+.env

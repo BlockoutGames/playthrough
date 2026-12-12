@@ -1,0 +1,164 @@
+--!strict
+-- Builds the test place: the game's own Rojo build, plus
+--   ReplicatedStorage.Playthrough.Root   the spec folder and the runtime, at the same relative
+--                                        paths they have in the repository, so a spec's
+--                                        require("../DevPackages/Playthrough") resolves in
+--                                        Roblox exactly as it does on disk;
+--   ServerScriptService.PlaythroughServer and StarterPlayerScripts.PlaythroughClient
+--                                        two lines each, starting the runtime's harness.
+-- The game's files are never changed: everything is written under .playthrough/.
+
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+local embedded = require("./embedded")
+local paths = require("./paths")
+
+local place = {}
+
+place.WORK = ".playthrough"
+
+type Mount = { segments: { string }, source: string }
+
+local function rojo(projectFile: string, output: string)
+	local ok, result = pcall(process.exec, "rojo", { "build", projectFile, "-o", output })
+	if not ok then
+		error(`could not run rojo ({result}); install it with Rokit and run playthrough from the project folder`, 0)
+	end
+	if not result.ok then
+		error(`rojo build {projectFile} failed:\n{result.stderr}{result.stdout}`, 0)
+	end
+end
+
+-- Where the runtime comes from: the project's own Wally install when it has one (so the specs
+-- and the harness share one copy), otherwise the copy built into this executable.
+function place.runtimeMount(runtime: string): (Mount, string)
+	local segments = paths.segments(runtime)
+	assert(#segments >= 1, "runtime must name the module specs require, e.g. DevPackages/Playthrough")
+	if fs.isFile(runtime .. ".luau") or fs.isFile(runtime .. ".lua") or fs.isDir(runtime) then
+		local parent = table.clone(segments)
+		table.remove(parent)
+		if #parent == 0 then
+			return { segments = segments, source = runtime }, "project"
+		end
+		return { segments = parent, source = table.concat(parent, "/") }, "project"
+	end
+	local files = embedded.runtime
+	if files == nil then
+		error(`no runtime at {runtime} and none built in; run from a bundled build (lune run bundle)`, 0)
+	end
+	local folder = paths.join(place.WORK, "runtime", segments[#segments])
+	if fs.isDir(folder) then
+		fs.removeDir(folder)
+	end
+	fs.writeDir(folder)
+	for name, source in files do
+		fs.writeFile(paths.join(folder, name), source)
+	end
+	return { segments = segments, source = folder }, "built-in"
+end
+
+-- A Rojo project whose root Folder holds each mount at its segments.
+local function mountProject(mounts: { Mount }): string
+	local tree: { [string]: any } = { ["$className"] = "Folder" }
+	for _, mount in mounts do
+		local node = tree
+		for index, name in mount.segments do
+			if index == #mount.segments then
+				if node[name] ~= nil then
+					error(`{table.concat(mount.segments, "/")} is mounted twice; keep specs and runtime apart`, 0)
+				end
+				-- Paths in a project file are relative to it; it lives in .playthrough/.
+				node[name] = { ["$path"] = paths.join("..", mount.source) }
+			else
+				node[name] = node[name] or { ["$className"] = "Folder" }
+				node = node[name]
+				if node["$path"] then
+					error(
+						`{table.concat(mount.segments, "/")} sits inside another mount; keep specs and runtime apart`,
+						0
+					)
+				end
+			end
+		end
+	end
+	return serde.encode("json", { name = "Root", tree = tree }, true)
+end
+
+local function harness(runtime: { string }, entry: string): string
+	local lines = {
+		"-- Added by Playthrough to the test build only. Starts the harness; does nothing outside a Playthrough session.",
+		'local folder = game:GetService("ReplicatedStorage"):WaitForChild("Playthrough")',
+		'local node = folder:WaitForChild("Root")',
+	}
+	for _, name in runtime do
+		table.insert(lines, `node = node:WaitForChild({string.format("%q", name)})`)
+	end
+	table.insert(lines, `require(node).{entry}(folder)`)
+	return table.concat(lines, "\n")
+end
+
+local function child(parent: any, className: string, name: string): any
+	local existing = parent:FindFirstChild(name)
+	if existing then
+		return existing
+	end
+	local created = roblox.Instance.new(className)
+	created.Name = name
+	created.Parent = parent
+	return created
+end
+
+export type Built = { file: string, runtimeFrom: string }
+
+-- Builds the test place and returns its path.
+function place.build(projectFile: string, specs: string, runtime: string): Built
+	if not fs.isFile(projectFile) then
+		error(`the Rojo project {projectFile} does not exist (set project in playthrough.toml)`, 0)
+	end
+	if not fs.isDir(place.WORK) then
+		fs.writeDir(place.WORK)
+	end
+	local gameFile = paths.join(place.WORK, "game.rbxl")
+	rojo(projectFile, gameFile)
+
+	local runtimeMount, runtimeFrom = place.runtimeMount(runtime)
+	local mounts = { { segments = paths.segments(specs), source = specs }, runtimeMount }
+	local mountFile = paths.join(place.WORK, "mount.project.json")
+	fs.writeFile(mountFile, mountProject(mounts))
+	local mountModel = paths.join(place.WORK, "mount.rbxm")
+	rojo(mountFile, mountModel)
+
+	local game = roblox.deserializePlace(fs.readFile(gameFile))
+	local root = roblox.deserializeModel(fs.readFile(mountModel))[1]
+	local replicated = game:GetService("ReplicatedStorage")
+	local old = replicated:FindFirstChild("Playthrough")
+	if old then
+		old:Destroy()
+	end
+	local folder = roblox.Instance.new("Folder")
+	folder.Name = "Playthrough"
+	folder.Parent = replicated
+	root.Name = "Root"
+	root.Parent = folder
+
+	local runtimePath = paths.segments(runtime)
+	local server = roblox.Instance.new("Script")
+	server.Name = "PlaythroughServer"
+	server.Source = harness(runtimePath, "runServer")
+	server.Parent = game:GetService("ServerScriptService")
+
+	local starterPlayer = game:GetService("StarterPlayer")
+	local scripts = child(starterPlayer, "StarterPlayerScripts", "StarterPlayerScripts")
+	local client = roblox.Instance.new("LocalScript")
+	client.Name = "PlaythroughClient"
+	client.Source = harness(runtimePath, "runClient")
+	client.Parent = scripts
+
+	local output = paths.join(place.WORK, "test.rbxl")
+	fs.writeFile(output, roblox.serializePlace(game))
+	return { file = output, runtimeFrom = runtimeFrom }
+end
+
+return place

@@ -1,0 +1,17 @@
+{
+	"name": "PlaythroughDemo",
+	"tree": {
+		"$className": "DataModel",
+		"TextChatService": {
+			"$properties": { "ChatVersion": "TextChatService" }
+		},
+		"ServerScriptService": {
+			"Demo": { "$path": "src/server/Demo.server.luau" }
+		},
+		"StarterPlayer": {
+			"StarterPlayerScripts": {
+				"Demo": { "$path": "src/client/Demo.client.luau" }
+			}
+		}
+	}
+}

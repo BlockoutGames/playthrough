@@ -1,0 +1,10 @@
+# Tools for developing Playthrough itself, pinned. Install with `rokit install`.
+# (Projects that use Playthrough add it with `rokit add BlockoutGames/playthrough`.)
+
+[tools]
+lune = "lune-org/lune@0.10.5"           # runs the CLI from source, the bundler and the unit specs
+rojo = "rojo-rbx/rojo@7.7.1"            # builds the self-test place
+stylua = "JohnnyMorganz/StyLua@2.5.2"   # formatter
+selene = "Kampfkarren/selene@0.32.0"    # linter
+luau-lsp = "JohnnyMorganz/luau-lsp@1.70.1" # strict type checking
+wally = "UpliftGames/wally@0.3.2"       # publishes the runtime package

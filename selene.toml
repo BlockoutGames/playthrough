@@ -1,0 +1,11 @@
+# Linter configuration (`lune run check`).
+std = "roblox"
+exclude = [".playthrough/**", "build/**", "Packages/**", "DevPackages/**"]
+
+[rules]
+shadowing = "warn"
+global_usage = "deny"
+deprecated = "deny"
+incorrect_standard_library_use = "deny"
+mixed_table = "warn"
+unused_variable = "warn"
