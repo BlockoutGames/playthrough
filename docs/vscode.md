@@ -40,6 +40,23 @@ with `--test` and its full name, so the rest of its file is skipped. The command
 the **Test Results** panel. A failed test shows its message at the failing line. Cancelling a
 run stops the command and every Studio it started.
 
+## Generating tests
+
+Like IntelliJ's for JUnit, from the module's code ([Generating tests](generating-tests.md)):
+
+| To                                | Do                                                                    |
+| --------------------------------- | --------------------------------------------------------------------- |
+| Go from a module to its tests     | **Ctrl+Shift+T** (**Cmd+Shift+T** on macOS) in the module. One spec opens; several are offered in a list, with **Generate tests** when some functions have none. |
+| Create a module's first spec      | **Ctrl+Shift+T**, then **Generate tests**, or **Playthrough: Generate Tests for This Module**. |
+| Go from a spec to its module      | **Ctrl+Shift+T** in the spec: the module it requires by path opens.   |
+| See which functions are tested    | The CodeLens over each exported function: **N tests** lists them; **Generate test** writes that function's tests and opens them. |
+| Write one test in a spec          | Type `test`: each untested function of the module the spec requires is offered as a whole test, its arguments as tab stops. |
+
+It all runs `playthrough inspect --json` and `playthrough generate --json`, so the editor, the
+command line and agents write the same tests. Results are kept per file version, and dropped when
+a spec is saved. CodeLenses show on saved files, since the CLI reads the file from disk. In Luau
+files, Ctrl+Shift+T takes the place of **Reopen Closed Editor**, which keeps it elsewhere.
+
 ## Coverage
 
 **Run with coverage** adds `--coverage`, then reads `lcov.info` from the coverage folder
@@ -87,5 +104,6 @@ project you open cannot stand in for `playthrough`.
 
 - One project per window. In a multi-root workspace, the first folder with a `playthrough.toml`
   is used.
+- Going from a spec to its module follows requires by path, not `require(script.Parent.X)`.
 - A `describe` block has no line of its own in `playthrough list`, so it sits at its first
   test's line. **Run Test at Cursor** on a block's `describe` line runs the test above it.

@@ -71,6 +71,16 @@
 				"category": "Playthrough"
 			},
 			{
+				"command": "playthrough.goToTest",
+				"title": "Go to Test or Create Test",
+				"category": "Playthrough"
+			},
+			{
+				"command": "playthrough.generateTest",
+				"title": "Generate Tests for This Module",
+				"category": "Playthrough"
+			},
+			{
 				"command": "playthrough.showReport",
 				"title": "Show Report",
 				"category": "Playthrough"
@@ -99,6 +109,14 @@
 				"command": "playthrough.toggleServe",
 				"title": "Toggle Serve",
 				"category": "Playthrough"
+			}
+		],
+		"keybindings": [
+			{
+				"command": "playthrough.goToTest",
+				"key": "ctrl+shift+t",
+				"mac": "cmd+shift+t",
+				"when": "editorTextFocus && (editorLangId == luau || editorLangId == lua)"
 			}
 		],
 		"configuration": {

@@ -29,6 +29,8 @@ server. This extension runs them all from the Testing view.
 - **Every spec in the Testing view**: Unit, Integration and End-to-end, down to each test.
 - **Run from anywhere**: the tree, the ▶ in the gutter, or a command.
 - **Failures at their line**: the message sits on the failing line and opens in a peek.
+- **Tests from your code**: Ctrl+Shift+T between a module and its tests, a CodeLens per function,
+  and whole tests offered as you type `test`.
 - **Coverage in the editor**: covered and missed lines, functions and branches.
 - **One-click Studio plugin link**: start `playthrough serve` from the status bar.
 - **`playthrough.toml` checking**: completion and errors for every setting.
@@ -79,6 +81,17 @@ is in the **Test Results** panel.
 </details>
 
 <details>
+<summary><b>Tests from your code</b></summary>
+<br>
+
+As IntelliJ does for JUnit. In a module, **Ctrl+Shift+T** opens its spec, or offers to generate
+one. In a spec, it goes back to the module. Each exported function has a CodeLens: **N tests**
+lists them, **Generate test** writes its tests, with arguments built from its types, edge cases
+and a TODO for each exact value. In a spec, type `test` to insert a whole test for a function of
+the module that has none, its arguments as tab stops.
+</details>
+
+<details>
 <summary><b>Coverage</b></summary>
 <br>
 
@@ -120,6 +133,8 @@ and press Tab.
 | **Run Current File**            | Runs the spec file open in the editor.              |
 | **Run Test at Cursor**          | Runs the test or `describe` block above the cursor. |
 | **Rerun Failed Tests**          | Runs only the tests that failed last time.          |
+| **Go to Test or Create Test**   | Ctrl+Shift+T: between a module and its specs.       |
+| **Generate Tests for This Module** | Writes tests for the module's untested functions. |
 | **Show Report**                 | Opens the HTML report in your browser.              |
 | **Set Up Project (init)**       | Adds `playthrough.toml` and an example spec.        |
 | **Check Setup (doctor)**        | Checks everything a run needs.                      |
