@@ -99,7 +99,13 @@ jobs:
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.vsix dist/Playthrough.rbxm --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        # A re-run of a release that got this far replaces its files rather than failing.
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip dist/*.vsix dist/Playthrough.rbxm --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.vsix dist/Playthrough.rbxm --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          fi
 
       - name: Move the major tag for the action
         env:
@@ -107,7 +113,11 @@ jobs:
         run: |
           major="v${VERSION%%.*}"
           git tag -f "$major" "$GITHUB_SHA"
-          git push -f origin "refs/tags/$major"
+          # The "Release tags" ruleset lets only admins write v* tags, so the job's token may be refused.
+          # The action still installs the newest $major.x.y release, so an older $major only lags in action.yml.
+          if ! git push -f origin "refs/tags/$major"; then
+            echo "::warning::Could not move $major (the Release tags ruleset allows admins only). An admin can run: git tag -f $major $GITHUB_REF_NAME^{} && git push -f origin refs/tags/$major"
+          fi
 
       - name: Container image
         env:
