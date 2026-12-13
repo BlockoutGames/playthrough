@@ -100,13 +100,12 @@ export function editorHref(root: string | undefined, file: string, line?: number
 }
 
 /**
- * The command that runs one test again, or "" when it cannot be quoted safely. Single quotes are
- * literal in POSIX shells and PowerShell alike; a quote (PowerShell also ends a string at the curly
- * ones), a control character or a line break has no escape both share, and the names come from the
- * report's data, so those get no command rather than a risky one.
+ * The command that runs one test again, or "" when it cannot be quoted safely. The names come from
+ * the report's data and no one quoting is safe in every shell (cmd ignores single quotes, fish reads
+ * backslashes in them), so only letters, digits and punctuation inert in all of them get a command.
  */
 export function rerun(kind: string, file: string, name: string): string {
-	if (/['\u2018-\u201b\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(file + name)) return "";
+	if (!/^[\p{L}\p{M}\p{N} _.\/:,()\[\]{}+=@#\u203a-]*$/u.test(file + name)) return "";
 	const command = kind === "unit" ? "test --unit" : kind === "integration" ? "test --integration" : "run";
 	return "playthrough " + command + " '" + file + "' --test '" + name + "'";
 }

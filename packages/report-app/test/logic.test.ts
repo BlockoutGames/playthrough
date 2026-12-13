@@ -28,8 +28,11 @@ test("kinds come unit, integration, end-to-end, then unknown ones by name", () =
 test("the command to run a test again names its level", () => {
 	assert.equal(rerun("unit", "a.spec.luau", "x"), "playthrough test --unit 'a.spec.luau' --test 'x'");
 	assert.equal(rerun("integration", "a.spec.luau", "x"), "playthrough test --integration 'a.spec.luau' --test 'x'");
-	// $, backticks and double quotes are literal inside single quotes in both shells.
-	assert.equal(rerun("end-to-end", "a.e2e.luau", 'say "$(hi)" `x`'), "playthrough run 'a.e2e.luau' --test 'say \"$(hi)\" `x`'");
+	assert.equal(rerun("end-to-end", "shop/a.e2e.luau", "shop › buys (x2), at 10:00"), "playthrough run 'shop/a.e2e.luau' --test 'shop › buys (x2), at 10:00'");
+	// Anything a shell could read: POSIX and PowerShell expansion, cmd metacharacters, fish escapes.
+	for (const bad of ["$(hi)", "`x`", 'say "hi"', "a & b", "a | b", "%PATH%", "a^b", "a!b", "a\\b", "a;b", "a<b"]) {
+		assert.equal(rerun("unit", "a.spec.luau", bad), "", bad);
+	}
 	assert.equal(rerun("unit", "a.spec.luau", "it's"), "");
 	assert.equal(rerun("unit", "a.spec.luau", "a\nb"), "");
 	assert.equal(rerun("unit", "a.spec.luau", "it\u2019s"), "");
