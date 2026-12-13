@@ -27,6 +27,7 @@ local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough
 | `actionTimeout` | `5`     | Seconds an action waits for its element, and a locator assertion retries.     |
 | `failOnErrors`  | `false` | Fail a test when the game logs an error while it runs (Roblox's own are ignored). |
 | `showChat`      | `false` | Keep Roblox's chat window and bar on screen. Hidden by default: they cover the top-left corner. |
+| `network`       | none    | Simulated latency, jitter and loss: `"3G"`, or `{ latency, jitter, loss }` ([Network conditions](#network-conditions)). |
 | `trace`         | `false` | Keep each failed test's commands and the screen after each ([Traces](cli.md#traces)). |
 | `recordRemotes` | `true`  | Record remote events for `remoteEvents` and `waitForRemoteEvent` ([Remote events](#remote-events)). |
 
@@ -146,6 +147,39 @@ end)
 Parts and prompts are passed from the server, so they must replicate to the client (anything in
 `Workspace` does, unless streaming has not sent it yet). To teleport instead of walk, move the
 character on the server: `player.player.Character:PivotTo(cframe)`.
+
+## Network conditions
+
+`network` in a spec's options runs its session through Studio's network simulator, so a test sees
+the game as a player on that connection does: a click's result arriving late, a remote's answer
+taking a third of a second.
+
+| Value                                   | Round trip, roughly | Loss       |
+| --------------------------------------- | ------------------- | ---------- |
+| `"LAN"`                                 | 16 ms               | none       |
+| `"Wired"`                               | 50 ms               | none       |
+| `"WiFi"`                                | 60 ms               | 0.2–0.3 %  |
+| `"4G"`                                  | 100 ms              | 0.4–0.5 %  |
+| `"3G"`                                  | 330 ms, uneven      | 0.5 %      |
+| `{ latency = 200, jitter = 50, loss = 0.2 }` | twice `latency`, each way the same | as given |
+
+`latency` and `jitter` are milliseconds each way, up to 500; `loss` is a percent, up to 0.5 (Studio
+simulates no more). A value out of range fails the spec as it loads instead of being cut.
+
+```luau
+return Playthrough.spec({ clients = 1, network = "3G" }, function()
+	test("the buy button waits for the server on a slow connection", function(session)
+		local player = session:client(1)
+		player:getByRole("button", { name = "Buy" }):click()
+		expect(player:getByRole("button", { name = "Buy" })).toBeDisabled()
+		expect(player:getByText("Sword owned")).toBeVisible()
+	end)
+end)
+```
+
+Studio keeps its simulator settings across restarts, so Playthrough notes yours before a spec and
+puts them back after it. If Studio is stopped in between (a timeout), the next run puts them back
+before anything else.
 
 ## Remote events
 

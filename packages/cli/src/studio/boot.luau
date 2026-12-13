@@ -11,10 +11,23 @@ local serde = require("@lune/serde")
 local boot = {}
 
 boot.MARKER = "PLAYTHROUGH_RESULT "
+-- Printed around a run with network conditions: the values before, and that they are back.
+boot.NETWORK_BEFORE = "PLAYTHROUGH_NETWORK_BEFORE "
+boot.NETWORK_RESTORED = "PLAYTHROUGH_NETWORK_RESTORED"
+-- Printed when a run put back the values an earlier, stopped run left applied.
+boot.NETWORK_RESET = "PLAYTHROUGH_NETWORK_RESET"
 -- Studio cuts log lines at 1022 characters, its own prefix included.
 boot.CHUNK = 800
 
-export type Request = { file: string, path: { string }, grep: string?, coverage: boolean?, trace: boolean? }
+export type Request = {
+	file: string,
+	path: { string },
+	grep: string?,
+	coverage: boolean?,
+	trace: boolean?,
+	-- Network values an earlier, stopped run left applied: put back before anything else.
+	restoreNetwork: { [string]: number }?,
+}
 
 function boot.script(request: Request): string
 	local payload = serde.encode("json", request)
@@ -25,6 +38,13 @@ function boot.script(request: Request): string
 		'local StudioTestService = game:GetService("StudioTestService")',
 		'local ReplicatedStorage = game:GetService("ReplicatedStorage")',
 		`local request = HttpService:JSONDecode([==[{payload}]==])`,
+		"if request.restoreNetwork then",
+		"	local net = settings().Network",
+		"	for key, value in request.restoreNetwork do",
+		"		net[key] = value",
+		"	end",
+		`	print({string.format("%q", boot.NETWORK_RESET)})`,
+		"end",
 		-- In chunks of a few KB, numbered, so no log line is long enough to be cut.
 		"local function emit(result)",
 		"	local text = HttpService:JSONEncode(result)",
@@ -50,6 +70,26 @@ function boot.script(request: Request): string
 		'	return fail(if loaded then "the spec module does not return Playthrough.spec(...)" else "the spec failed to load: " .. tostring(spec))',
 		"end",
 		"local clients = spec.options.clients or 1",
+		-- Studio keeps these settings across restarts: note the values before, put them back after.
+		"local networkBefore = nil",
+		"if spec.network then",
+		"	local net = settings().Network",
+		"	networkBefore = {}",
+		"	for key, value in spec.network do",
+		"		networkBefore[key] = net[key]",
+		"		net[key] = value",
+		"	end",
+		`	print({string.format("%q", boot.NETWORK_BEFORE)} .. HttpService:JSONEncode(networkBefore))`,
+		"end",
+		"local function restoreNetwork()",
+		"	if networkBefore then",
+		"		local net = settings().Network",
+		"		for key, value in networkBefore do",
+		"			net[key] = value",
+		"		end",
+		`		print({string.format("%q", boot.NETWORK_RESTORED)})`,
+		"	end",
+		"end",
 		"local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, coverage = request.coverage, trace = request.trace }",
 		"local function start()",
 		"	return pcall(function()",
@@ -64,6 +104,7 @@ function boot.script(request: Request): string
 		"	task.wait(3)",
 		"	ok, result = start()",
 		"end",
+		"restoreNetwork()",
 		"if not ok then",
 		'	fail("Studio could not start the test: " .. tostring(result))',
 		"elseif result == nil then",
@@ -109,6 +150,35 @@ function boot.results(log: string): { any }
 		end
 	end
 	return found
+end
+
+-- The network values a run applied and did not put back (Studio was stopped in between), from
+-- its log; nil when it applied none or restored them. The echo of the boot script's own source
+-- also holds the markers, followed by a quote, so only the printed forms count.
+function boot.unrestoredNetwork(log: string): { [string]: number }?
+	local before: { [string]: number }? = nil
+	for line in string.gmatch(log, "[^\r\n]+") do
+		local start = string.find(line, boot.NETWORK_BEFORE .. "{", 1, true)
+		if start then
+			local ok, decoded = pcall(function()
+				return serde.decode("json", string.sub(line, start + #boot.NETWORK_BEFORE))
+			end)
+			before = if ok then decoded else nil
+		elseif string.match(line, boot.NETWORK_RESTORED .. "%s*$") then
+			before = nil
+		end
+	end
+	return before
+end
+
+-- Whether a run put back values an earlier, stopped run left applied.
+function boot.networkReset(log: string): boolean
+	for line in string.gmatch(log, "[^%c]+") do
+		if string.match(line, boot.NETWORK_RESET .. "%s*$") then
+			return true
+		end
+	end
+	return false
 end
 
 return boot

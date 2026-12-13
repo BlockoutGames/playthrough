@@ -3,6 +3,7 @@
 -- own Studio session, several side by side with --workers, and reports as each file finishes.
 
 local fs = require("@lune/fs")
+local serde = require("@lune/serde")
 local task = require("@lune/task")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 local args = require("../util/args")
@@ -18,6 +19,8 @@ local prepare = require("../coverage/prepare")
 local studio = require("../studio/studio")
 local terminal = require("../report/terminal")
 local traceReport = require("../report/trace")
+
+local NETWORK_RESTORE = paths.join(place.WORK, "network-restore.json")
 
 return {
 	name = "run",
@@ -82,6 +85,14 @@ return {
 				else "s"} (runtime: {built.runtimeFrom})\n`
 		)
 
+		-- Network values a stopped run left applied in Studio (which keeps them across restarts):
+		-- each launch puts them back first, until one says it did.
+		local pending: { [string]: number }? = nil
+		if fs.isFile(NETWORK_RESTORE) then
+			local ok, decoded = pcall(serde.decode, "json" :: "json", fs.readFile(NETWORK_RESTORE))
+			pending = if ok then decoded else nil
+		end
+
 		-- One run of one spec file in its own Studio session.
 		local function attempt(spec: discover.SpecFile, placeFile: string): terminal.FileResult
 			local name = string.gsub(spec.file, "[^%w]+", "-")
@@ -95,10 +106,21 @@ return {
 					grep = grep,
 					coverage = measuring,
 					trace = parsed.flags.trace == true,
+					restoreNetwork = pending,
 				})
 			)
 			local fileStarted = os.clock()
 			local outcome = studio.run(executable, placeFile, bootFile, logFile, timeout)
+			if pending and boot.networkReset(outcome.log) then
+				pending = nil
+			end
+			-- Kept as the first values seen: a later stopped run would only record these again.
+			pending = pending or boot.unrestoredNetwork(outcome.log)
+			if pending then
+				fs.writeFile(NETWORK_RESTORE, serde.encode("json", pending))
+			elseif fs.isFile(NETWORK_RESTORE) then
+				fs.removeFile(NETWORK_RESTORE)
+			end
 			local found = boot.results(outcome.log)
 			if parsed.flags.keep then
 				fs.writeFile(logFile, outcome.log)

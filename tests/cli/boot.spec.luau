@@ -50,4 +50,26 @@ return Playthrough.spec(function()
 		expect(source).toContain("ExecuteMultiplayerTestAsync(clients, args)")
 		expect(source).toContain(`local size = {boot.CHUNK}`)
 	end)
+
+	test("network values applied and not put back are found in the log; restored ones are not", function()
+		local prefix = "2026-12-12T04:19:28Z,3.8,74e0,6,Info [FLog::CreatorOutput] "
+		-- Studio echoes the boot script's source too: its marker lines must not count.
+		local echo = prefix .. 'print("PLAYTHROUGH_NETWORK_BEFORE " .. HttpService:JSONEncode(networkBefore))'
+		local before = prefix .. 'PLAYTHROUGH_NETWORK_BEFORE {"InboundNetworkMinDelayMs":20}'
+		local restored = prefix .. "PLAYTHROUGH_NETWORK_RESTORED"
+		local echoRestored = prefix .. 'print("PLAYTHROUGH_NETWORK_RESTORED")'
+		local left = boot.unrestoredNetwork(table.concat({ echo, echoRestored, before }, "\n"))
+		expect(left).toEqual({ InboundNetworkMinDelayMs = 20 })
+		expect(boot.unrestoredNetwork(table.concat({ echo, before, restored }, "\n"))).toBeNil()
+		expect(boot.unrestoredNetwork(echo)).toBeNil()
+		expect(boot.networkReset(prefix .. "PLAYTHROUGH_NETWORK_RESET")).toBe(true)
+		expect(boot.networkReset(prefix .. 'print("PLAYTHROUGH_NETWORK_RESET")')).toBe(false)
+	end)
+
+	test("a request to put network values back comes first in the script", function()
+		local source = boot.script({ file = "a", path = { "a" }, restoreNetwork = { InboundNetworkMinDelayMs = 0 } })
+		local reset = string.find(source, "request.restoreNetwork", 1, true) :: number
+		local spec = string.find(source, "local loaded, spec", 1, true) :: number
+		expect(reset).toBeLessThan(spec)
+	end)
 end)

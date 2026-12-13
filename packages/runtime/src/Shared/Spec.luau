@@ -5,6 +5,8 @@
 -- effects, so the launcher (to read `clients`) and each client (to find its client functions)
 -- can require it too. Pure: Lune runs unit specs with this same module.
 
+local Conditions = require("./Conditions")
+
 local Spec = {}
 
 export type Options = {
@@ -15,6 +17,7 @@ export type Options = {
 	showChat: boolean?, -- keep Roblox's chat window and bar on screen (default false: hidden)
 	recordRemotes: boolean?, -- record remote events for session:remoteEvents (default true)
 	trace: boolean?, -- keep a failed test's commands and the screen after each (default false)
+	network: (string | Conditions.Custom)?, -- simulated latency, jitter and loss: "3G", or a table
 }
 
 export type TestOptions = { timeout: number?, skip: boolean?, only: boolean? }
@@ -48,6 +51,7 @@ export type Definition = {
 	options: Options,
 	body: () -> (),
 	collect: (definition: Definition) -> Collected,
+	network: Conditions.Values?, -- the network option, resolved; applied by the launcher
 }
 
 -- The separator between describe names and the test's own in a full name.
@@ -116,9 +120,17 @@ function Spec.define(options: Options | (() -> ()) | nil, body: (() -> ())?): De
 		clients == nil or (type(clients) == "number" and clients >= 1 and clients <= 8 and clients % 1 == 0),
 		"spec option clients must be a whole number from 1 to 8"
 	)
+	-- Checked here, so a bad value fails the spec as it loads; the launcher applies the result.
+	local network = if resolvedOptions.network ~= nil then Conditions.resolve(resolvedOptions.network) else nil
 	-- The definition carries this module's collect, so a runner that loaded a different copy of
 	-- the runtime still collects into the copy the spec's `test` registers with.
-	return { kind = "PlaythroughSpec", options = resolvedOptions, body = resolvedBody, collect = Spec.collect }
+	return {
+		kind = "PlaythroughSpec",
+		options = resolvedOptions,
+		body = resolvedBody,
+		collect = Spec.collect,
+		network = network,
+	}
 end
 
 local function fullName(scope: Scope, title: string): string

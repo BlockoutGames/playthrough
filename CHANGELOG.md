@@ -27,6 +27,8 @@ Every notable change to Playthrough. The format follows
 - Argon as well as Rojo builds the test place: `builder = "argon"` in `playthrough.toml`.
 - An agent skill (`skills/playthrough/SKILL.md`) that `init` installs for Claude Code, Codex and
   other agents ([AI agents](docs/ai.md)).
+- Network conditions: `network = "3G"` (or `{ latency, jitter, loss }`) in a spec runs it through
+  Studio's network simulator; Studio's own settings are put back after, even after a timeout.
 - Traces (`--trace`, or `trace = true` in a spec): each failed test's commands with the screen
   after each, in `.playthrough/trace.html` and the JSON results.
 - `expect.soft`: a failure is recorded and the test goes on, then fails at its end with every
