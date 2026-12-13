@@ -8,6 +8,7 @@ mounts it into the test place, and loads its shared half in Lune for unit specs.
 src/
   init.luau     The public API: spec, test, describe, expect, clientFunction, the harness entry points
   Shared/       Pure: runs in Roblox and in Lune
+  Roblox/       Engine code both harnesses use
   Server/       The server harness: runs a spec file in a Studio session
   Client/       The client harness: carries out the server's commands on a player's screen
 ```
@@ -20,9 +21,10 @@ src/
 | `Shared/Locator.luau`  | Locators: recipes for elements, sent to a client to resolve                 |
 | `Shared/Protocol.luau` | The names, messages and result shapes the pieces agree on                   |
 | `Shared/Values.luau`   | Formatting, deep comparison and text matching                               |
+| `Roblox/Network.luau`  | Recording remote events, and finding a remote a test names                  |
 | `Server/Harness.luau`  | Entry: loads the spec, waits for players, runs it, ends the test            |
-| `Server/Session.luau`  | What a test receives: clients, `addClients`, `waitFor`, `step`, the channel |
-| `Server/ClientHandle.luau` | One player as a test sees it: locators, keyboard, mouse, `call`, `leave` |
+| `Server/Session.luau`  | What a test receives: clients, `addClients`, `waitFor`, `step`, remote events, the channel |
+| `Server/ClientHandle.luau` | One player as a test sees it: locators, keyboard, mouse, `call`, remotes, `leave` |
 | `Server/Logs.luau`     | The game's errors and warnings during a run                                 |
 | `Client/Harness.luau`  | Entry: readies the screen, answers commands                                 |
 | `Client/Commands.luau` | The command table                                                           |

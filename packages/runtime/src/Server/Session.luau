@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local StudioTestService = game:GetService("StudioTestService")
 local ClientHandle = require("./ClientHandle")
 local Expect = require("../Shared/Expect")
+local Network = require("../Roblox/Network")
 local Protocol = require("../Shared/Protocol")
 
 local Session = {}
@@ -28,6 +29,9 @@ export type Session = typeof(setmetatable(
 		_specPath: { string },
 		_steps: { Protocol.StepTiming },
 		_left: { [Player]: boolean },
+		_network: Network.Recorder?,
+		_testStarted: number,
+		_handedOut: { [string]: number },
 	},
 	Session
 ))
@@ -48,6 +52,9 @@ function Session.new(
 		_specPath = specPath,
 		_steps = {},
 		_left = {},
+		_network = nil,
+		_testStarted = 0,
+		_handedOut = {},
 	}, Session) :: any
 
 	channel.OnServerEvent:Connect(function(player, message)
@@ -66,7 +73,8 @@ function Session.new(
 			end
 		elseif message.kind == "log" then
 			local handle = self:_handleOf(player)
-			onLog(`client {if handle then handle.index else "?"}`, tostring(message.level), tostring(message.message))
+			local log = message :: Protocol.Log
+			onLog(`client {if handle then handle.index else "?"}`, tostring(log.level), tostring(log.message))
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
@@ -132,6 +140,62 @@ function Session.step(self: Session, name: string, body: () -> ())
 	local started = os.clock()
 	body()
 	table.insert(self._steps, { name = name, seconds = os.clock() - started })
+end
+
+-- A remote event as a test sees it: `at` is seconds since the test started.
+export type RecordedEvent = { remote: string, path: string, client: number?, args: { any }, at: number }
+
+local function relative(events: { Network.Event }, since: number): { RecordedEvent }
+	local list = {}
+	for _, event in events do
+		table.insert(list, {
+			remote = event.remote,
+			path = event.path,
+			client = event.client,
+			args = event.args,
+			at = event.at - since,
+		})
+	end
+	return list
+end
+
+-- Starts recording what clients send the server (the harness calls it once the players are in).
+function Session.startRecording(self: Session)
+	self._network = Network.record(self._channel, function(remote)
+		return (remote :: RemoteEvent).OnServerEvent
+	end, function(player: Player, ...)
+		local handle = self:_handleOf(player)
+		return if handle then handle.index else nil, table.pack(...)
+	end)
+end
+
+-- The remote events clients sent the server since this test started, of one remote (its Name or
+-- full path) or all. Each has the remote's name and path, the client's number, the arguments,
+-- and `at`, seconds into the test.
+function Session.remoteEvents(self: Session, name: string?): { RecordedEvent }
+	local network = self._network
+	if not network then
+		error("remote events are not recorded in this spec (recordRemotes = false)", 2)
+	end
+	return relative(Network.filter(network.events, self._testStarted, name), self._testStarted)
+end
+
+-- Waits for a remote event of a remote and returns it: the first of this test on the first call,
+-- the next one on each later call. An event that came in before the call counts, so
+-- `click()` then `waitForRemoteEvent` does not miss what the click sent.
+function Session.waitForRemoteEvent(self: Session, name: string, options: { timeout: number? }?): RecordedEvent
+	local wanted = (self._handedOut[name] or 0) + 1
+	local timeout = (options and options.timeout) or self._actionTimeout
+	local deadline = os.clock() + timeout
+	repeat
+		local events = self:remoteEvents(name)
+		if #events >= wanted then
+			self._handedOut[name] = wanted
+			return events[wanted]
+		end
+		task.wait()
+	until os.clock() >= deadline
+	return Expect.fail(`no {name} remote event arrived within {timeout}s ({wanted - 1} already seen)`)
 end
 
 -- Sends a command to one client and waits for its reply; a refusal or a failed assertion fails

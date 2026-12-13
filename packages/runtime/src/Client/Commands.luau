@@ -6,6 +6,7 @@ local StudioTestService = game:GetService("StudioTestService")
 local Actions = require("./Actions")
 local Input = require("./Input")
 local Matchers = require("./Matchers")
+local Network = require("../Roblox/Network")
 local Protocol = require("../Shared/Protocol")
 local Reads = require("./Reads")
 local Snapshot = require("./Snapshot")
@@ -26,8 +27,11 @@ local function findSpec(root: Instance, path: { string }): ModuleScript
 	return node :: ModuleScript
 end
 
+-- What the harness shares with the commands: the recorder of what the server sent.
+export type State = { network: Network.Recorder? }
+
 -- The handlers, given the folder the specs were copied into (Playthrough.Root).
-function Commands.new(root: Instance): { [string]: Handler }
+function Commands.new(root: Instance, state: State): { [string]: Handler }
 	return {
 		action = function(args)
 			return Actions.run(args.action, args.steps, args.params or {}, args.timeout)
@@ -83,6 +87,22 @@ function Commands.new(root: Instance): { [string]: Handler }
 			local fn = Spec.findClientFunction(args.name)
 			assert(fn, `no client function {string.format("%q", args.name)} in {table.concat(args.spec, "/")}`)
 			return table.pack(fn(table.unpack(args.params, 1, args.params.n)))
+		end,
+		fireServer = function(args)
+			local remote = Network.find(args.remote) :: RemoteEvent
+			remote:FireServer(table.unpack(args.args, 1, args.args.n))
+			return nil
+		end,
+		invokeServer = function(args)
+			local remote = Network.find(args.remote, "RemoteFunction") :: RemoteFunction
+			return table.pack(remote:InvokeServer(table.unpack(args.args, 1, args.args.n)))
+		end,
+		remoteEvents = function(args)
+			local network = state.network
+			if not network then
+				error("remote events are not recorded in this spec (recordRemotes = false)", 0)
+			end
+			return Network.filter(network.events, args.since, args.name)
 		end,
 		-- What this client's instrumented code counted (a run with --coverage).
 		coverage = function()

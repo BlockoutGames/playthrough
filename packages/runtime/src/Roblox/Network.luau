@@ -1,0 +1,132 @@
+--!strict
+-- Records remote events on one side of the session: what clients send the server (on the
+-- server) or what the server sends a client (on that client), for `session:remoteEvents` and
+-- `client:remoteEvents`. Times are the server's clock (workspace:GetServerTimeNow), which every
+-- side shares, so a test can ask for what happened since it started.
+--
+-- Roblox queues an event fired before anything listens and hands the queue to the first
+-- listener. So the recorder starts only once the session is ready (the game's own scripts have
+-- connected by then), and listens to a remote added later only after LATE_DELAY seconds: it
+-- never takes queued events from the game.
+--
+-- Not in Shared/: it uses the engine. Used by the server and the client harness alike.
+
+local Network = {}
+
+local LATE_DELAY = 1
+local MAX_EVENTS = 2000
+
+export type Event = {
+	remote: string, -- the remote's Name
+	path: string, -- its full name: "ReplicatedStorage.Remotes.Buy"
+	client: number?, -- on the server: which client sent it
+	args: { any },
+	at: number, -- server time when it arrived
+}
+
+export type Recorder = {
+	events: { Event },
+	stop: () -> (),
+}
+
+local function isRemoteEvent(instance: Instance): boolean
+	return instance:IsA("RemoteEvent") or instance:IsA("UnreliableRemoteEvent")
+end
+
+-- Starts recording. `connect` returns the remote's signal to listen to (OnServerEvent or
+-- OnClientEvent); `describe` turns the signal's arguments into who sent it and the arguments.
+function Network.record(
+	skip: Instance,
+	signalOf: (remote: Instance) -> RBXScriptSignal,
+	describe: (...any) -> (number?, { any })
+): Recorder
+	local events: { Event } = {}
+	local connections: { RBXScriptConnection } = {}
+	local watched: { [Instance]: boolean } = {}
+
+	local function watch(remote: Instance)
+		if watched[remote] or remote == skip or remote.Parent == nil then
+			return
+		end
+		watched[remote] = true
+		table.insert(
+			connections,
+			signalOf(remote):Connect(function(...)
+				if #events >= MAX_EVENTS then
+					return
+				end
+				local client, args = describe(...)
+				table.insert(events, {
+					remote = remote.Name,
+					path = remote:GetFullName(),
+					client = client,
+					args = args,
+					at = workspace:GetServerTimeNow(),
+				})
+			end)
+		)
+	end
+
+	local ok, descendants = pcall(game.GetDescendants, game)
+	for _, instance in if ok then descendants else {} do
+		if isRemoteEvent(instance) then
+			watch(instance)
+		end
+	end
+	table.insert(
+		connections,
+		game.DescendantAdded:Connect(function(instance)
+			if isRemoteEvent(instance) then
+				task.delay(LATE_DELAY, watch, instance)
+			end
+		end)
+	)
+
+	return {
+		events = events,
+		stop = function()
+			for _, connection in connections do
+				connection:Disconnect()
+			end
+		end,
+	}
+end
+
+-- The events at or after `since` whose remote is called `name` (its Name or full path), or all.
+function Network.filter(events: { Event }, since: number, name: string?): { Event }
+	local found = {}
+	for _, event in events do
+		if event.at >= since and (name == nil or event.remote == name or event.path == name) then
+			table.insert(found, event)
+		end
+	end
+	return found
+end
+
+-- The remote a test names, by full path ("ReplicatedStorage.Remotes.Buy") or by a Name only one
+-- remote in the game has.
+function Network.find(name: string, className: string?): Instance
+	local matches = {}
+	local ok, descendants = pcall(game.GetDescendants, game)
+	for _, instance in if ok then descendants else {} do
+		local kind = if className then instance:IsA(className) else isRemoteEvent(instance)
+		if kind and (instance.Name == name or instance:GetFullName() == name) then
+			table.insert(matches, instance)
+		end
+	end
+	if #matches == 0 then
+		error(`no {className or "RemoteEvent"} named {string.format("%q", name)}`, 0)
+	elseif #matches > 1 then
+		local paths = {}
+		for _, instance in matches do
+			table.insert(paths, instance:GetFullName())
+		end
+		error(
+			`{#matches} remotes are named {string.format("%q", name)}; use the full path: {table.concat(paths, ", ")}`,
+			0
+		)
+	end
+	return matches[1]
+end
+
+return Network

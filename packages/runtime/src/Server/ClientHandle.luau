@@ -111,6 +111,29 @@ function ClientHandle.call(self: ClientHandle, fn: Spec.ClientFunction, ...: any
 	return table.unpack(results, 1, results.n)
 end
 
+-- Fires a RemoteEvent from this client, as a modified client could: to test the server's checks.
+-- `remote` is the full path ("ReplicatedStorage.Remotes.Buy") or a Name only one remote has.
+function ClientHandle.fireServer(self: ClientHandle, remote: string, ...: any)
+	self:_send("fireServer", { remote = remote, args = table.pack(...) })
+end
+
+-- Invokes a RemoteFunction from this client and returns what the server returned.
+function ClientHandle.invokeServer(self: ClientHandle, remote: string, ...: any): ...any
+	local results = self:_send("invokeServer", { remote = remote, args = table.pack(...) })
+	return table.unpack(results, 1, results.n)
+end
+
+-- The remote events the server sent this client since the test started, of one remote or all;
+-- `at` is seconds into the test.
+function ClientHandle.remoteEvents(self: ClientHandle, name: string?): { any }
+	local since = self._session._testStarted
+	local events = self:_send("remoteEvents", { name = name, since = since })
+	for _, event in events do
+		event.at -= since
+	end
+	return events
+end
+
 -- Disconnects this player from the test and waits until the server sees them leave.
 function ClientHandle.leave(self: ClientHandle)
 	self:_send("leave", {})

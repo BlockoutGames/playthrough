@@ -5,6 +5,7 @@
 
 local LogService = game:GetService("LogService")
 local Commands = require("./Commands")
+local Network = require("../Roblox/Network")
 local Protocol = require("../Shared/Protocol")
 local Screen = require("./Screen")
 local Snapshot = require("./Snapshot")
@@ -27,7 +28,8 @@ function Harness.start(folder: Instance)
 		return
 	end
 	Screen.followChatOption(folder)
-	local handlers = Commands.new(folder:WaitForChild(Protocol.ROOT))
+	local state: Commands.State = { network = nil }
+	local handlers = Commands.new(folder:WaitForChild(Protocol.ROOT), state)
 
 	LogService.MessageOut:Connect(function(message, kind)
 		if kind == Enum.MessageType.MessageError or kind == Enum.MessageType.MessageWarning then
@@ -63,6 +65,14 @@ function Harness.start(folder: Instance)
 	end)
 
 	Screen.waitForTopbar()
+	-- Started now, after the game's own scripts have connected their remotes (see Network.luau).
+	if folder:GetAttribute(Protocol.RECORD_REMOTES) ~= false then
+		state.network = Network.record(channel, function(remote)
+			return (remote :: RemoteEvent).OnClientEvent
+		end, function(...)
+			return nil, table.pack(...)
+		end)
+	end
 	local ready: Protocol.Ready = { kind = "ready" }
 	channel:FireServer(ready)
 end

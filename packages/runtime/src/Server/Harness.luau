@@ -82,6 +82,7 @@ function Harness.run(folder: Instance)
 	end
 	local options: Spec.Options = definition.options
 	folder:SetAttribute(Protocol.SHOW_CHAT, options.showChat == true)
+	folder:SetAttribute(Protocol.RECORD_REMOTES, options.recordRemotes ~= false)
 	session._actionTimeout = options.actionTimeout or DEFAULT_ACTION_TIMEOUT
 	-- The definition's own collect: the spec may have required a different copy of the runtime.
 	local collectedOk, collected = pcall(definition.collect or Spec.collect, definition)
@@ -96,6 +97,10 @@ function Harness.run(folder: Instance)
 		return finish()
 	end
 
+	if options.recordRemotes ~= false then
+		session:startRecording()
+	end
+
 	local logsBefore = 0
 	result.tests = Runner.run(collected, {
 		scheduler = scheduler,
@@ -105,6 +110,8 @@ function Harness.run(folder: Instance)
 		chunkName = module:GetFullName(),
 		onTestStart = function(_, test)
 			session._steps = test.steps
+			session._testStarted = workspace:GetServerTimeNow()
+			session._handedOut = {}
 			logsBefore = #logs.entries
 		end,
 		onTestEnd = function(_, test)

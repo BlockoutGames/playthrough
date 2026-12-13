@@ -1,5 +1,6 @@
 --!strict
--- The demo game's server: a shared counter only the server changes, and a greeting it filters.
+-- The demo game's server: a shared counter only the server changes, a message back to the player
+-- who collected, and a remote function that answers a player's coin count.
 -- Small on purpose; it exists so Playthrough's own specs have a real game to drive.
 
 local Players = game:GetService("Players")
@@ -10,7 +11,17 @@ remotes.Name = "DemoRemotes"
 local collect = Instance.new("RemoteEvent")
 collect.Name = "Collect"
 collect.Parent = remotes
+local collected = Instance.new("RemoteEvent")
+collected.Name = "Collected"
+collected.Parent = remotes
+local getCoins = Instance.new("RemoteFunction")
+getCoins.Name = "GetCoins"
+getCoins.Parent = remotes
 remotes.Parent = ReplicatedStorage
+
+getCoins.OnServerInvoke = function(player: Player): number
+	return (player:GetAttribute("Coins") :: number?) or 0
+end
 
 -- The total lives on ReplicatedStorage as an attribute, so every client sees the same number.
 ReplicatedStorage:SetAttribute("Total", 0)
@@ -19,6 +30,7 @@ collect.OnServerEvent:Connect(function(player: Player)
 	local coins = (player:GetAttribute("Coins") :: number?) or 0
 	player:SetAttribute("Coins", coins + 1)
 	ReplicatedStorage:SetAttribute("Total", (ReplicatedStorage:GetAttribute("Total") :: number) + 1)
+	collected:FireClient(player, coins + 1)
 end)
 
 Players.PlayerAdded:Connect(function(player)

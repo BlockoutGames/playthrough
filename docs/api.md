@@ -27,6 +27,7 @@ local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough
 | `actionTimeout` | `5`     | Seconds an action waits for its element, and a locator assertion retries.     |
 | `failOnErrors`  | `false` | Fail a test when the game logs an error while it runs (Roblox's own are ignored). |
 | `showChat`      | `false` | Keep Roblox's chat window and bar on screen. Hidden by default: they cover the top-left corner. |
+| `recordRemotes` | `true`  | Record remote events for `remoteEvents` and `waitForRemoteEvent` ([Remote events](#remote-events)). |
 
 ## `test`
 
@@ -80,6 +81,8 @@ The value every test and hook receives.
 | `session:addClients(count)`                 | Adds players to the running session, waits until they are ready, returns their clients. |
 | `session:waitFor(check, { timeout?, message? })` | Calls `check()` every frame until it returns a truthy value, and returns that value. |
 | `session:step(name, fn)`                    | Runs `fn` as a named step, listed with its time when the test fails.   |
+| `session:remoteEvents(name?)`               | The remote events clients sent the server during this test, of one remote or all. |
+| `session:waitForRemoteEvent(name, { timeout? })` | The first event of that remote this test, then the next one on each later call. |
 
 ## Client
 
@@ -106,10 +109,46 @@ the answer.
 | `client:snapshot()`                               | The screen as text, as shown in failure reports.                |
 | `client:call(clientFunction, ...)`                | Runs a client function on this player and returns its results.  |
 | `client:leave()`                                  | Disconnects the player and waits until the server sees it.      |
+| `client:fireServer(remote, ...)`                  | Fires a `RemoteEvent` from this player, as a modified client could. |
+| `client:invokeServer(remote, ...)`                | Invokes a `RemoteFunction` from this player and returns the server's answer. |
+| `client:remoteEvents(name?)`                      | The remote events the server sent this player during this test. |
 
 Key names are `Enum.KeyCode` names (`"Return"`, `"LeftShift"`, `"F"`), single characters, or the
 aliases `ctrl`, `control`, `shift`, `alt`, `enter`, `space` and `esc`. Roblox does not let tests
 press keys bound to its own menus.
+
+## Remote events
+
+Playthrough records every `RemoteEvent` and `UnreliableRemoteEvent` in the game: on the server,
+what each client sent; on each client, what the server sent it. A test sees only the events of
+its own run. Each event is a table:
+
+| Field    | Is                                                                  |
+| -------- | ------------------------------------------------------------------- |
+| `remote` | The remote's `Name`.                                                |
+| `path`   | Its full name: `"ReplicatedStorage.Remotes.Buy"`.                   |
+| `client` | On `session:remoteEvents`, the number of the client that sent it.   |
+| `args`   | The arguments, as they arrived.                                     |
+| `at`     | Seconds since the test started.                                     |
+
+A remote is named by its `Name`, or by its full path when two share a name.
+
+```luau
+test("a purchase sends one request, and the server refuses a forged price", function(session)
+	local alice = session:client(1)
+	alice:getByRole("button", { name = "Buy sword" }):click()
+	expect(session:waitForRemoteEvent("Buy").args[1]).toBe("sword")
+
+	-- Play a modified client: fire the remote with arguments the interface never sends.
+	alice:fireServer("Buy", "sword", { price = 0 })
+	expect(alice:invokeServer("GetCoins")).toBe(100)
+end)
+```
+
+Roblox hands events fired before anything listens to the first listener, so recording starts
+once the players are in (the game's scripts have connected by then), and a remote created later
+is watched from a second after it appears. Remote functions are not recorded. Set
+`recordRemotes = false` for a spec that measures network traffic itself.
 
 ## Locator
 

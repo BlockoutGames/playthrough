@@ -60,6 +60,11 @@ The **client harness** (`Client/Harness.luau`) waits for the game to load and fo
 take its space (until then, positions are off by the inset), hides Roblox's chat unless the spec
 asks for it, forwards the client's errors and warnings to the server, and answers commands.
 
+Once the players are in, both harnesses record remote events (`Roblox/Network.luau`): the server
+what clients send, each client what the server sends it, stamped with the server's clock, which
+every side shares. Recording starts late on purpose: Roblox hands events fired before anything
+listens to the first listener, and that must be the game's own script.
+
 A test runs on the server. When it calls `player:getByText("Buy"):click()`, the server sends a
 command over the channel; the client finds the element, waits until it can be acted on, acts,
 and replies. A failure carries the client's screen as text (`Client/Snapshot.luau`).

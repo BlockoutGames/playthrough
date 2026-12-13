@@ -48,7 +48,7 @@ installed. Each comes with a spec in the self-test.
 | -------------------- | --------------------------------------------------------------------------------------- |
 | **Fusion**           | Works today: Fusion builds instances. Recipes for test ids in components.              |
 | **Charm / CharmSync**| `waitForAtom(atom, predicate)` on the server; read a client's synced state with a client function helper. |
-| **Remo / remotes**   | Record what each client sends and receives, and assert on it: `expect(alice:remoteCalls("shop.buy")).toHaveLength(1)`. Fire intents directly to test server checks against a misbehaving client. |
+| **Remo / remotes**   | Remote events are recorded and can be fired from a client today ([Remote events](api.md#remote-events)). Next: Remo's names (`"shop.buy"`) instead of instance names, and recording remote functions. |
 | **ProfileStore / DataStores** | A clean, isolated save per session (Studio's mock stores), and seeding a player's data before they join. |
 | **Promise**          | Await a promise in a test with a timeout.                                                |
 | **TopbarPlus**       | Locators for top-bar icons (research: whether `VirtualInput` may click inside the top-bar area). |

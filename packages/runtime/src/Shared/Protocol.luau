@@ -18,6 +18,7 @@ Protocol.CHANNEL = "Channel" -- in the folder: the RemoteEvent, made by the serv
 
 -- Attributes on the folder the server sets for the clients.
 Protocol.SHOW_CHAT = "ShowChat"
+Protocol.RECORD_REMOTES = "RecordRemotes"
 
 -- The attribute getByTestId reads. A game tags an element with SetAttribute("TestId", "shop.buy").
 Protocol.TEST_ID = "TestId"

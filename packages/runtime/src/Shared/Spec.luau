@@ -13,6 +13,7 @@ export type Options = {
 	actionTimeout: number?, -- seconds an action or a locator assertion waits (default 5)
 	failOnErrors: boolean?, -- fail a test when the game logs an error during it (default false)
 	showChat: boolean?, -- keep Roblox's chat window and bar on screen (default false: hidden)
+	recordRemotes: boolean?, -- record remote events for session:remoteEvents (default true)
 }
 
 export type TestOptions = { timeout: number?, skip: boolean?, only: boolean? }
