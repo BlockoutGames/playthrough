@@ -40,7 +40,7 @@ return {
 		}, function(result)
 			print(terminal.fileLine(result))
 		end)
-		local code = outputs.finish(results, parsed, os.clock() - started)
+		local code = outputs.finish(results, parsed, os.clock() - started, "unit")
 		if measuring then
 			local hits: Protocol.Coverage = globals[Protocol.COVERAGE_GLOBAL] or {}
 			if not coverageReport.write(prepared, hits, settings) and code == 0 then

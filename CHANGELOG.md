@@ -19,6 +19,9 @@ Every notable change to Playthrough. The format follows
 - Line coverage with `--coverage` on `run` and `test`: a Luau instrumenter that keeps line
   numbers, counters gathered from the server and every client, a terminal table, `lcov.info`,
   an HTML report and `coverageThreshold`.
+- GitHub Actions: failures annotated on their spec line, a job summary with results and
+  coverage, and a composite action (`BlockoutGames/playthrough@v0`) that installs and runs the
+  executable.
 - Sessions with 1 to 8 players, `addClients` for late joiners, `leave`, `waitFor`, `step`, and
   client functions that run on one player's client.
 - Locators: `getByText`, `getByRole`, `getByTestId`, `getByName`, Roblox selectors, `nth`,

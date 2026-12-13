@@ -1,9 +1,54 @@
 # Continuous integration
 
-Playthrough runs real Roblox Studio, so a CI job needs a machine where Studio is installed,
-signed in, and able to open windows. GitHub's hosted runners have no signed-in Studio, so the
-end-to-end suite runs on a **self-hosted runner**: a Windows or macOS machine you control.
-Everything else (lint, types, unit tests) can stay on GitHub's hosted runners.
+Unit specs (`playthrough test`) run anywhere, GitHub's hosted runners included. End-to-end specs
+(`playthrough run`) drive real Roblox Studio, so they need a machine where Studio is installed,
+signed in, and able to open windows: a **self-hosted runner** you control.
+
+## The GitHub Action
+
+`BlockoutGames/playthrough` is also an action: it installs the `playthrough` executable for the
+runner's system from this repository's releases and runs the command you give it.
+
+```yaml
+# .github/workflows/test.yml
+name: test
+
+on: [push, pull_request]
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: BlockoutGames/playthrough@v0
+        with:
+          args: test --coverage --junit unit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage/
+```
+
+| Input               | Default  | Meaning                                                      |
+| ------------------- | -------- | ------------------------------------------------------------ |
+| `args`              | `test`   | The command and its options, as on the command line.          |
+| `version`           | `latest` | A release tag such as `v0.2.0`. Pin one for repeatable runs.  |
+| `working-directory` | `.`      | The project folder, where `playthrough.toml` is.              |
+
+Projects that pin their tools with Rokit can instead `rokit add BlockoutGames/playthrough` and run
+`playthrough` after `rokit install`; the results look the same.
+
+## What a run shows on GitHub
+
+Inside GitHub Actions, Playthrough adds two things by itself:
+
+- **Annotations.** Each failed test is an error on its spec file and line, shown on the run's
+  page and in the pull request's **Files changed**, with the failure message.
+- **A job summary.** The totals and a table of failures, and with `--coverage` the coverage
+  total and the files below 100%, on the job's summary page.
+
+JUnit (`--junit`) and JSON (`--json`) files are still written for any other tool.
 
 ## Setting up a runner machine
 
@@ -45,9 +90,9 @@ jobs:
       - name: Packages
         run: wally install
       - name: End-to-end tests
-        run: playthrough run --workers 2 --junit playthrough.xml --json playthrough.json
-        env:
-          FORCE_COLOR: "1"
+        uses: BlockoutGames/playthrough@v0
+        with:
+          args: run --workers 2 --coverage --junit playthrough.xml --json playthrough.json
       - name: Results
         if: always()
         uses: actions/upload-artifact@v4
@@ -56,6 +101,7 @@ jobs:
           path: |
             playthrough.xml
             playthrough.json
+            coverage/
 ```
 
 The JUnit file works with any test-report action that reads JUnit, if you want results shown on

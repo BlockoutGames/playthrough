@@ -29,6 +29,15 @@ jobs:
         run: lune run check
       - name: The executable builds
         run: lune run bundle
+      - name: Unit coverage
+        # Inside GitHub Actions the run also writes its results and coverage to the job summary.
+        run: lune run test -- --coverage
+      - name: Coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
 
   selftest:
     # Set the repository variable STUDIO_RUNNER to "true" once a runner labelled "studio" is set up.
@@ -42,6 +51,14 @@ jobs:
       - name: Install the pinned tools
         run: rokit install
       - name: End-to-end self-test
-        run: lune run selftest -- --workers 2 --junit ../../build/selftest.xml
+        run: lune run selftest -- --workers 2 --coverage --junit ../../build/selftest.xml
         env:
           FORCE_COLOR: "1"
+      - name: Self-test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest
+          path: |
+            build/selftest.xml
+            fixtures/demo/coverage/

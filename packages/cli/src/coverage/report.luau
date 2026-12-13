@@ -1,8 +1,10 @@
 --!strict
 -- The end of a run with --coverage: the table in the terminal, lcov.info and index.html in the
--- coverage folder, and whether the total reached the threshold.
+-- coverage folder, the job summary inside GitHub Actions, and whether the total reached the
+-- threshold.
 
 local fs = require("@lune/fs")
+local github = require("../report/github")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 local html = require("./html")
 local lcov = require("./lcov")
@@ -32,6 +34,9 @@ function report.write(prepared: prepare.Prepared, hits: Protocol.Coverage, setti
 		end)
 	)
 	print(`\n  Wrote {lcovFile} and {htmlFile}`)
+	if github.active() then
+		github.appendSummary(summary.markdown(result))
+	end
 	if result.percent + 1e-9 < settings.coverageThreshold then
 		print(
 			`  Coverage {string.format("%.1f", result.percent)}% is below the threshold of {settings.coverageThreshold}% (coverageThreshold in playthrough.toml)`

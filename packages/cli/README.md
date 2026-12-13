@@ -11,7 +11,8 @@ src/
   project/        playthrough.toml, finding spec files, building the test place
   studio/         Finding and running Studio, the boot script, reading results from its log
   unit/           Running unit specs in Lune: the module loader and the runner
-  report/         The terminal report, JUnit XML, and how a run ends (files, exit code)
+  report/         The terminal report, JUnit XML, GitHub annotations and job summary, and how a
+                  run ends (files, exit code)
   coverage/       --coverage: the Luau lexer and statement finder, the instrumenter, the
                   summary, lcov and HTML reports
   util/           The command line and paths

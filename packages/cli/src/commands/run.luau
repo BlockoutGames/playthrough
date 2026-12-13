@@ -105,7 +105,7 @@ return {
 			task.wait(0.2)
 		end
 
-		local code = outputs.finish(results, parsed, os.clock() - started)
+		local code = outputs.finish(results, parsed, os.clock() - started, "end-to-end")
 		if measuring then
 			local hits: Protocol.Coverage = {}
 			for _, result in results do

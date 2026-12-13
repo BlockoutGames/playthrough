@@ -130,6 +130,39 @@ local function percent(value: number): string
 	return string.format("%.1f%%", value)
 end
 
+-- The coverage as Markdown, for GitHub's job summary: the total, then the files below 100%,
+-- worst first (at most `limit`).
+function summary.markdown(result: Summary, limit: number?): string
+	local lines = {
+		`#### Coverage: {string.format("%.1f", result.percent)}% ({result.covered}/{result.total} lines)`,
+	}
+	local partial = {}
+	for _, file in result.files do
+		if file.percent < 100 then
+			table.insert(partial, file)
+		end
+	end
+	table.sort(partial, function(a, b)
+		return a.percent < b.percent
+	end)
+	if #partial > 0 then
+		table.insert(lines, "")
+		table.insert(lines, "| File | Lines | Missed |")
+		table.insert(lines, "| --- | ---: | --- |")
+		for index, file in partial do
+			if index > (limit or 25) then
+				table.insert(lines, `| … {#partial - index + 1} more | | |`)
+				break
+			end
+			table.insert(
+				lines,
+				`| \`{file.file}\` | {string.format("%.1f", file.percent)}% | {summary.ranges(file.missed, file.lines)} |`
+			)
+		end
+	end
+	return table.concat(lines, "\n") .. "\n"
+end
+
 -- The terminal table: each file's line coverage and the lines it missed.
 function summary.table(result: Summary): string
 	local width = #"All files"

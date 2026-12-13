@@ -1,0 +1,70 @@
+# The Playthrough GitHub Action: installs the `playthrough` executable from this repository's
+# releases and runs it. Inside GitHub Actions, Playthrough annotates failures on their spec line
+# and writes a summary (and coverage) to the job's page.
+#
+#   - uses: BlockoutGames/playthrough@v0
+#     with:
+#       args: test --coverage
+#
+# Unit specs (`test`) run on any hosted runner. End-to-end specs (`run`) need Roblox Studio:
+# a self-hosted runner, see docs/ci.md.
+name: Playthrough
+description: End-to-end and unit tests for Roblox games, with failure annotations, a job summary and coverage.
+author: Blockout Games
+branding:
+  icon: play-circle
+  color: purple
+
+inputs:
+  args:
+    description: The command and its options, as on the command line, such as "test --coverage" or "run --workers 2".
+    default: test
+  version:
+    description: A release tag such as "v0.2.0", or "latest".
+    default: latest
+  working-directory:
+    description: The project folder, where playthrough.toml is.
+    default: .
+  token:
+    description: The token used to download the release.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install playthrough
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Windows-X64) target=windows-x86_64 ;;
+          Linux-X64) target=linux-x86_64 ;;
+          macOS-X64) target=macos-x86_64 ;;
+          macOS-ARM64) target=macos-aarch64 ;;
+          *) echo "::error::Playthrough has no build for $RUNNER_OS on $RUNNER_ARCH"; exit 1 ;;
+        esac
+        folder="$RUNNER_TEMP/playthrough"
+        rm -rf "$folder"
+        mkdir -p "$folder/bin"
+        if [ "$VERSION" = "latest" ]; then
+          gh release download --repo BlockoutGames/playthrough --pattern "playthrough-*-$target.zip" --dir "$folder"
+        else
+          gh release download "$VERSION" --repo BlockoutGames/playthrough --pattern "playthrough-*-$target.zip" --dir "$folder"
+        fi
+        unzip -o -q "$folder"/playthrough-*-"$target".zip -d "$folder/bin"
+        chmod +x "$folder/bin/"* || true
+        echo "$folder/bin" >> "$GITHUB_PATH"
+
+    - name: Run playthrough
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        # Passed through the environment, never pasted into the script, so an input cannot
+        # inject shell code. Split on spaces on purpose: it is a command line.
+        PLAYTHROUGH_ARGS: ${{ inputs.args }}
+        FORCE_COLOR: "1"
+      run: |
+        # shellcheck disable=SC2086
+        playthrough $PLAYTHROUGH_ARGS
