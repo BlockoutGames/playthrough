@@ -148,6 +148,17 @@ Parts and prompts are passed from the server, so they must replicate to the clie
 `Workspace` does, unless streaming has not sent it yet). To teleport instead of walk, move the
 character on the server: `player.player.Character:PivotTo(cframe)`.
 
+### Interfaces in the world
+
+Elements of a `SurfaceGui` (on a part's face) or a `BillboardGui` (floating over a part) are found
+by the same locators and take the same actions and assertions as any other. A click lands where
+the element shows on the screen, through the camera. They are refused when a player could not
+click them either: on a face turned away from the camera, off screen, farther than the
+billboard's `MaxDistance`, or behind a part (unless the billboard is `AlwaysOnTop`).
+
+Roblox only sends clicks to these interfaces when they are in `PlayerGui` with an `Adornee`
+(not parented to the part in `Workspace`); Playthrough looks for them in `PlayerGui` too.
+
 ## Network conditions
 
 `network` in a spec's options runs its session through Studio's network simulator, so a test sees

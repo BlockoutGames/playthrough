@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local GuiService = game:GetService("GuiService")
 local Locator = require("../Shared/Locator")
 local Protocol = require("../Shared/Protocol")
+local Surfaces = require("./Surfaces")
 local Values = require("../Shared/Values")
 
 local Query = {}
@@ -253,10 +254,17 @@ function Query.visibility(instance: Instance): (Rect?, string?, ScrollingFrame?)
 			if not node.Enabled then
 				return nil, `is inside {node.Name}, which has Enabled = false`, nil
 			end
-			if not node:IsA("ScreenGui") then
-				return nil, `is inside a {node.ClassName}, which is drawn in the 3D world`, nil
+			if node:IsA("ScreenGui") then
+				rect = intersect(rect, rectOf(node))
+			else
+				-- A SurfaceGui or BillboardGui: from its canvas to where it shows on the screen.
+				local shown, why = Surfaces.toScreen(node, rect)
+				if not shown then
+					return nil, why, nil
+				end
+				local screen = workspace.CurrentCamera.ViewportSize - GuiService:GetGuiInset()
+				rect = intersect(shown, { min = Vector2.zero, max = screen })
 			end
-			rect = intersect(rect, rectOf(node))
 			if empty(rect) then
 				return nil, "is off screen", nil
 			end

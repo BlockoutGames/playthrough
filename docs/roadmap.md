@@ -20,7 +20,7 @@ so the design leaves room for them, not as promises.
 - Line coverage on both commands: terminal table, lcov, HTML report, threshold.
 - Network conditions: a spec on 3G, 4G, Wi-Fi or a latency of its own.
 - Traces: a failed test's commands with the screen after each, as an HTML page.
-- The world: walking, `ProximityPrompt`s, clicking parts.
+- The world: walking, `ProximityPrompt`s, clicking parts, `SurfaceGui`s and `BillboardGui`s.
 - Remote events: what clients sent and what the server sent back; firing remotes as a modified client.
 - CI: a GitHub Action, failures annotated on their line, a job summary, `--shard` and `--retries`
   with flaky tests reported.
@@ -93,8 +93,6 @@ is:
   (research: what `VirtualInput` and Studio's device emulator allow from a script).
 - **Screenshots and visual comparison** (research: capturing and reading pixels in a test session).
 - **Visual traces**: pictures of the screen in traces (they ship today as text outlines).
-- **World interfaces**: locators for `SurfaceGui`s and `BillboardGui`s (walking, prompts and
-  clicking parts ship today).
 
 ## How to help
 

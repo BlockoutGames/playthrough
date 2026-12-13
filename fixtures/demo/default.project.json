@@ -204,6 +204,80 @@
 						}
 					}
 				}
+			},
+			"Sign": {
+				"$className": "Part",
+				"$properties": {
+					"Anchored": true,
+					"Size": [
+						6,
+						4,
+						1
+					],
+					"CFrame": {
+						"CFrame": {
+							"position": [
+								-10,
+								4,
+								-20
+							],
+							"orientation": [
+								[
+									1,
+									0,
+									0
+								],
+								[
+									0,
+									1,
+									0
+								],
+								[
+									0,
+									0,
+									1
+								]
+							]
+						}
+					}
+				}
+			},
+			"Pad": {
+				"$className": "Part",
+				"$properties": {
+					"Anchored": true,
+					"Size": [
+						6,
+						1,
+						6
+					],
+					"CFrame": {
+						"CFrame": {
+							"position": [
+								8,
+								0.5,
+								-10
+							],
+							"orientation": [
+								[
+									1,
+									0,
+									0
+								],
+								[
+									0,
+									1,
+									0
+								],
+								[
+									0,
+									0,
+									1
+								]
+							]
+						}
+					}
+				}
 			}
 		},
 		"ServerScriptService": {

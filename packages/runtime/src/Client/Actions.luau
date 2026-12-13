@@ -30,6 +30,12 @@ local function center(rect: Rect): Vector2
 	return (rect.min + rect.max) / 2
 end
 
+-- Whether an element moved between two frames. A pixel of slack: an element drawn in the world is
+-- projected through the camera, which wobbles by fractions of a pixel while nothing moves.
+local function moved(rect: Rect, previous: Rect): boolean
+	return (rect.min - previous.min).Magnitude > 1 or (rect.max - previous.max).Magnitude > 1
+end
+
 -- Waits until the steps match exactly one element that meets `needs`; returns it and the rect
 -- of it a player can see.
 local function locate(steps: { Step }, needs: Needs, timeout: number, action: string): (GuiObject, Rect?)
@@ -67,7 +73,7 @@ local function locate(steps: { Step }, needs: Needs, timeout: number, action: st
 				reason = `{Query.describe(element)} {why}`
 			elseif needs.enabled and not Query.enabled(element) then
 				reason = `{Query.describe(element)} is disabled`
-			elseif needs.stable and rect and previous and (rect.min ~= previous.min or rect.max ~= previous.max) then
+			elseif needs.stable and rect and previous and moved(rect, previous) then
 				reason = `{Query.describe(element)} is still moving`
 			elseif needs.stable and rect and not previous then
 				reason = `{Query.describe(element)} is settling`

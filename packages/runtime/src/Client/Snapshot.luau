@@ -62,9 +62,9 @@ function Snapshot.capture(): string
 	end
 	local function walk(instance: Instance, depth: number)
 		for _, child in instance:GetChildren() do
-			if child:IsA("ScreenGui") then
+			if child:IsA("LayerCollector") then
 				if child.Enabled then
-					line(depth, `ScreenGui {child.Name}`)
+					line(depth, `{child.ClassName} {child.Name}`)
 					walk(child, depth + 1)
 				end
 			elseif child:IsA("GuiObject") then

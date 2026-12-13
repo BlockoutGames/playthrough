@@ -33,6 +33,8 @@ Every notable change to Playthrough. The format follows
   after each, in `.playthrough/trace.html` and the JSON results.
 - `expect.soft`: a failure is recorded and the test goes on, then fails at its end with every
   one; in `playthrough test` and in Studio, locator assertions included.
+- Interfaces in the world: `SurfaceGui` and `BillboardGui` elements take the usual locators,
+  actions and assertions; clicks land where they show through the camera.
 - The world: `client:moveTo`, `triggerPrompt` for `ProximityPrompt`s and `clickPart` for parts and
   `ClickDetector`s, with real input.
 - Remote events: `session:remoteEvents` and `waitForRemoteEvent` for what clients sent,

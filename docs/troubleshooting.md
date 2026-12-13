@@ -31,6 +31,10 @@ your layout, the player cannot click there either.
 **"a Roblox interface is over this point."** Roblox's top bar, chat or a menu covers the
 element. Tests cannot click Roblox's interface. Move the element, or keep it clear of the top bar.
 
+**"turned away from the camera" / "is behind …" / "farther than … MaxDistance."** The element is
+on a `SurfaceGui` or a `BillboardGui` the camera cannot see from where the player stands. Move
+the character (`moveTo`) or the camera first, as a player would.
+
 **"3 elements match …"** Make the locator specific: search inside a parent locator, add
 `{ exact = true }`, use a test id, or choose with `nth`, `first` or `last`.
 

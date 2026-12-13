@@ -35,6 +35,7 @@ src/
 | `Client/Reads.luau`    | Reads that do not wait: count, text, attributes, bounding box               |
 | `Client/Query.luau`    | Resolving locators, visibility, enabled, covered, scrolling                 |
 | `Client/Input.luau`    | Real input through `VirtualInput`                                           |
+| `Client/Surfaces.luau` | Where a `SurfaceGui` or `BillboardGui` element shows on the screen          |
 | `Client/World.luau`    | Walking, `ProximityPrompt`s and clicking parts in the 3D world              |
 | `Client/Screen.luau`   | The top bar's inset and Roblox's chat                                       |
 | `Client/Snapshot.luau` | The screen as text for failure reports                                      |
