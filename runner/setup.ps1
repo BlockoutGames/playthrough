@@ -92,7 +92,7 @@ if (Get-Command rokit -ErrorAction SilentlyContinue) {
 $trusted = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, "S-1-5-18", "S-1-5-32-544")
 
 # Refuses links and items another account owns: an owner can always open an item up again.
-function Assert-Trusted([string] $Path) {
+function Assert-Trusted([string] $Path, [switch] $Shallow) {
 	$item = Get-Item -LiteralPath $Path -Force
 	if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
 		throw "$Path is a link or junction. Remove it, then run this again."
@@ -101,7 +101,7 @@ function Assert-Trusted([string] $Path) {
 	if ($trusted -notcontains $owner) {
 		throw "$Path belongs to another account ($owner). Remove it, then run this again."
 	}
-	if ($item.PSIsContainer) {
+	if ($item.PSIsContainer -and -not $Shallow) {
 		Get-ChildItem -LiteralPath $Path -Force | ForEach-Object { Assert-Trusted $_.FullName }
 	}
 }
@@ -115,19 +115,18 @@ Invoke-Change "limit $RunnerFolder to $user, SYSTEM and Administrators" {
 			(New-Object Security.Principal.SecurityIdentifier $sid), "FullControl",
 			"ContainerInherit, ObjectInherit", "None", "Allow")))
 	}
-	if (Test-Path -LiteralPath $RunnerFolder) {
-		Assert-Trusted $RunnerFolder
-		(Get-Item -LiteralPath $RunnerFolder -Force).SetAccessControl($acl)
-		# Anything already inside takes only those three entries from the folder.
-		if (Get-ChildItem -LiteralPath $RunnerFolder -Force) {
-			icacls (Join-Path $RunnerFolder "*") /reset /T /C /Q | Out-Null
-			if ($LASTEXITCODE -ne 0) {
-				throw "icacls failed with exit code $LASTEXITCODE"
-			}
+	# Sets $acl only on a folder it creates, and does nothing when the folder exists.
+	[IO.Directory]::CreateDirectory($RunnerFolder, $acl) | Out-Null
+	Assert-Trusted $RunnerFolder -Shallow
+	(Get-Item -LiteralPath $RunnerFolder -Force).SetAccessControl($acl)
+	# Locked now, so nothing inside can change during this check; a swapped folder fails it too.
+	Assert-Trusted $RunnerFolder
+	# Anything already inside takes only those three entries from the folder.
+	if (Get-ChildItem -LiteralPath $RunnerFolder -Force) {
+		icacls (Join-Path $RunnerFolder "*") /reset /T /C /Q | Out-Null
+		if ($LASTEXITCODE -ne 0) {
+			throw "icacls failed with exit code $LASTEXITCODE"
 		}
-	} else {
-		# Created with its access already set, so it is never open to other users.
-		[IO.Directory]::CreateDirectory($RunnerFolder, $acl) | Out-Null
 	}
 }
 
