@@ -39,7 +39,7 @@ Every notable change to Playthrough. The format follows
 - `packages/runner/setup.sh`: the runner kit for macOS; `doctor --runner` checks a Mac's desktop session.
 - GitHub Actions: failures annotated on their spec line, a job summary with results and
   coverage, and a composite action (`BlockoutGames/playthrough@v0`) that installs and runs the
-  executable.
+  executable and, on a pull request, keeps one comment with the coverage summary up to date.
 - `--shard i/n` to split spec files across machines, and `--retries n` (or `retries` in
   `playthrough.toml`) to run a failed file again and report tests that then pass as flaky.
 - A runner kit for CI: `packages/runner/setup.ps1` turns a Windows machine into a self-hosted Studio

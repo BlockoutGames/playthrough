@@ -18,6 +18,9 @@ on: [push, pull_request]
 jobs:
   unit:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # for the coverage comment
     steps:
       - uses: actions/checkout@v4
       - uses: BlockoutGames/playthrough@v0
@@ -37,6 +40,11 @@ jobs:
 | `args`              | `test`   | The command and its options, as on the command line.          |
 | `version`           | `latest` | A release tag such as `v0.2.0`. Pin one for repeatable runs.  |
 | `working-directory` | `.`      | The project folder, where `playthrough.toml` is.              |
+| `coverage-comment`  | `true`   | On a pull request, post the coverage summary as one comment that each run updates. |
+| `coverage-summary`  | `.playthrough/coverage/summary.md` | The summary it posts, relative to `working-directory`. |
+
+The coverage comment needs `pull-requests: write`. A pull request from a fork gets a read-only
+token, so there the step warns and the job goes on.
 
 Projects that pin their tools with Rokit can instead `rokit add BlockoutGames/playthrough` and run
 `playthrough` after `rokit install`; the results look the same.

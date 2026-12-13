@@ -1,6 +1,7 @@
 # The Playthrough GitHub Action: installs the `playthrough` executable from this repository's
 # releases and runs it. Inside GitHub Actions, Playthrough annotates failures on their spec line
-# and writes a summary (and coverage) to the job's page.
+# and writes a summary (and coverage) to the job's page. On a pull request it posts the coverage
+# summary as one comment that each run updates (with `pull-requests: write`).
 #
 #   - uses: BlockoutGames/playthrough@v0
 #     with:
@@ -26,8 +27,16 @@ inputs:
     description: The project folder, where playthrough.toml is.
     default: .
   token:
-    description: The token used to download the release.
+    description: The token used to download the release and to comment on the pull request.
     default: ${{ github.token }}
+  coverage-comment:
+    description: >-
+      On a pull request, post the coverage summary as one comment that each run updates. Needs
+      `pull-requests: write`; skipped when the run wrote no coverage.
+    default: "true"
+  coverage-summary:
+    description: The coverage summary to post, relative to working-directory.
+    default: .playthrough/coverage/summary.md
 
 runs:
   using: composite
@@ -68,3 +77,25 @@ runs:
       run: |
         # shellcheck disable=SC2086
         playthrough $PLAYTHROUGH_ARGS
+
+    - name: Comment coverage on the pull request
+      if: ${{ always() && inputs.coverage-comment == 'true' && github.event_name == 'pull_request' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        SUMMARY: ${{ inputs.coverage-summary }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        [ -f "$SUMMARY" ] || exit 0
+        marker="<!-- playthrough-coverage -->"
+        body="$RUNNER_TEMP/playthrough-comment.md"
+        { echo "$marker"; cat "$SUMMARY"; } > "$body"
+        id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+        # A pull request from a fork gets a read-only token: warn, never fail the job over it.
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@"$body" > /dev/null
+        else
+          gh api "repos/$REPO/issues/$PR/comments" -F body=@"$body" > /dev/null
+        fi || echo "::warning::Playthrough could not comment on the pull request (it needs pull-requests: write)."
