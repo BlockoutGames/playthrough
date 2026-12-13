@@ -3,7 +3,8 @@
 #      Rokit picks the right one (rokit add BlockoutGames/playthrough), with the Studio plugin
 #      (Playthrough.rbxm);
 #   2. moves the major tag (v0, v1, ...) to this release, for `uses: BlockoutGames/playthrough@v0`;
-#   3. publishes the runtime to Wally (needs the WALLY_AUTH_TOKEN secret).
+#   3. attaches the VS Code extension (.vsix) and pushes the container image ghcr.io/blockoutgames/playthrough;
+#   4. publishes the runtime to Wally, when the WALLY_AUTH_TOKEN secret is set.
 # The tag must match the version in packages/runtime/wally.toml.
 name: release
 
@@ -13,11 +14,14 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      WALLY_AUTH_TOKEN: ${{ secrets.WALLY_AUTH_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the pinned tools
@@ -76,10 +80,21 @@ jobs:
       - name: Build the Studio plugin
         run: rojo build packages/plugin/default.project.json --output dist/Playthrough.rbxm
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Build the VS Code extension
+        working-directory: packages/vscode
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm ci
+          npm run package -- -o "../../dist/playthrough-vscode-$VERSION.vsix"
+
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/Playthrough.rbxm --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.vsix dist/Playthrough.rbxm --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
 
       - name: Move the major tag for the action
         env:
@@ -89,9 +104,19 @@ jobs:
           git tag -f "$major" "$GITHUB_SHA"
           git push -f origin "refs/tags/$major"
 
-      - name: Publish to Wally
+      - name: Container image
         env:
-          WALLY_AUTH_TOKEN: ${{ secrets.WALLY_AUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          image=ghcr.io/blockoutgames/playthrough
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -f Dockerfile -t "$image:$VERSION" -t "$image:latest" dist/linux-x86_64
+          docker push "$image:$VERSION"
+          docker push "$image:latest"
+
+      - name: Publish to Wally
+        if: env.WALLY_AUTH_TOKEN != ''
         # The package is packages/runtime; it ships with the repository's licence.
         run: |
           cp LICENSE.md packages/runtime/LICENSE.md
