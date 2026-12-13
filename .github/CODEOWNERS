@@ -1,0 +1,3 @@
+# Who reviews what: GitHub requests these reviewers on a pull request, and the main branch ruleset
+# requires a code owner's approval to merge.
+*   @isaacwallace123
