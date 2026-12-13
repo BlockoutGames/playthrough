@@ -45,7 +45,7 @@ return {
 			end
 			replace = sources
 		end
-		local built = place.build(settings.project, settings.specs, settings.runtime, replace)
+		local built = place.build(settings.project, settings.builder, settings.specs, settings.runtime, replace)
 		if measuring then
 			print(`Measuring coverage in {built.instrumented} script{if built.instrumented == 1 then "" else "s"}`)
 		end

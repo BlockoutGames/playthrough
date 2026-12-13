@@ -7,6 +7,7 @@ file at all. An unknown key is an error, so a typo never goes unnoticed.
 
 ```toml
 project = "default.project.json"    # the Rojo project the test place is built from
+builder = "rojo"                    # what builds it: "rojo" or "argon"
 specs = "e2e"                       # the folder searched for *.e2e.luau files
 unit = "tests"                      # the folder searched for *.spec.luau files
 runtime = "DevPackages/Playthrough" # where specs require Playthrough from
@@ -17,6 +18,14 @@ coverageThreshold = 0               # --coverage fails the run below this percen
 coverageDir = "coverage"            # where lcov.info and index.html are written
 # studio = "C:/path/to/RobloxStudioBeta.exe"   # only to pin a Studio build
 ```
+
+### `builder`
+
+What builds the place from `project`: `"rojo"` ([Rojo](https://rojo.space)) or `"argon"`
+([Argon](https://argon.wiki)). Both read the same project files, and Playthrough uses each the same
+way: `build` for the place, `sourcemap` for `--coverage`. Install Argon with Rokit
+(`rokit add argon-rbx/argon`): an Argon installed on its own checks for updates when it starts,
+and installs them when no one is there to answer.
 
 ### `specs`
 

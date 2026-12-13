@@ -1,5 +1,5 @@
 --!strict
--- Builds the test place: the game's own Rojo build, plus
+-- Builds the test place: the game's own Rojo (or Argon) build, plus
 --   ReplicatedStorage.Playthrough.Root   the spec folder and the runtime, at the same relative
 --                                        paths they have in the repository, so a spec's
 --                                        require("../DevPackages/Playthrough") resolves in
@@ -21,13 +21,17 @@ place.WORK = ".playthrough"
 
 type Mount = { segments: { string }, source: string }
 
-local function rojo(projectFile: string, output: string)
-	local ok, result = pcall(process.exec, "rojo", { "build", projectFile, "-o", output })
+-- Runs the builder: Rojo or Argon, which take the same arguments for build and sourcemap.
+local function exec(builder: string, arguments: { string })
+	local ok, result = pcall(process.exec, builder, arguments)
 	if not ok then
-		error(`could not run rojo ({result}); install it with Rokit and run playthrough from the project folder`, 0)
+		error(
+			`could not run {builder} ({result}); install it with Rokit and run playthrough from the project folder`,
+			0
+		)
 	end
 	if not result.ok then
-		error(`rojo build {projectFile} failed:\n{result.stderr}{result.stdout}`, 0)
+		error(`{builder} {table.concat(arguments, " ")} failed:\n{result.stderr}{result.stdout}`, 0)
 	end
 end
 
@@ -117,13 +121,11 @@ end
 export type Built = { file: string, runtimeFrom: string, instrumented: number }
 
 -- Swaps the source of each script built from a file in `replace` (coverage's instrumented
--- copies). Rojo's sourcemap says which file each instance came from; returns how many changed.
-local function replaceSources(game: any, projectFile: string, replace: { [string]: string }): number
+-- copies). The builder's sourcemap says which file each instance came from; returns how many
+-- changed.
+local function replaceSources(game: any, builder: string, projectFile: string, replace: { [string]: string }): number
 	local mapFile = paths.join(place.WORK, "sourcemap.json")
-	local ok, result = pcall(process.exec, "rojo", { "sourcemap", projectFile, "--output", mapFile })
-	if not ok or not result.ok then
-		error(`rojo sourcemap {projectFile} failed: {if ok then result.stderr else result}`, 0)
-	end
+	exec(builder, { "sourcemap", projectFile, "--output", mapFile })
 	local changed = 0
 	local function visit(node: any, instance: any)
 		for _, filePath in node.filePaths or {} do
@@ -153,26 +155,33 @@ local function replaceSources(game: any, projectFile: string, replace: { [string
 end
 
 -- Builds the test place and returns its path. `replace` swaps the sources of the game's own
--- scripts (for --coverage); the specs and the runtime are never changed.
-function place.build(projectFile: string, specs: string, runtime: string, replace: { [string]: string }?): Built
+-- scripts (for --coverage); the specs and the runtime are never changed. `builder` is "rojo" or
+-- "argon".
+function place.build(
+	projectFile: string,
+	builder: string,
+	specs: string,
+	runtime: string,
+	replace: { [string]: string }?
+): Built
 	if not fs.isFile(projectFile) then
-		error(`the Rojo project {projectFile} does not exist (set project in playthrough.toml)`, 0)
+		error(`the project {projectFile} does not exist (set project in playthrough.toml)`, 0)
 	end
 	if not fs.isDir(place.WORK) then
 		fs.writeDir(place.WORK)
 	end
 	local gameFile = paths.join(place.WORK, "game.rbxl")
-	rojo(projectFile, gameFile)
+	exec(builder, { "build", projectFile, "--output", gameFile })
 
 	local runtimeMount, runtimeFrom = place.runtimeMount(runtime)
 	local mounts = { { segments = paths.segments(specs), source = specs }, runtimeMount }
 	local mountFile = paths.join(place.WORK, "mount.project.json")
 	fs.writeFile(mountFile, mountProject(mounts))
 	local mountModel = paths.join(place.WORK, "mount.rbxm")
-	rojo(mountFile, mountModel)
+	exec(builder, { "build", mountFile, "--output", mountModel })
 
 	local game = roblox.deserializePlace(fs.readFile(gameFile))
-	local instrumented = if replace then replaceSources(game, projectFile, replace) else 0
+	local instrumented = if replace then replaceSources(game, builder, projectFile, replace) else 0
 	local root = roblox.deserializeModel(fs.readFile(mountModel))[1]
 	local replicated = game:GetService("ReplicatedStorage")
 	local old = replicated:FindFirstChild("Playthrough")

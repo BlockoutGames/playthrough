@@ -34,6 +34,7 @@ local EXAMPLE_CONFIG = [[
 # Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/configuration.md
 
 project = "default.project.json"   # the Rojo project the test place is built from
+builder = "rojo"                   # what builds it: "rojo" or "argon"
 specs = "e2e"                      # the folder searched for *.e2e.luau files
 unit = "tests"                     # the folder searched for *.spec.luau files
 runtime = "DevPackages/Playthrough" # where specs require Playthrough from

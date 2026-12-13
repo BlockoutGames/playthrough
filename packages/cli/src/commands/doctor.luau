@@ -32,15 +32,18 @@ return {
 		)
 		local found, executable = pcall(studio.find, args.text(parsed, "studio") or (loaded and settings.studio or nil))
 		line(found, if found then `Roblox Studio at {executable}` else tostring(executable))
-		local ran, rojo = pcall(process.exec, "rojo", { "--version" })
+		local builder = if loaded then settings.builder else "rojo"
+		local ran, version = pcall(process.exec, builder, { "--version" })
 		line(
-			ran and rojo.ok,
-			if ran and rojo.ok
-				then `rojo {string.gsub(rojo.stdout, "%s+$", "")}`
-				else "rojo is not installed (rokit add rojo-rbx/rojo)"
+			ran and version.ok,
+			if ran and version.ok
+				then `{builder} {string.gsub(version.stdout, "%s+$", "")}`
+				else `{builder} is not installed (rokit add {if builder == "argon"
+					then "argon-rbx/argon"
+					else "rojo-rbx/rojo"})`
 		)
 		if loaded then
-			line(fs.isFile(settings.project), `Rojo project {settings.project}`)
+			line(fs.isFile(settings.project), `project {settings.project}`)
 			local listed, specs = pcall(discover.specs, settings.specs)
 			line(listed, if listed then `{#specs} spec file(s) in {settings.specs}` else tostring(specs))
 			local fromProject = fs.isFile(settings.runtime .. ".luau") or fs.isDir(settings.runtime)

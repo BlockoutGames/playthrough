@@ -7,8 +7,8 @@ minutes, most of it Studio starting.
 
 - **Roblox Studio**, installed and signed in, on Windows or macOS. Playthrough starts it for you.
 - **[Rokit](https://github.com/rojo-rbx/rokit)**, which installs command-line tools per project.
-- A **[Rojo](https://rojo.space)** project: a folder with a `default.project.json` that builds
-  your game. If you use Wally, add the package below; if not, Playthrough brings its own copy of
+- A **[Rojo](https://rojo.space)** or **[Argon](https://argon.wiki)** project: a folder with a
+  `default.project.json` that builds your game (for Argon, set `builder = "argon"`). If you use Wally, add the package below; if not, Playthrough brings its own copy of
   the runtime.
 
 ## 1. Install
@@ -50,7 +50,7 @@ playthrough doctor
   ok    config (playthrough.toml)
   ok    Roblox Studio at C:/Users/you/AppData/Local/Roblox/Versions/version-…/RobloxStudioBeta.exe
   ok    rojo Rojo 7.7.1
-  ok    Rojo project default.project.json
+  ok    project default.project.json
   ok    1 spec file(s) in e2e
   ok    runtime from the project (DevPackages/Playthrough)
 

@@ -44,7 +44,7 @@ players). Two to four workers suit most machines.
 | ---- | ---------------------------------------------------------------------------- |
 | `0`  | Every test passed (or was skipped).                                          |
 | `1`  | A test failed, or a spec file did not run (it failed to load, timed out, or Studio quit without a result). |
-| `2`  | The run could not start: no Studio, no project, a Rojo build error, a bad option. |
+| `2`  | The run could not start: no Studio, no project, a build error, a bad option. |
 
 ### Output
 
@@ -95,7 +95,7 @@ Files that exist are left alone.
 
 ## `playthrough doctor`
 
-Checks the config, Roblox Studio, Rojo, the Rojo project, the spec folder and the runtime, and
+Checks the config, Roblox Studio, the builder (Rojo or Argon), the project, the spec folder and the runtime, and
 says what is missing. Options: `--config`, `--studio`. Exits with `2` when something is.
 
 ## Environment

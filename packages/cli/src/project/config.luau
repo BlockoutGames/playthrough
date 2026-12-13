@@ -3,6 +3,7 @@
 -- a project that keeps the defaults needs no file at all.
 --
 --   project = "default.project.json"   # the Rojo project the test place is built from
+--   builder = "rojo"                   # what builds it: "rojo" or "argon"
 --   specs = "e2e"                      # the folder searched for *.e2e.luau files
 --   unit = "tests"                     # the folder searched for *.spec.luau files
 --   runtime = "DevPackages/Playthrough" # where specs require Playthrough from
@@ -19,6 +20,7 @@ local config = {}
 
 export type Config = {
 	project: string,
+	builder: string,
 	specs: string,
 	unit: string,
 	runtime: string,
@@ -34,6 +36,7 @@ config.FILE = "playthrough.toml"
 
 local DEFAULTS: Config = {
 	project = "default.project.json",
+	builder = "rojo",
 	specs = "e2e",
 	unit = "tests",
 	runtime = "DevPackages/Playthrough",
@@ -47,6 +50,7 @@ local DEFAULTS: Config = {
 
 local KINDS: { [string]: string } = {
 	project = "string",
+	builder = "string",
 	specs = "string",
 	unit = "string",
 	runtime = "string",
@@ -82,6 +86,9 @@ function config.load(path: string?): Config
 			error(`{file}: {key} must be a {kind}`, 0)
 		end
 		(loaded :: any)[key] = value
+	end
+	if loaded.builder ~= "rojo" and loaded.builder ~= "argon" then
+		error(`{file}: builder must be "rojo" or "argon"`, 0)
 	end
 	if loaded.timeout <= 0 then
 		error(`{file}: timeout must be above 0`, 0)
