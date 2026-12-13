@@ -1,29 +1,57 @@
-# Releases a version when a maintainer pushes a tag vX.Y.Z on main:
-#   1. builds the executable for each platform and attaches them to a GitHub Release, named so
-#      Rokit picks the right one (rokit add BlockoutGames/playthrough), with the Studio plugin
-#      (Playthrough.rbxm);
-#   2. moves the major tag (v0, v1, ...) to this release, for `uses: BlockoutGames/playthrough@v0`;
-#   3. attaches the VS Code extension (.vsix) and pushes the container image ghcr.io/blockoutgames/playthrough;
+# Releases by pull request, with release-please (release-please-config.json):
+#   1. on each push to main, release-please keeps one pull request, "chore(main): release X.Y.Z", that
+#      bumps every version (version.txt, Playthrough.version, the extension's package.json) and writes
+#      CHANGELOG.md from the commit titles (type(scope): subject);
+#   2. merging it makes a draft release with its tag. Releases here are immutable once published, so
+#      the files are attached to the draft first: the executable for each platform, named so Rokit picks
+#      the right one, the Studio plugin and the VS Code extension. Then it is published;
+#   3. moves the major tag (v0, v1, ...) for `uses: BlockoutGames/playthrough@v0`, and pushes the
+#      container image ghcr.io/blockoutgames/playthrough;
 #   4. publishes the extension to the Visual Studio Marketplace and Open VSX by trusted publishing (no
-#      token: each store's trusted publisher names this repository and release.yml);
-# The tag must match Playthrough.version in packages/runtime/src/init.luau and the version in
-# packages/vscode/package.json.
+#      token: each store's trusted publisher names this repository and release.yml).
 name: release
 
 on:
   push:
-    tags: ["v*.*.*"]
+    branches: [main]
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  release-please:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+
+  release:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
       - name: Install the pinned tools
         # Rokit by hand: setup-rokit uses actions/cache by tag, which the org rule (actions pinned to a full SHA) refuses.
         env:
@@ -39,20 +67,16 @@ jobs:
           "$HOME/.rokit/bin/rokit" install --no-trust-check
           "$HOME/.rokit/bin/lune" setup
 
-      - name: The tag matches the runtime and the extension
-        id: version
+      - name: Every version agrees with the tag
         run: |
-          version=$(sed -nE 's/^Playthrough\.version = "(.*)"/\1/p' packages/runtime/src/init.luau)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match Playthrough.version $version in packages/runtime/src/init.luau"
-            exit 1
-          fi
+          runtime=$(sed -nE 's/^Playthrough\.version = "([^"]*)".*/\1/p' packages/runtime/src/init.luau)
           extension=$(jq -r .version packages/vscode/package.json)
-          if [ "v$extension" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match packages/vscode/package.json version $extension"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          for found in "$(cat version.txt)" "$runtime" "$extension"; do
+            if [ "$found" != "$VERSION" ]; then
+              echo "::error::$TAG, but version.txt, Playthrough.version and packages/vscode/package.json say $(cat version.txt), $runtime and $extension"
+              exit 1
+            fi
+          done
 
       - name: Check
         run: lune run check
@@ -66,8 +90,6 @@ jobs:
           --target linux-x86_64
 
       - name: Package for Rokit
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist
           for target in windows-x86_64 macos-x86_64 macos-aarch64 linux-x86_64; do
@@ -90,40 +112,38 @@ jobs:
           node-version: 22
       - name: Build the VS Code extension
         working-directory: packages/vscode
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
           npm ci --ignore-scripts
+          # The Marketplace shows the extension's CHANGELOG.md: release-please keeps the root one.
+          cp ../../CHANGELOG.md CHANGELOG.md
           npm run package -- -o "../../dist/playthrough-vscode-$VERSION.vsix"
 
-      - name: GitHub Release
+      - name: Attach the files and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        # Releases here are immutable once published, so a re-run leaves an existing one as it is and
+        # Published releases are immutable: a re-run after publishing leaves the release as it is and
         # goes on to the channels after it.
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "::notice::$GITHUB_REF_NAME is already published (immutable); its files stay as they are."
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "true" ]; then
+            gh release upload "$TAG" dist/*.zip dist/*.vsix dist/Playthrough.rbxm --clobber
+            gh release edit "$TAG" --draft=false --latest
           else
-            gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.vsix dist/Playthrough.rbxm --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+            echo "::notice::$TAG is already published (immutable); its files stay as they are."
           fi
 
       - name: Move the major tag for the action
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
           major="v${VERSION%%.*}"
-          git tag -f "$major" "$GITHUB_SHA"
+          git tag -f "$major" "$(git rev-parse HEAD)"
           # The "Release tags" ruleset lets only admins write v* tags, so the job's token may be refused.
           # The action still installs the newest $major.x.y release, so an older $major only lags in action.yml.
           if ! git push -f origin "refs/tags/$major"; then
-            echo "::warning::Could not move $major (the Release tags ruleset allows admins only). An admin can run: git tag -f $major $GITHUB_REF_NAME^{} && git push -f origin refs/tags/$major"
+            echo "::warning::Could not move $major (the Release tags ruleset allows admins only). An admin can run: git tag -f $major $TAG^{} && git push -f origin refs/tags/$major"
           fi
 
       - name: Container image
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
           image=ghcr.io/blockoutgames/playthrough
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -132,13 +152,11 @@ jobs:
           docker push "$image:latest"
           docker logout ghcr.io
 
-      # The publishing tools are pinned: they see a token. Each secret is given to its own step only.
       - name: The extension, for the Marketplace job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vsix
           path: dist/*.vsix
-
 
   # Trusted publishing: vsce and ovsx trade this job's OIDC token for a short-lived store token.
   # Only this job may ask for one, and it installs nothing but the two pinned publishing tools.
