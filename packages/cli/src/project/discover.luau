@@ -1,5 +1,6 @@
 --!strict
--- Finds spec files: every *.e2e.luau (end-to-end) or *.spec.luau (unit) under a folder, sorted,
+-- Finds spec files: every *.e2e.luau (end-to-end) or unit spec (*.spec.luau, and Jest-Lua's
+-- *.spec.lua, *.test.luau and *.test.lua) under a folder, sorted,
 -- optionally kept to those whose path contains one of the filters given on the command line.
 
 local fs = require("@lune/fs")
@@ -14,11 +15,16 @@ export type SpecFile = {
 
 export type Kind = "e2e" | "unit"
 
-local SUFFIXES: { [Kind]: string } = { e2e = "%.e2e%.luau$", unit = "%.spec%.luau$" }
+local SUFFIXES: { [Kind]: { string } } = { e2e = { "%.e2e%.luau$" }, unit = { "%.spec%.luau?$", "%.test%.luau?$" } }
 
 function discover.isSpec(fileName: string, kind: Kind?): boolean
 	local resolved: Kind = kind or "e2e"
-	return string.match(fileName, SUFFIXES[resolved]) ~= nil
+	for _, suffix in SUFFIXES[resolved] do
+		if string.match(fileName, suffix) then
+			return true
+		end
+	end
+	return false
 end
 
 function discover.specs(folder: string, filters: { string }?, kind: Kind?): { SpecFile }

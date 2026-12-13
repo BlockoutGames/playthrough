@@ -1,0 +1,4 @@
+# A project written for Jest-Lua: its specs sit next to the code in __tests__ folders and require
+# by instance. `playthrough test` runs them unchanged.
+project = "default.project.json"
+unit = "src"

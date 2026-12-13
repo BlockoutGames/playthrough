@@ -11,3 +11,4 @@ sourcemap.json
 .env
 /coverage/
 /fixtures/demo/coverage/
+/fixtures/jest/coverage/

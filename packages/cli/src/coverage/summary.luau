@@ -44,6 +44,7 @@ export type Branches = { [string]: { { line: number, block: number, arm: number 
 -- Spec files and installed packages are never measured.
 local function excluded(file: string): boolean
 	return string.match(file, "%.spec%.luau?$") ~= nil
+		or string.match(file, "%.test%.luau?$") ~= nil
 		or string.match(file, "%.e2e%.luau?$") ~= nil
 		or string.find(file, "/_Index/", 1, true) ~= nil
 		or string.match(file, "^_Index/") ~= nil

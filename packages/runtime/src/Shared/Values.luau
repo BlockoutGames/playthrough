@@ -7,6 +7,23 @@ local Values = {}
 
 local MAX_DEPTH = 4
 
+-- An asymmetric matcher (expect.anything(), expect.any("number")...): a value that stands for
+-- every value its check accepts, inside toEqual, toHaveBeenCalledWith and the rest.
+export type Asymmetric = { check: (value: any) -> boolean, description: string }
+local ASYMMETRIC = {
+	__tostring = function(self: Asymmetric)
+		return self.description
+	end,
+}
+
+function Values.asymmetric(description: string, check: (value: any) -> boolean): Asymmetric
+	return setmetatable({ check = check, description = description }, ASYMMETRIC) :: any
+end
+
+local function isAsymmetric(value: any): boolean
+	return type(value) == "table" and getmetatable(value) == ASYMMETRIC
+end
+
 local function isArray(value: { [any]: any }): boolean
 	local count = 0
 	for _ in value do
@@ -19,7 +36,9 @@ end
 function Values.format(value: any, depth: number?): string
 	local level = depth or 0
 	local kind = typeof(value)
-	if kind == "string" then
+	if isAsymmetric(value) then
+		return tostring(value)
+	elseif kind == "string" then
 		return string.format("%q", value)
 	elseif kind == "table" then
 		if level >= MAX_DEPTH then
@@ -51,10 +70,16 @@ function Values.format(value: any, depth: number?): string
 end
 
 -- The path to the first difference between two values, or nil when they are deeply equal.
-function Values.diff(actual: any, expected: any, path: string?): string?
+-- `partial`: keys `actual` has and `expected` does not are allowed (toMatchObject).
+function Values.diff(actual: any, expected: any, path: string?, partial: boolean?): string?
 	local here = path or ""
 	if actual == expected then
 		return nil
+	end
+	if isAsymmetric(expected) then
+		return if expected.check(actual)
+			then nil
+			else `{if here == "" then "value" else here}: got {Values.format(actual)}, expected {expected.description}`
 	end
 	if type(actual) ~= "table" or type(expected) ~= "table" then
 		-- NaN is the one value not equal to itself; two NaNs count as equal here.
@@ -64,10 +89,13 @@ function Values.diff(actual: any, expected: any, path: string?): string?
 		return `{if here == "" then "value" else here}: got {Values.format(actual)}, expected {Values.format(expected)}`
 	end
 	for key, value in expected do
-		local found = Values.diff(actual[key], value, `{here}.{tostring(key)}`)
+		local found = Values.diff(actual[key], value, `{here}.{tostring(key)}`, partial)
 		if found then
 			return found
 		end
+	end
+	if partial then
+		return nil
 	end
 	for key, value in actual do
 		if expected[key] == nil then

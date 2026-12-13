@@ -5,6 +5,7 @@
 -- No Roblox APIs here except through the locator and the injected clock, so Lune tests it.
 
 local Locator = require("./Locator")
+local Mock = require("./Mock")
 local Values = require("./Values")
 
 local Expect = {}
@@ -50,6 +51,47 @@ type Matcher = (actual: any, ...any) -> (boolean, string, string)
 
 local function described(actual: any): string
 	return Values.format(actual)
+end
+
+-- The calls a mock recorded; errors when `actual` is not a mock.
+local function callsOf(actual: any, matcher: string): { { any } }
+	local mock = Mock.lookup(actual)
+	if not mock then
+		error(`{matcher} expects a mock function (jest.fn()), got {described(actual)}`, 0)
+	end
+	return mock.mock.calls
+end
+
+local function listed(calls: { { any } }): string
+	local shown = {}
+	for index, call in calls do
+		if index > 5 then
+			table.insert(shown, `... {#calls - 5} more`)
+			break
+		end
+		table.insert(shown, Values.format(call))
+	end
+	return if #calls == 0 then "no calls" else table.concat(shown, ", ")
+end
+
+-- The value at a path of keys ("a.b" or { "a", "b" }); found is false when a key is missing.
+local function walk(value: any, path: string | { any }): (boolean, any)
+	local keys: { any } = if type(path) == "table" then path else string.split(path, ".")
+	local node = value
+	for _, key in keys do
+		if type(node) ~= "table" then
+			return false, nil
+		end
+		local child = node[key]
+		if child == nil and type(key) == "string" then
+			child = node[tonumber(key) or key]
+		end
+		if child == nil then
+			return false, nil
+		end
+		node = child
+	end
+	return true, node
 end
 
 local valueMatchers: { [string]: Matcher } = {
@@ -125,6 +167,87 @@ local valueMatchers: { [string]: Matcher } = {
 			`expected {described(actual)} to match {string.format("%q", pattern)}`,
 			`expected {described(actual)} not to match {string.format("%q", pattern)}`
 	end,
+	toBeDefined = function(actual)
+		return actual ~= nil, "expected a value, got nil", `expected nil, got {described(actual)}`
+	end,
+	toBeNan = function(actual)
+		return actual ~= actual, `expected NaN, got {described(actual)}`, "expected a value other than NaN"
+	end,
+	toMatchObject = function(actual, subset)
+		local difference = Values.diff(actual, subset, nil, true)
+		return difference == nil,
+			`expected {described(actual)} to match {Values.format(subset)}: {difference}`,
+			`expected {described(actual)} not to match {Values.format(subset)}`
+	end,
+	toContainEqual = function(actual, item)
+		local found = false
+		if type(actual) == "table" then
+			for _, value in actual do
+				if Values.diff(value, item) == nil then
+					found = true
+					break
+				end
+			end
+		end
+		return found,
+			`expected {described(actual)} to contain an item equal to {Values.format(item)}`,
+			`expected {described(actual)} not to contain an item equal to {Values.format(item)}`
+	end,
+	toHaveProperty = function(actual, path, ...)
+		local found, value = walk(actual, path)
+		local shown = if type(path) == "table" then Values.format(path) else string.format("%q", path)
+		if select("#", ...) == 0 then
+			return found,
+				`expected {described(actual)} to have {shown}`,
+				`expected {described(actual)} not to have {shown}`
+		end
+		local expected = ...
+		return found and Values.diff(value, expected) == nil,
+			`expected {shown} to be {Values.format(expected)}, got {if found then Values.format(value) else "nothing"}`,
+			`expected {shown} not to be {Values.format(expected)}`
+	end,
+	toHaveBeenCalled = function(actual)
+		local calls = callsOf(actual, "toHaveBeenCalled")
+		return #calls > 0,
+			"expected the mock to have been called",
+			`expected the mock not to have been called; it was called {#calls} times`
+	end,
+	toHaveBeenCalledTimes = function(actual, times)
+		local calls = callsOf(actual, "toHaveBeenCalledTimes")
+		return #calls == times,
+			`expected the mock to have been called {times} times, it was called {#calls} times`,
+			`expected the mock not to have been called {times} times`
+	end,
+	toHaveBeenCalledWith = function(actual, ...)
+		local calls = callsOf(actual, "toHaveBeenCalledWith")
+		local expected = { ... }
+		local found = false
+		for _, call in calls do
+			if Values.diff(call, expected) == nil then
+				found = true
+				break
+			end
+		end
+		return found,
+			`expected a call with {Values.format(expected)}; calls: {listed(calls)}`,
+			`expected no call with {Values.format(expected)}`
+	end,
+	toHaveBeenLastCalledWith = function(actual, ...)
+		local calls = callsOf(actual, "toHaveBeenLastCalledWith")
+		local expected = { ... }
+		local last = calls[#calls]
+		return last ~= nil and Values.diff(last, expected) == nil,
+			`expected the last call to be with {Values.format(expected)}; calls: {listed(calls)}`,
+			`expected the last call not to be with {Values.format(expected)}`
+	end,
+	toHaveBeenNthCalledWith = function(actual, nth, ...)
+		local calls = callsOf(actual, "toHaveBeenNthCalledWith")
+		local expected = { ... }
+		local call = calls[nth]
+		return call ~= nil and Values.diff(call, expected) == nil,
+			`expected call {nth} to be with {Values.format(expected)}; calls: {listed(calls)}`,
+			`expected call {nth} not to be with {Values.format(expected)}`
+	end,
 	toThrow = function(actual, pattern)
 		assert(type(actual) == "function", "toThrow expects a function")
 		local ok, problem = pcall(actual)
@@ -137,6 +260,21 @@ local valueMatchers: { [string]: Matcher } = {
 			`expected the function not to throw, it threw {string.format("%q", text)}`
 	end,
 }
+
+-- Jest's other names for the same matchers.
+local ALIASES: { [string]: string } = {
+	toStrictEqual = "toEqual",
+	toBeUndefined = "toBeNil",
+	toThrowError = "toThrow",
+	toBeCalled = "toHaveBeenCalled",
+	toBeCalledTimes = "toHaveBeenCalledTimes",
+	toBeCalledWith = "toHaveBeenCalledWith",
+	lastCalledWith = "toHaveBeenLastCalledWith",
+	nthCalledWith = "toHaveBeenNthCalledWith",
+}
+for alias, name in ALIASES do
+	valueMatchers[alias] = valueMatchers[name]
+end
 
 -- The matchers a locator supports: each is evaluated on the client (Client.luau `expect`).
 local LOCATOR_MATCHERS = {
@@ -234,6 +372,18 @@ export type Expectation = {
 	toHaveLength: (length: number) -> (),
 	toMatch: (pattern: string) -> (),
 	toThrow: (contains: string?) -> (),
+	toBeDefined: () -> (),
+	toBeNan: () -> (),
+	toMatchObject: (subset: { [any]: any }) -> (),
+	toContainEqual: (item: any) -> (),
+	toHaveBeenCalled: () -> (),
+	toHaveBeenCalledTimes: (times: number) -> (),
+	toHaveBeenCalledWith: (...any) -> (),
+	toHaveBeenLastCalledWith: (...any) -> (),
+	toHaveBeenNthCalledWith: (nth: number, ...any) -> (),
+	-- Jest's names: toStrictEqual, toBeUndefined, toThrowError, toBeCalled, toBeCalledTimes,
+	-- toBeCalledWith, lastCalledWith, nthCalledWith.
+	[string]: (...any) -> (),
 	-- Locator matchers, retried on the client until they pass or time out.
 	-- Each takes an optional last `{ timeout = seconds }`.
 	toBeVisible: (options: Wait?) -> (),
@@ -245,7 +395,8 @@ export type Expectation = {
 	toContainText: (text: string, options: Wait?) -> (),
 	toHaveCount: (count: number, options: Wait?) -> (),
 	toHaveAttribute: (name: string, value: any, options: Wait?) -> (),
-	toHaveProperty: (name: string, value: any, options: Wait?) -> (),
+	-- A locator: (name, value, options?). A value: (path, value?), path "a.b" or { "a", "b" }.
+	toHaveProperty: (name: string | { any }, ...any) -> (),
 	never: Expectation,
 }
 
@@ -270,9 +421,82 @@ function expect.soft(actual: any): Expectation
 	return build(actual, false, nil, true)
 end
 
+-- Asymmetric matchers: values that stand for many inside toEqual, toHaveBeenCalledWith and the
+-- rest. expect.anything() is any value but nil; expect.any("number") any value of that type
+-- (`type` or `typeof`, so "Vector3" works in Roblox).
+function expect.anything(): any
+	return Values.asymmetric("anything", function(value)
+		return value ~= nil
+	end)
+end
+
+function expect.any(kind: string): any
+	return Values.asymmetric(`any {kind}`, function(value)
+		return type(value) == kind or typeof(value) == kind
+	end)
+end
+
+function expect.stringContaining(text: string): any
+	return Values.asymmetric(`a string containing {string.format("%q", text)}`, function(value)
+		return type(value) == "string" and string.find(value, text, 1, true) ~= nil
+	end)
+end
+
+function expect.stringMatching(pattern: string): any
+	return Values.asymmetric(`a string matching {string.format("%q", pattern)}`, function(value)
+		return type(value) == "string" and string.find(value, pattern) ~= nil
+	end)
+end
+
+function expect.objectContaining(subset: { [any]: any }): any
+	return Values.asymmetric(`an object containing {Values.format(subset)}`, function(value)
+		return type(value) == "table" and Values.diff(value, subset, nil, true) == nil
+	end)
+end
+
+function expect.arrayContaining(items: { any }): any
+	return Values.asymmetric(`an array containing {Values.format(items)}`, function(value)
+		if type(value) ~= "table" then
+			return false
+		end
+		for _, item in items do
+			local found = false
+			for _, candidate in value do
+				if Values.diff(candidate, item) == nil then
+					found = true
+					break
+				end
+			end
+			if not found then
+				return false
+			end
+		end
+		return true
+	end)
+end
+
+-- Custom matchers, as Jest's expect.extend takes them: each is
+-- function(self, received, ...) -> { pass: boolean, message: () -> string }.
+function expect.extend(matchers: { [string]: (any, any, ...any) -> { pass: boolean, message: (() -> string)? } })
+	for name, custom in matchers do
+		valueMatchers[name] = function(actual, ...)
+			local result = custom({ isNot = false }, actual, ...)
+			local message = if result.message then result.message() else `{name} failed for {described(actual)}`
+			return result.pass == true, message, message
+		end
+	end
+end
+
 Expect.expect = (expect :: any) :: ((actual: any) -> Expectation) & {
 	poll: (read: () -> any, options: { timeout: number?, interval: number? }?) -> Expectation,
 	soft: (actual: any) -> Expectation,
+	anything: () -> any,
+	any: (kind: string) -> any,
+	stringContaining: (text: string) -> any,
+	stringMatching: (pattern: string) -> any,
+	objectContaining: (subset: { [any]: any }) -> any,
+	arrayContaining: (items: { any }) -> any,
+	extend: (matchers: { [string]: (any, any, ...any) -> { pass: boolean, message: (() -> string)? } }) -> (),
 }
 
 return Expect

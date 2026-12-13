@@ -58,7 +58,7 @@ installed. Each comes with a spec in the self-test.
 | **ProfileStore / DataStores** | In-memory DataStores per session, seeded by a spec's `dataStores` ([Saves](api.md#saves)); ProfileStore through `ProfileStore.Mock` ([Packages](packages.md)). Next: ordered stores for leaderboards. |
 | **Promise**          | Works today: `promise:timeout(n):expect()` in a test ([Packages](packages.md)).          |
 | **TopbarPlus**       | Locators for top-bar icons (research: whether `VirtualInput` may click inside the top-bar area). |
-| **Lune, Jest-Lua**   | Run existing Jest-Lua unit suites under `playthrough test`, so a project needs one runner. |
+| **Lune, Jest-Lua**   | Existing Jest-Lua suites run unchanged under `playthrough test` ([Jest-Lua](jest.md)). Next: snapshots and fake timers. |
 
 ## Next: more coverage
 

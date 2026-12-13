@@ -15,6 +15,8 @@ local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough
 | `Playthrough.test`                       | Registers tests and hooks (below).                                    |
 | `Playthrough.describe`                   | Groups tests ([below](#describe)). The same function as `test.describe`. |
 | `Playthrough.expect`                     | Assertions (below).                                                   |
+| `Playthrough.jest`                       | `fn`, `spyOn` and the other mock helpers ([Mocks](#mocks)); Jest-Lua specs get it as the global `jest`. |
+| `Playthrough.dataStores()`               | The session's in-memory DataStoreService on the server ([Saves](#saves)). |
 | `Playthrough.clientFunction(name, fn)`   | Declares code a test can run on one client with `client:call`. Call it at the top level of the spec module; `name` is unique across the session. |
 | `Playthrough.version`                    | The runtime's version, such as `"0.1.0"`.                             |
 
@@ -324,7 +326,37 @@ These read the current state at once, without waiting.
 `toBeFalsy()`, `toBeNil()`, `toBeGreaterThan(n)`, `toBeGreaterThanOrEqual(n)`,
 `toBeLessThan(n)`, `toBeLessThanOrEqual(n)`, `toBeCloseTo(n, places?)`, `toContain(item)`
 (a table item or a substring), `toHaveLength(n)`, `toMatch(pattern)` (a Luau pattern),
-`toThrow(part?)`.
+`toThrow(part?)`, `toBeDefined()`, `toBeNan()`, `toMatchObject(subset)` (the keys `subset`
+names, deeply; others allowed), `toContainEqual(item)`, `toHaveProperty(path, value?)` (a path
+such as `"a.b"` or `{ "a", "b" }`). Jest's names work too: `toStrictEqual`, `toBeUndefined`,
+`toThrowError`.
+
+### Mocks
+
+`Playthrough.jest.fn(implementation?)` returns a callable mock and a plain function that
+records into it (for APIs that refuse a callable table); `Playthrough.jest.spyOn(table, key)`
+replaces a function with a mock that calls the original. A mock has `mock.calls`,
+`mock.results`, `mockReturnValue`, `mockReturnValueOnce`, `mockImplementation`,
+`mockImplementationOnce`, `mockClear`, `mockReset` and `mockRestore`.
+
+`toHaveBeenCalled()`, `toHaveBeenCalledTimes(n)`, `toHaveBeenCalledWith(...)`,
+`toHaveBeenLastCalledWith(...)`, `toHaveBeenNthCalledWith(n, ...)` check what a mock recorded.
+
+```luau
+local mock, onBuy = Playthrough.jest.fn()
+Shop.buy("sword", onBuy)
+expect(mock).toHaveBeenCalledWith("sword", expect.any("number"))
+```
+
+### Asymmetric matchers
+
+Values that stand for many inside `toEqual`, `toMatchObject` and the call matchers:
+`expect.anything()` (not nil), `expect.any("number")` (by `type` or `typeof`),
+`expect.stringContaining(text)`, `expect.stringMatching(pattern)`,
+`expect.objectContaining(subset)`, `expect.arrayContaining(items)`.
+
+`expect.extend({ toBeEven = function(self, received) return { pass = ..., message = function()
+return "..." end } end })` adds a matcher, Jest's way.
 
 ### Locators, retried until they pass
 

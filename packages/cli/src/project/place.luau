@@ -120,12 +120,32 @@ end
 
 export type Built = { file: string, runtimeFrom: string, instrumented: number }
 
+-- The project's sourcemap from the builder: each instance with the files it came from, as paths
+-- from the current folder (the builder gives them from the project file's folder).
+function place.sourcemap(projectFile: string, builder: string): any
+	if not fs.isDir(place.WORK) then
+		fs.writeDir(place.WORK)
+	end
+	local mapFile = paths.join(place.WORK, "sourcemap.json")
+	exec(builder, { "sourcemap", projectFile, "--output", mapFile })
+	local folder = string.match(paths.normalize(projectFile), "^(.*)/[^/]*$")
+	local function rebase(node: any)
+		for index, file in node.filePaths or {} do
+			node.filePaths[index] = paths.normalize(if folder then paths.join(folder, file) else file)
+		end
+		for _, inner in node.children or {} do
+			rebase(inner)
+		end
+	end
+	local map = serde.decode("json", fs.readFile(mapFile))
+	rebase(map)
+	return map
+end
+
 -- Swaps the source of each script built from a file in `replace` (coverage's instrumented
 -- copies). The builder's sourcemap says which file each instance came from; returns how many
 -- changed.
 local function replaceSources(game: any, builder: string, projectFile: string, replace: { [string]: string }): number
-	local mapFile = paths.join(place.WORK, "sourcemap.json")
-	exec(builder, { "sourcemap", projectFile, "--output", mapFile })
 	local changed = 0
 	local function visit(node: any, instance: any)
 		for _, filePath in node.filePaths or {} do
@@ -150,7 +170,7 @@ local function replaceSources(game: any, builder: string, projectFile: string, r
 			end
 		end
 	end
-	visit(serde.decode("json", fs.readFile(mapFile)), game)
+	visit(place.sourcemap(projectFile, builder), game)
 	return changed
 end
 

@@ -93,7 +93,8 @@ outline per command, a few milliseconds each; a test keeps its first 300 command
 
 ## `playthrough test`
 
-Runs the unit specs: every `*.spec.luau` under `unit` (default `tests`), in Lune, without
+Runs the unit specs: every `*.spec.luau` (and Jest-Lua's `*.spec.lua`, `*.test.luau`,
+`*.test.lua`) under `unit` (default `tests`), in Lune, without
 Studio. They use the same `Playthrough.spec`, `describe`, `test`, hooks and `expect` as
 end-to-end specs, and run through the same scheduler, so `only`, `skip`, `--grep` and timeouts
 behave the same; a test receives no session.
@@ -110,8 +111,16 @@ for `run`.
 A unit spec requires the code under test by relative path, as Roblox's require-by-string does
 (`./`, `../`, `@self/` in an `init.luau`; `@lune/` for Lune's libraries). Requiring the runtime's
 path (`../DevPackages/Playthrough`) gives the runtime built into the executable, because the
-file Wally puts there only works inside Roblox. Code that calls Roblox APIs (`game`, `Instance`)
-needs Studio: test it end to end instead.
+file Wally puts there only works inside Roblox.
+
+Code written for Roblox requires by instance (`require(script.Parent.Module)`,
+`game:GetService("ReplicatedStorage").Shared.Price`). `playthrough test` asks the builder for
+the project's sourcemap and gives each file a `script` and a `game` from it, so those requires
+load the same files. Only the instance tree is there (names, `Parent`, children,
+`FindFirstChild`, `WaitForChild`, `GetChildren`, `GetService`); code that calls other Roblox APIs
+(`Instance.new`, services' methods) needs Studio: test it end to end instead.
+
+Specs written for Jest-Lua run unchanged ([Jest-Lua](jest.md)).
 
 ## `playthrough init`
 

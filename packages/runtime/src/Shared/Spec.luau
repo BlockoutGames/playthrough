@@ -21,7 +21,7 @@ export type Options = {
 	dataStores: { [string]: { [string]: any } }?, -- saves to start from: store name -> key -> value
 }
 
-export type TestOptions = { timeout: number?, skip: boolean?, only: boolean? }
+export type TestOptions = { timeout: number?, skip: boolean?, only: boolean?, numberDuplicates: boolean? }
 
 export type Hook = (context: any) -> ()
 
@@ -168,9 +168,21 @@ local function register(title: string, options: any, fn: any)
 	assert(type(fn) == "function", `test({string.format("%q", title)}): missing its function`)
 	local state = current()
 	local name = fullName(state.scope, title)
+	local taken: { [string]: boolean } = {}
 	for _, existing in state.collected.tests do
-		assert(existing.name ~= name, `two tests are named {string.format("%q", name)}`)
+		taken[existing.name] = true
 	end
+	-- Jest allows two tests of one name (Jest.luau asks for numbering); Playthrough does not,
+	-- so a report, --grep and --retries can always tell them apart.
+	if taken[name] and options and options.numberDuplicates then
+		local count = 2
+		while taken[`{name} ({count})`] do
+			count += 1
+		end
+		title = `{title} ({count})`
+		name = `{name} ({count})`
+	end
+	assert(not taken[name], `two tests are named {string.format("%q", name)}`)
 	table.insert(
 		state.collected.tests,
 		{ name = name, title = title, options = options or {}, fn = fn, scope = state.scope }

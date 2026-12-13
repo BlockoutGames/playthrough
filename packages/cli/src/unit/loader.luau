@@ -6,6 +6,11 @@
 --   "@lune/..."                    Lune's own libraries
 -- Every module is loaded once and shared, so a spec and the code under test see one copy.
 --
+-- Code written for Roblox requires instances instead: with the project's sourcemap (`tree`),
+-- each module gets `script` and `game`, and `require(script.Parent.Module)` loads the file the
+-- instance was built from. A require of JestGlobals, by instance or by path, gets `jest()`:
+-- Jest-Lua's globals on Playthrough's runner.
+--
 -- The runtime is special: a Wally install puts a link file at `runtime`
 -- (DevPackages/Playthrough.lua) that only works inside Roblox, so a require that lands on the
 -- runtime's path loads the runtime from `runtimeFiles` instead (the copy built into the CLI).
@@ -13,6 +18,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local task = require("@lune/task")
+local instances = require("./instances")
 local paths = require("../util/paths")
 
 local loader = {}
@@ -22,10 +28,14 @@ export type Options = {
 	runtimeFiles: { [string]: string }?, -- the runtime's sources by path inside it; nil: read `runtime` from disk
 	replace: { [string]: string }?, -- sources to load in place of files: coverage's instrumented copies
 	globals: { [any]: any }?, -- the `_G` every module shares (one per loader by default)
+	tree: instances.Tree?, -- the project's instances, for `script`, `game` and requires by instance
+	treeProblem: string?, -- why there is no tree, for the error of a spec that needs one
+	jest: (() -> any)?, -- the JestGlobals stand-in
 }
 
 export type Loader = {
-	require: (path: string) -> any, -- loads a file by its path from the project root
+	-- Loads a file by its path from the project root; `extra` adds globals for that file alone.
+	require: (path: string, extra: { [string]: any }?) -> any,
 }
 
 local EXTENSIONS = { ".luau", ".lua" }
@@ -96,10 +106,35 @@ function loader.new(options: Options): Loader
 		return nil, nil
 	end
 
-	local load: (file: string, source: string) -> any
+	local load: (file: string, source: string, extra: { [string]: any }?) -> any
 
-	local function requireFrom(file: string): (path: string) -> any
-		return function(path: string): any
+	-- A `script` that is not there explains why the first time a module touches it.
+	local function absent(reason: string): any
+		return setmetatable({}, {
+			__index = function()
+				error(reason, 2)
+			end,
+		})
+	end
+
+	local function requireFrom(file: string): (path: any) -> any
+		return function(path: any): any
+			local tree = options.tree
+			if type(path) ~= "string" then
+				if tree and tree.nameOf(path) == "JestGlobals" and options.jest then
+					return options.jest()
+				end
+				local target = if tree then tree.fileOf(path) else nil
+				local source = if target then read(target) else nil
+				if not target or not source then
+					error(`{file}: cannot require {tostring(path)}: no module file behind it in the sourcemap`, 2)
+				end
+				return load(target, source)
+			end
+			local segments = string.split(path, "/")
+			if segments[#segments] == "JestGlobals" and options.jest then
+				return options.jest()
+			end
 			if string.sub(path, 1, 6) == "@lune/" then
 				return require(path) :: any
 			end
@@ -124,7 +159,7 @@ function loader.new(options: Options): Loader
 		end
 	end
 
-	function load(file: string, source: string): any
+	function load(file: string, source: string, extra: { [string]: any }?): any
 		local cached = cache[file]
 		if cached then
 			return cached.value
@@ -133,10 +168,21 @@ function loader.new(options: Options): Loader
 		assert(not loading[file], `{file} requires itself through a cycle`)
 		loading[file] = true
 		-- "@" makes tracebacks show the path as it is, so a failure's line can be found.
-		local chunk = luau.load(source, {
-			debugName = `@{file}`,
-			environment = { require = requireFrom(file), task = task, _G = shared },
-		})
+		local tree = options.tree
+		local noTree = `script and game need the project's sourcemap: {options.treeProblem or "none was made"}`
+		local environment: { [string]: any } = {
+			require = requireFrom(file),
+			task = task,
+			_G = shared,
+			script = if tree
+				then tree.scriptOf(file) or absent(`{file} is not in the project's sourcemap, so it has no script`)
+				else absent(noTree),
+			game = if tree then tree.game else absent(noTree),
+		}
+		for name, value in (extra or {}) :: { [string]: any } do
+			environment[name] = value
+		end
+		local chunk = luau.load(source, { debugName = `@{file}`, environment = environment })
 		local ok, value = pcall(chunk)
 		loading[file] = nil
 		if not ok then
@@ -147,13 +193,13 @@ function loader.new(options: Options): Loader
 	end
 
 	return {
-		require = function(path: string): any
+		require = function(path: string, extra: { [string]: any }?): any
 			local file = collapse(path)
 			local source = read(file)
 			if not source then
 				error(`no file at {file}`, 2)
 			end
-			return load(file, source)
+			return load(file, source, extra)
 		end,
 	}
 end

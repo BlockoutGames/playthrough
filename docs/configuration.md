@@ -9,7 +9,7 @@ file at all. An unknown key is an error, so a typo never goes unnoticed.
 project = "default.project.json"    # the Rojo project the test place is built from
 builder = "rojo"                    # what builds it: "rojo" or "argon"
 specs = "e2e"                       # the folder searched for *.e2e.luau files
-unit = "tests"                      # the folder searched for *.spec.luau files
+unit = "tests"                      # the folder searched for unit specs (*.spec.luau, *.test.luau)
 runtime = "DevPackages/Playthrough" # where specs require Playthrough from
 timeout = 300                       # seconds per spec file, Studio's start included
 workers = 1                         # Studio instances run side by side
@@ -36,7 +36,9 @@ work the same in Roblox as on disk.
 
 ### `unit`
 
-Unit spec files are `*.spec.luau` anywhere under this folder, run by `playthrough test`.
+Unit spec files are `*.spec.luau` anywhere under this folder, run by `playthrough test`, and
+Jest-Lua's `*.spec.lua`, `*.test.luau` and `*.test.lua`. A Jest-Lua project with specs in
+`__tests__` folders beside the code sets `unit = "src"`.
 
 ### `runtime`
 

@@ -17,6 +17,7 @@
 -- Run them with the `playthrough` command (see the README).
 
 local Expect = require("@self/Shared/Expect")
+local Mock = require("@self/Shared/Mock")
 local Spec = require("@self/Shared/Spec")
 
 local Playthrough = {}
@@ -45,6 +46,16 @@ Playthrough.describe = Spec.test.describe
 -- Code a test runs on one client with client:call(fn, ...). Declare it at the spec module's
 -- top level so every side knows its name.
 Playthrough.clientFunction = Spec.clientFunction
+
+-- Mock functions: jest.fn(implementation?) and jest.spyOn(table, key), with Jest-Lua's methods.
+Playthrough.jest = {
+	fn = Mock.fn,
+	spyOn = Mock.spyOn,
+	isMockFunction = Mock.isMock,
+	clearAllMocks = Mock.clearAllMocks,
+	resetAllMocks = Mock.resetAllMocks,
+	restoreAllMocks = Mock.restoreAllMocks,
+}
 
 -- The session's in-memory DataStoreService, seeded from the spec's dataStores option. The test
 -- build exposes it to the game as ReplicatedStorage.Playthrough.DataStores. Server only.

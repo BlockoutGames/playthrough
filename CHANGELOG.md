@@ -25,6 +25,11 @@ Every notable change to Playthrough. The format follows
   executable.
 - `--shard i/n` to split spec files across machines, and `--retries n` (or `retries` in
   `playthrough.toml`) to run a failed file again and report tests that then pass as flaky.
+- Jest-Lua compatibility: `playthrough test` runs specs written for Jest-Lua unchanged (`*.spec.lua`,
+  `*.test.lua(u)`, files that return nothing, `JestGlobals` by instance or as globals,
+  `it.each`, `it.todo`, `xit`/`fit`), and gives every file a `script` and `game` from the
+  project's sourcemap so `require(script.Parent.Module)` works in Lune. Mocks (`jest.fn`,
+  `jest.spyOn`) and Jest's matchers and asymmetric matchers are in `expect` for every spec.
 - Seeded saves: a spec's `dataStores` option starts players from given saves in an in-memory
   DataStoreService (`ReplicatedStorage.Playthrough.DataStores` in the test build), and
   `session:dataStore(name)` reads what the game saved.
