@@ -29,6 +29,13 @@ export type Options = Spec.Options
 export type ClientFunction = Spec.ClientFunction
 export type Expectation = Expect.Expectation
 
+-- The types a spec touches. Read from the server modules inside typeof, which is never run: those
+-- modules need Roblox's services, and unit specs load this module in Lune.
+export type Session = typeof(require("@self/Server/Session").new(nil :: any, {}, nil :: any))
+export type ClientHandle = typeof(require("@self/Server/ClientHandle").new(nil :: any, nil :: any, 1))
+export type Locator = typeof(require("@self/Shared/Locator").new(nil :: any, {}))
+export type RecordedEvent = typeof(require("@self/Server/Session").new(nil :: any, {}, nil :: any):remoteEvents()[1])
+
 -- Declares a spec file: its options (clients, timeouts) and a body that registers tests.
 Playthrough.spec = Spec.define
 
@@ -36,7 +43,7 @@ Playthrough.spec = Spec.define
 -- test.afterAll, test.beforeEach, test.afterEach. Each test receives the session.
 -- test.extend({ name = function(use, context) ... end }) makes a test whose tests also receive
 -- those fixtures, set up before each test and torn down after it.
-Playthrough.test = Spec.test
+Playthrough.test = Spec.test :: Spec.TestFunctionOf<Session>
 
 -- expect(value) for plain values; expect(locator) for elements, retried until they pass;
 -- expect.poll(read) to retry a server-side read.

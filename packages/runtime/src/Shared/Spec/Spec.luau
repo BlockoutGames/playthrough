@@ -64,20 +64,29 @@ export type Describe = ((name: string, body: () -> ()) -> ()) & {
 	only: (name: string, body: () -> ()) -> (),
 }
 
-export type TestFunction =
-	((name: string, fn: (context: any) -> ()) -> ())
-	& ((name: string, options: TestOptions, fn: (context: any) -> ()) -> ())
+-- `test`, with the type of what each test and hook receives.
+type Registering<Context, Extended> =
+	((name: string, fn: (context: Context) -> ()) -> ())
+	& ((name: string, options: TestOptions, fn: (context: Context) -> ()) -> ())
 	& {
-		skip: (name: string, fn: (context: any) -> ()) -> (),
-		only: (name: string, fn: (context: any) -> ()) -> (),
-		beforeAll: (fn: Hook) -> (),
-		afterAll: (fn: Hook) -> (),
-		beforeEach: (fn: Hook) -> (),
-		afterEach: (fn: Hook) -> (),
+		skip: (name: string, fn: (context: Context) -> ()) -> (),
+		only: (name: string, fn: (context: Context) -> ()) -> (),
+		beforeAll: (fn: (context: Context) -> ()) -> (),
+		afterAll: (fn: (context: Context) -> ()) -> (),
+		beforeEach: (fn: (context: Context) -> ()) -> (),
+		afterEach: (fn: (context: Context) -> ()) -> (),
 		describe: Describe,
 		-- A test whose tests also get these fixtures, set up before each test.
-		extend: (fixtures: Fixtures) -> TestFunction,
+		extend: (fixtures: Fixtures) -> Extended,
 	}
+
+-- A test.extend's tests receive the fixtures beside the context's members, so their argument is
+-- untyped.
+export type TestFunction = Registering<any, TestFunction>
+
+-- `Playthrough.test` is this with the session's type, so an editor completes
+-- `session:client(1):getByTestId(...)` and flags a misspelled method.
+export type TestFunctionOf<Context> = Registering<Context, TestFunction>
 
 export type Definition = {
 	kind: "PlaythroughSpec",

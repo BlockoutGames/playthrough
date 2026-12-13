@@ -546,7 +546,8 @@ function expect.extend(matchers: { [string]: (any, any, ...any) -> { pass: boole
 	end
 end
 
-Expect.expect = (expect :: any) :: ((actual: any) -> Expectation) & {
+-- Extra arguments are ignored, so expect(store:GetAsync(key)) takes GetAsync's first result.
+Expect.expect = (expect :: any) :: ((actual: any, ...any) -> Expectation) & {
 	poll: (read: () -> any, options: { timeout: number?, interval: number? }?) -> Expectation,
 	soft: (actual: any) -> Expectation,
 	anything: () -> any,
