@@ -7,7 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPlayer = game:GetService("StarterPlayer")
-local Connection = require("./Connection")
+local Connection = require("../Net/Connection")
 
 local Harness = {}
 

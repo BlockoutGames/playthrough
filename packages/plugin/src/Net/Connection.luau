@@ -4,33 +4,23 @@
 -- coverage, and opening a spec in the editor or the HTML report in the browser.
 
 local HttpService = game:GetService("HttpService")
+local Types = require("../Model/Types")
 
 local Connection = {}
 
 Connection.DEFAULT_ADDRESS = "localhost:34873"
 Connection.WATCH_WAIT = 15 -- seconds serve holds a request for changes before answering "none"
 
-export type Spec = { file: string, path: { string } }
 export type Node = { className: string, name: string, source: string?, children: { Node } }
 export type Harness = { folder: Node, server: Node, client: Node }
-export type Changes = { version: number, files: { string } }
-export type CoverageFile = {
-	file: string,
-	instance: { string }?,
-	percent: number,
-	covered: number,
-	total: number,
-	missed: { number },
-}
-export type Coverage = { kind: string?, at: number?, percent: number?, files: { CoverageFile } }
 export type Connection = {
 	info: () -> { version: string, project: string, report: string? },
-	specs: () -> { Spec },
+	specs: () -> { Types.Spec },
 	harness: () -> Harness,
 	report: (result: any) -> (),
 	finish: (seconds: number) -> string?,
-	changes: (since: number) -> Changes,
-	coverage: () -> Coverage,
+	changes: (since: number) -> Types.Changes,
+	coverage: () -> Types.Coverage,
 	open: (file: string, line: number?) -> boolean,
 	showReport: () -> boolean,
 }
@@ -69,10 +59,10 @@ function Connection.new(address: string): Connection
 			local answer = request("POST", "/api/finish", { seconds = seconds })
 			return if type(answer) == "table" then answer.report else nil
 		end,
-		changes = function(since: number): Changes
+		changes = function(since: number): Types.Changes
 			return request("GET", `/api/changes?since={since}`)
 		end,
-		coverage = function(): Coverage
+		coverage = function(): Types.Coverage
 			return request("GET", "/api/coverage")
 		end,
 		open = function(file: string, line: number?): boolean

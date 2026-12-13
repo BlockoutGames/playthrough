@@ -5,16 +5,15 @@
 -- file's result: the table the server harness ended the test with.
 
 local StudioTestService = game:GetService("StudioTestService")
-local Connection = require("./Connection")
+local Types = require("../Model/Types")
+local Connection = require("../Net/Connection")
 local Harness = require("./Harness")
 
 local Run = {}
 
 export type Options = { grep: string?, trace: boolean?, names: { string }? }
--- A spec file's tests as its body declares them, without running them.
-export type Listing = { tests: { { name: string, line: number? } }, error: string? }
 
-local function failed(spec: Connection.Spec, message: string): any
+local function failed(spec: Types.Spec, message: string): any
 	return { file = spec.file, tests = {}, logs = {}, seconds = 0, error = message }
 end
 
@@ -28,7 +27,7 @@ local function start(clients: number, args: any): (boolean, any)
 end
 
 -- The spec module in the inserted harness, required: its definition, or why there is none.
-local function load(root: Instance, spec: Connection.Spec): (any, string?)
+local function load(root: Instance, spec: Types.Spec): (any, string?)
 	local node: Instance? = root
 	for _, name in spec.path do
 		node = if node then node:FindFirstChild(name) else nil
@@ -45,7 +44,7 @@ local function load(root: Instance, spec: Connection.Spec): (any, string?)
 	return definition, nil
 end
 
-local function runInserted(root: Instance, spec: Connection.Spec, options: Options): any
+local function runInserted(root: Instance, spec: Types.Spec, options: Options): any
 	local definition, problem = load(root, spec)
 	if not definition then
 		return failed(spec, problem :: string)
@@ -91,7 +90,7 @@ local function runInserted(root: Instance, spec: Connection.Spec, options: Optio
 end
 
 -- Runs one spec file with `harness` in the place, and takes it out again whatever happens.
-function Run.spec(harness: Connection.Harness, spec: Connection.Spec, options: Options): any
+function Run.spec(harness: Connection.Harness, spec: Types.Spec, options: Options): any
 	local inserted, problem = pcall(Harness.insert, harness)
 	if not inserted then
 		return failed(spec, tostring(problem))
@@ -103,9 +102,9 @@ end
 
 -- Each spec file's tests, by file, from running the spec bodies in the edit place: no test
 -- session starts, so this takes a moment, not a Studio launch per file.
-function Run.list(harness: Connection.Harness, specs: { Connection.Spec }): { [string]: Listing }
+function Run.list(harness: Connection.Harness, specs: { Types.Spec }): { [string]: Types.Listing }
 	local inserted = Harness.insert(harness)
-	local listings: { [string]: Listing } = {}
+	local listings: { [string]: Types.Listing } = {}
 	local ok, problem = pcall(function()
 		for _, spec in specs do
 			local definition, why = load(inserted.root, spec)
@@ -137,9 +136,9 @@ end
 -- `onResult` sees each as it finishes. `names` (by file) runs only those tests of a file.
 function Run.all(
 	connection: Connection.Connection,
-	specs: { Connection.Spec },
+	specs: { Types.Spec },
 	options: Options,
-	onResult: ((spec: Connection.Spec, result: any) -> ())?,
+	onResult: ((spec: Types.Spec, result: any) -> ())?,
 	names: { [string]: { string } }?
 ): { any }
 	local harness = connection.harness()
