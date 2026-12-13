@@ -35,6 +35,7 @@ args.OPTIONS = {
 		optional = true,
 		description = "Only spec files changed since HEAD (or =<ref>), or that name a changed module",
 	},
+	{ name = "watch", description = "Run, then run again the specs a saved file touches (test)" },
 	{
 		name = "workers",
 		value = "n",
