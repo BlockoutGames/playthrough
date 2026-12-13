@@ -18,6 +18,7 @@ local site = require("../report/site")
 local specsWriter = require("../survey/specs")
 local summary = require("../coverage/summary")
 local survey = require("../survey/survey")
+local targets = require("../survey/targets")
 local traceReport = require("../report/trace")
 
 type Tool = {
@@ -666,7 +667,7 @@ local TOOLS: { Tool } = {
 	{
 		name = "generate_survey_specs",
 		title = "Write specs from the survey",
-		description = "Writes plain, editable specs from the last survey (survey_game): integration smoke (modules require, no server errors) and DataStore round trips; e2e remotes against bad arguments, a clean join within perf budgets, buttons accessible and clickable, layout on screen, and each ProximityPrompt. Never overwrites a file someone edited. dryRun = true only says what it would write.",
+		description = "Writes plain, editable specs from the last survey (survey_game): integration smoke (modules require, no server errors) and DataStore round trips; e2e remotes against bad arguments, a clean join within perf budgets, buttons accessible and clickable, layout on screen, each ProximityPrompt, each ClickDetector and each Tool. Never overwrites a file someone edited. dryRun = true only says what it would write.",
 		input = {
 			dryRun = { type = "boolean", description = "Say what would be written, write nothing" },
 		},
@@ -678,6 +679,60 @@ local TOOLS: { Tool } = {
 			end
 			local written = specsWriter.write(specsWriter.plan(found, settings), input.dryRun == true)
 			return { files = written, dryRun = input.dryRun == true }
+		end,
+	},
+	{
+		name = "e2e_targets",
+		title = "What e2e specs can reach",
+		description = "From the last survey (survey_game), the game's elements as code for an end-to-end spec: a locator per button and text box (after `session:client(1):`, with its ScreenGui path and whether it is hidden on join), each remote with the call that fires it, and the call that triggers each ProximityPrompt or clicks each ClickDetector's part. withTests = true adds a whole test per element. Call it before writing an e2e spec by hand.",
+		input = {
+			withTests = { type = "boolean", description = "Also return a whole test per element (longer)" },
+		},
+		readOnly = true,
+		run = function(input, context)
+			local found = survey.load(context.settings())
+			if not found then
+				error("no survey yet: call survey_game first", 0)
+			end
+			local built = targets.build(found)
+			local locators = {}
+			for _, locator in built.locators do
+				table.insert(locators, {
+					code = locator.code,
+					role = locator.role,
+					at = `{locator.gui} > {locator.path}`,
+					hidden = if locator.visible then nil else true,
+				})
+			end
+			local remotes = {}
+			for _, remote in built.remotes do
+				local method = if remote.class == "RemoteFunction" then "invokeServer" else "fireServer"
+				table.insert(
+					remotes,
+					{ call = `{method}({string.format("%q", remote.name)}, ...)`, class = remote.class }
+				)
+			end
+			local world = {}
+			for _, list in { built.prompts, built.clickDetectors } do
+				for _, entry in list do
+					table.insert(world, { call = entry.call, what = `{entry.label}: {entry.path}` })
+				end
+			end
+			local tests = nil
+			if input.withTests then
+				tests = {}
+				for _, each in built.tests do
+					table.insert(tests, each.code)
+				end
+			end
+			return {
+				surveyedAt = built.at,
+				locators = locators,
+				remotes = remotes,
+				world = world,
+				tools = #built.tools,
+				tests = tests,
+			}
 		end,
 	},
 	{

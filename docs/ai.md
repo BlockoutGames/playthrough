@@ -66,6 +66,7 @@ per-request `_meta`) and the earlier ones that start with `initialize` (2025-11-
 | `doctor`                | Ready or not, and each problem.                                               |
 | `survey_game`           | What the game has ([`playthrough survey`](cli.md#playthrough-survey)), in a few lines; reuses the last survey unless `refresh`. |
 | `generate_survey_specs` | Writes the specs from the survey (`dryRun` to see the list), never over an edited file. |
+| `e2e_targets`           | The survey's elements as e2e spec code: a locator per button and text box (hidden ones marked), the call per remote, prompt and click target; `withTests` adds a whole test each. |
 | `read_log`              | Lines of a file in the project: those matching `grep`, or the last `tail`, at most 100. |
 
 A `run_tests` answer, for a run with one failure, is about 600 bytes:
@@ -82,7 +83,7 @@ on Windows, one run at a time.
 ### A game with no tests yet
 
 `survey_game`, then `generate_survey_specs`, then `run_tests`: smoke, remote, DataStore, join,
-interface and prompt specs from what the game has, each saying what passing means. Edit them
+interface, prompt, click detector and tool specs from what the game has, each saying what passing means. Edit them
 freely; regenerating leaves edited files alone ([Specs from the survey](cli.md#specs-from-the-survey)).
 
 ## What helps an agent

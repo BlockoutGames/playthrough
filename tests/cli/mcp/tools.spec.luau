@@ -215,7 +215,7 @@ return Playthrough.spec(function()
 
 	test("every tool has a name, a description and a closed schema", function()
 		for _, tool in protocol.listing(tools.TOOLS :: any) do
-			expect(string.match(tool.name, "^[%l_]+$")).toBeTruthy()
+			expect(string.match(tool.name, "^[%l%d_]+$")).toBeTruthy()
 			expect(#tool.description > 20).toBe(true)
 			expect(tool.inputSchema.additionalProperties).toBe(false)
 		end
@@ -419,6 +419,26 @@ return Playthrough.spec(function()
 		local written = call("generate_survey_specs", {})
 		expect(written.files[1].status).toBe("created")
 		expect(fs.isFile(`{ROOT}/e2e/generated/join/Join.e2e.luau`)).toBe(true)
+	end)
+
+	test("e2e_targets hands back the survey's locators, remotes and world calls, and tests on request", function()
+		local out = call("e2e_targets", {})
+		expect(out.locators[1]).toEqual({
+			code = 'getByRole("button", { name = "Shop", exact = true })',
+			role = "button",
+			at = "Hud > Shop",
+		})
+		expect(out.remotes[1]).toEqual({
+			call = 'fireServer("ReplicatedStorage.Remotes.Buy", ...)',
+			class = "RemoteEvent",
+		})
+		expect(out.tests).toBeNil()
+		local withTests = call("e2e_targets", { withTests = true })
+		expect(withTests.tests[1]).toMatch('^test%("clicking Shop opens what it should", function%(session%)')
+		fs.removeFile(`{ROOT}/survey.json`)
+		local _, isError, text = call("e2e_targets", {})
+		expect(isError).toBe(true)
+		expect(text).toMatch("call survey_game first")
 	end)
 
 	test("read_log reads a project file's last lines or its matches, never outside the project", function()
