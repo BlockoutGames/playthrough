@@ -19,6 +19,8 @@ src/
 | `Shared/Runner.luau`   | Running collected tests: only/skip/grep, hooks per block, timeouts, results |
 | `Shared/Conditions.luau` | Network conditions: presets and checks for the `network` option          |
 | `Shared/Expect.luau`   | Matchers; locator matchers are forwarded to the client                      |
+| `Shared/Mock.luau`     | `jest.fn` and `jest.spyOn`: functions that record their calls               |
+| `Shared/Jest.luau`     | Jest-Lua's globals on the runner, for specs written for Jest-Lua            |
 | `Shared/Locator.luau`  | Locators: recipes for elements, sent to a client to resolve                 |
 | `Shared/Protocol.luau` | The names, messages and result shapes the pieces agree on                   |
 | `Shared/Trace.luau`    | Traces: commands written as the test wrote them, screens kept short         |
