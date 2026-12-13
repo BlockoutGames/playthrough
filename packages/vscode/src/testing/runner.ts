@@ -1,0 +1,142 @@
+// The Run and Run with coverage profiles: one CLI run per kind, its output streamed and its results mapped to the items.
+
+import * as vscode from "vscode";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { requestArgs, type Mode } from "../cli/command";
+import { start } from "../cli/process";
+import { project, settings, messageOf, type Settings } from "../config/settings";
+import { readCoverage, fileCoverage, loadDetailedCoverage } from "../coverage/detail";
+import type { FileCoverage } from "../coverage/lcov";
+import type { Tests } from "./controller";
+import { mapResults, type Results } from "./results";
+
+export class Runner {
+	private readonly runProfile: vscode.TestRunProfile;
+
+	constructor(private readonly tests: Tests) {
+		const { controller } = tests;
+		this.runProfile = controller.createRunProfile(
+			"Run",
+			vscode.TestRunProfileKind.Run,
+			(request, token) => this.run(request, token, {}),
+			true,
+		);
+		const coverageProfile = controller.createRunProfile(
+			"Run with coverage",
+			vscode.TestRunProfileKind.Coverage,
+			(request, token) => this.run(request, token, { coverage: true }),
+			true,
+		);
+		coverageProfile.loadDetailedCoverage = loadDetailedCoverage;
+	}
+
+	/** Runs tests with the Run profile, for a command; all of them when `include` is undefined. */
+	runNow(include: vscode.TestItem[] | undefined, mode: Mode = {}) {
+		const source = new vscode.CancellationTokenSource();
+		this.run(new vscode.TestRunRequest(include, undefined, this.runProfile), source.token, mode).finally(() => source.dispose());
+	}
+
+	private async run(request: vscode.TestRunRequest, token: vscode.CancellationToken, mode: Mode) {
+		const folder = project();
+		if (!folder) return;
+		const cwd = folder.uri.fsPath;
+		const { controller } = this.tests;
+		const run = controller.createTestRun(request);
+		// TestRun.token is newer than 1.90's types; it cancels a run a command started.
+		const runToken = (run as { token?: vscode.CancellationToken }).token;
+		const cancelled = () => token.isCancellationRequested || runToken?.isCancellationRequested === true;
+		const output = (text: string) => run.appendOutput(text.replace(/\r?\n/g, "\r\n"));
+		const excluded = new Set(request.exclude ?? []);
+		const chosen: vscode.TestItem[] = [];
+		if (request.include) chosen.push(...request.include);
+		else controller.items.forEach((item) => chosen.push(item));
+
+		const collectLeaves = (item: vscode.TestItem, into: Map<string, vscode.TestItem>) => {
+			if (excluded.has(item)) return;
+			if (this.tests.get(item.id)?.node.kind === "test") into.set(item.id, item);
+			item.children.forEach((child) => collectLeaves(child, into));
+		};
+
+		const coverage = new Map<string, FileCoverage>();
+		// A settings error fails each kind's tests instead of the whole run.
+		let config: Settings | string;
+		try {
+			config = settings();
+		} catch (error) {
+			config = messageOf(error);
+		}
+
+		for (const kind of ["unit", "e2e"] as const) {
+			const picked = chosen.filter((item) => this.tests.get(item.id)?.kind === kind);
+			if (picked.length === 0 || cancelled()) continue;
+			const leaves = new Map<string, vscode.TestItem>();
+			picked.forEach((item) => collectLeaves(item, leaves));
+
+			const json = path.join(os.tmpdir(), `playthrough-${process.pid}-${Date.now()}-${kind}.json`);
+			const nodes = picked.flatMap((item) => this.tests.get(item.id)?.node ?? []);
+			const args = requestArgs(kind, nodes, mode, json);
+			// Which tests failed last time is known only after the run.
+			if (!mode.lastFailed) leaves.forEach((item) => run.enqueued(item));
+
+			const failAll = (text: string) => {
+				const message = new vscode.TestMessage(text);
+				if (leaves.size === 0) picked.forEach((item) => run.errored(item, message));
+				leaves.forEach((item) => run.errored(item, message));
+			};
+			if (typeof config === "string") {
+				failAll(config);
+				continue;
+			}
+			const env = { ...process.env, FORCE_COLOR: "1", ...config.env };
+			const child = start([...config.argv, ...args], { cwd, env, onOutput: output });
+			const subscriptions = [token.onCancellationRequested(child.kill)];
+			if (runToken) subscriptions.push(runToken.onCancellationRequested(child.kill));
+			try {
+				const { code, stderr } = await child.done;
+				if (cancelled()) continue;
+				if (!fs.existsSync(json)) {
+					failAll(stderr.trim() || `playthrough exited with code ${code} and wrote no results`);
+					continue;
+				}
+				this.report(run, mapResults(JSON.parse(fs.readFileSync(json, "utf8"))), leaves, cwd);
+				if (mode.coverage) readCoverage(cwd, coverage, output);
+			} catch (error) {
+				failAll(messageOf(error));
+			} finally {
+				subscriptions.forEach((subscription) => subscription.dispose());
+				fs.rmSync(json, { force: true });
+			}
+		}
+		for (const [file, data] of coverage) {
+			run.addCoverage(fileCoverage(vscode.Uri.file(path.isAbsolute(file) ? file : path.join(cwd, file)), data));
+		}
+		run.end();
+	}
+
+	private report(run: vscode.TestRun, results: Results, leaves: Map<string, vscode.TestItem>, cwd: string) {
+		for (const outcome of results.tests) {
+			// Tests outside the request ran only because they share its file.
+			const item = leaves.get(outcome.id);
+			if (!item) continue;
+			if (outcome.status === "passed") run.passed(item, outcome.duration);
+			else if (outcome.status === "skipped") run.skipped(item);
+			else {
+				const message = new vscode.TestMessage(outcome.error ?? "failed");
+				if (outcome.line) {
+					const uri = vscode.Uri.file(path.join(cwd, outcome.file));
+					message.location = new vscode.Location(uri, new vscode.Position(outcome.line - 1, 0));
+				}
+				run.failed(item, message, outcome.duration);
+			}
+		}
+		for (const { file, error } of results.fileErrors) {
+			const message = new vscode.TestMessage(error);
+			const inFile = [...leaves.values()].filter((item) => this.tests.get(item.id)?.node.file === file);
+			const fileItem = this.tests.get(file)?.item;
+			if (inFile.length > 0) inFile.forEach((item) => run.failed(item, message));
+			else if (fileItem) run.errored(fileItem, message);
+		}
+	}
+}

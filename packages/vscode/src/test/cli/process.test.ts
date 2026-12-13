@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { start, resolveCommand } from "../process";
+import { start, resolveCommand, capture } from "../../cli/process";
 
 const options = { cwd: __dirname, env: process.env };
 
@@ -51,4 +51,11 @@ test("resolveCommand on other systems skips relative PATH entries", () => {
 	const posix = { cwd: "/work", env: { PATH: ":.:/work:/usr/bin" }, platform: "linux" as const, isFile };
 	assert.equal(resolveCommand("playthrough", posix), "/usr/bin/playthrough");
 	assert.equal(resolveCommand("./playthrough", posix), "/work/playthrough");
+});
+
+test("capture gives the output, or fails with stderr or the exit code", async () => {
+	const node = (script: string) => [process.execPath, "-e", script];
+	assert.equal(await capture(node("process.stdout.write(process.argv[1])"), "list", options), "list");
+	await assert.rejects(capture(node("console.error('bad'); process.exit(2)"), "list", options), /bad/);
+	await assert.rejects(capture(node("process.exit(2)"), "show-report", options), /playthrough show-report exited with code 2/);
 });

@@ -1,5 +1,7 @@
 // Builds the playthrough command lines. No vscode import, so the tests run in plain Node.
 
+import { SEPARATOR, type Kind, type Node } from "../testing/tree";
+
 /**
  * Splits a command setting into words. Quotes group words; backslashes stay literal so that
  * Windows paths such as C:\tools\playthrough.exe work unquoted.
@@ -30,8 +32,6 @@ export function splitCommand(text: string): string[] {
 	return words;
 }
 
-export type Kind = "unit" | "e2e";
-
 export interface RunOptions {
 	kind: Kind;
 	files?: string[];
@@ -53,23 +53,26 @@ export function runArgs(options: RunOptions): string[] {
 	return args;
 }
 
-/**
- * A string setting of playthrough.toml in `section` ("" for the top level), or undefined.
- * shortcut: reads `[section]` headers and `key = "value"` lines only, not full TOML, and not the
- * PLAYTHROUGH_* environment overrides; enough to find the coverage folder.
- */
-export function tomlString(text: string, section: string, key: string): string | undefined {
-	let current = "";
-	const setting = new RegExp(`^\\s*${key}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
-	for (const line of text.split(/\r?\n/)) {
-		const header = /^\s*\[([^\]]+)\]/.exec(line);
-		if (header) {
-			current = header[1].trim();
-			continue;
-		}
-		if (current !== section) continue;
-		const match = setting.exec(line);
-		if (match) return match[1] ?? match[2];
-	}
-	return undefined;
+/** How a run profile or command runs the tests. */
+export interface Mode {
+	coverage?: boolean;
+	lastFailed?: boolean;
+}
+
+/** The arguments that run the chosen nodes of one kind. */
+export function requestArgs(kind: Kind, nodes: Node[], mode: Mode, json: string): string[] {
+	const single = nodes.length === 1 ? nodes[0] : undefined;
+	// A group, or the last failed tests, runs every file of its kind.
+	const files =
+		mode.lastFailed || nodes.some((node) => node.kind === "group") ? [] : [...new Set(nodes.map((node) => node.file ?? ""))];
+	return runArgs({
+		kind,
+		files,
+		test: single?.kind === "test" ? single.name : undefined,
+		// A block's tests are the names that start with its own.
+		grep: single?.kind === "describe" ? single.name + SEPARATOR : undefined,
+		lastFailed: mode.lastFailed,
+		coverage: mode.coverage,
+		json,
+	});
 }

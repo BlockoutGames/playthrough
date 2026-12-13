@@ -1,6 +1,6 @@
 // Turns the output of `playthrough list` into the test tree: kind > file > describe blocks > test.
 
-import type { Kind } from "./cli";
+export type Kind = "unit" | "e2e";
 
 export const SEPARATOR = " › ";
 
@@ -87,4 +87,16 @@ function fileNode(listed: ListedFile): Node {
 		});
 	}
 	return node;
+}
+
+/** The test or block nearest above `line` (1-based) in a file node, else the file itself. */
+export function nodeAt(file: Node, line: number): Node {
+	let best = file;
+	const visit = (node: Node) => {
+		// Ties go to the deeper node: a block's line is its first test's.
+		if (node.line && node.line <= line && node.line >= (best.line ?? 0)) best = node;
+		node.children.forEach(visit);
+	};
+	file.children.forEach(visit);
+	return best;
 }

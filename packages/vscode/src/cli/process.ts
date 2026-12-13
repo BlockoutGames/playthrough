@@ -115,3 +115,14 @@ export function start(
 	};
 	return { done, kill };
 }
+
+/** Runs `<command> <subcommand>` to its end: its stdout, or an error with its stderr. */
+export async function capture(
+	command: string[],
+	subcommand: string,
+	options: { cwd: string; env: NodeJS.ProcessEnv },
+): Promise<string> {
+	const { code, stdout, stderr } = await start([...command, subcommand], options).done;
+	if (code !== 0) throw new Error(stderr.trim() || `playthrough ${subcommand} exited with code ${code}`);
+	return stdout;
+}

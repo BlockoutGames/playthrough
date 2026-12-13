@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTree, testId, type Listing, type Node } from "../tree";
+import { buildTree, nodeAt, testId, type Listing, type Node } from "../../testing/tree";
 
 const shape = (node: Node): unknown => [node.label, node.kind, node.line, ...node.children.map(shape)];
 
@@ -47,4 +47,24 @@ test("a file that failed to load keeps its error, and Lune's {} is an empty list
 	assert.deepEqual(groups[0].children[0].children, []);
 	assert.deepEqual(buildTree({ version: 1, files: {} } as unknown as Listing), []);
 	assert.throws(() => buildTree({} as Listing), /no files/);
+});
+
+test("nodeAt picks the test or block nearest above the line, the deeper one on a tie", () => {
+	const [unit] = buildTree({
+		version: 1,
+		files: [{ file: "t.spec.luau", kind: "unit", tests: [
+			{ name: "shop › buys", line: 4 },
+			{ name: "shop › sells", line: 8 },
+			{ name: "top", line: 12 },
+			{ name: "nowhere" },
+		] }],
+	});
+	const file = unit.children[0];
+	const name = (line: number) => nodeAt(file, line).name ?? nodeAt(file, line).id;
+	assert.equal(name(1), "t.spec.luau");
+	// The block starts at its first test's line, so the test wins.
+	assert.equal(name(4), "shop › buys");
+	assert.equal(name(7), "shop › buys");
+	assert.equal(name(9), "shop › sells");
+	assert.equal(name(100), "top");
 });

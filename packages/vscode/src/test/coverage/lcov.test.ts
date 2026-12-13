@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseLcov } from "../lcov";
+import { parseLcov } from "../../coverage/lcov";
 
 const SAMPLE = `TN:
 SF:src/Shop.luau

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mapResults } from "../results";
-import { testId } from "../tree";
+import { mapResults } from "../../testing/results";
+import { testId } from "../../testing/tree";
 
 test("each test becomes an outcome with its time in milliseconds", () => {
 	const { tests, fileErrors } = mapResults([
