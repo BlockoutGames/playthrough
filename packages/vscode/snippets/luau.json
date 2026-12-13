@@ -54,5 +54,20 @@
 		"body": [
 			"${1:session:client(1)}:getByRole(\"${2|button,textbox,text,image,list,frame|}\", { name = \"${3:Buy}\" }):click()"
 		]
+	},
+	"Fuzz a remote": {
+		"prefix": "fuzzServer",
+		"description": "Fire a RemoteEvent with hostile arguments; fail on a server error or a changed leaderstat",
+		"body": ["${1:client}:fuzzServer(\"${2:Remote}\", { args = { $3 } })"]
+	},
+	"Leak check": {
+		"prefix": "expectNoLeaks",
+		"description": "Run an action over and over; fail when instances keep piling up",
+		"body": ["session:expectNoLeaks(function()", "\t$0", "end)"]
+	},
+	"Property check": {
+		"prefix": "check",
+		"description": "Run a check on generated inputs; shrink a failure to the smallest input",
+		"body": ["Playthrough.check({ Playthrough.gen.${1:integer}() }, function(${2:value})", "\t$0", "end)"]
 	}
 }

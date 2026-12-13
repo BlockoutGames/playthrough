@@ -29,6 +29,10 @@ so the design leaves room for them, not as promises.
 - CI: a GitHub Action, failures annotated on their line, a job summary, `--shard` and `--retries`
   with flaky tests reported.
 - Rojo or Argon; an agent skill for Claude Code, Codex and other agents.
+- `playthrough test --watch`: each save reruns the specs it touches.
+- Exploit testing: `client:fuzzServer` fires a remote with hostile arguments.
+- Leak checks: `session:expectNoLeaks` finds instances an action leaves behind.
+- Property-based tests: `Playthrough.check` and `Playthrough.gen`, with shrinking.
 
 ## 0.1.0: one framework for every level
 
