@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitepress";
 
 const repo = "https://github.com/BlockoutGames/playthrough";
@@ -8,6 +9,21 @@ export default defineConfig({
 	title: "Playthrough",
 	description,
 	base: "/playthrough/",
+	// The pages are the Markdown in docs/; this folder holds only the site's tooling and images.
+	srcDir: "../docs",
+	vite: {
+		publicDir: fileURLToPath(new URL("../public", import.meta.url)),
+		// The pages import vue from docs/, which has no node_modules: take it from this folder.
+		resolve: {
+			alias: [
+				{ find: /^vue$/, replacement: fileURLToPath(new URL("../node_modules/vue/dist/vue.runtime.esm-bundler.js", import.meta.url)) },
+				{
+					find: /^vue\/server-renderer$/,
+					replacement: fileURLToPath(new URL("../node_modules/vue/server-renderer/index.mjs", import.meta.url)),
+				},
+			],
+		},
+	},
 	cleanUrls: true,
 	lastUpdated: true,
 	// README.md is the folder's index on GitHub; the site has its own home page.
