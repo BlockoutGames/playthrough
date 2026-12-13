@@ -8,7 +8,7 @@
 #
 # Never let pull requests from forks reach the studio runner: their specs are code, and they would
 # run on your machine with your Studio account. The e2e job's if: keeps them off, and so does using
-# pull_request, never pull_request_target. See docs/ci.md.
+# pull_request, never pull_request_target. See docs/tools/ci.md.
 
 name: playthrough
 

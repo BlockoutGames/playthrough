@@ -13,13 +13,13 @@
 #     unzip and gh (ubuntu-latest is a common one). For e2e, register a Forgejo Runner (or Gitea's
 #     act_runner) on the Studio machine with the label studio in host mode (studio:host), so jobs
 #     run on the machine itself, and start it in the user's desktop session at logon, never as a
-#     service. See docs/ci.md.
+#     service. See docs/tools/ci.md.
 #
 # Copy this file to .forgejo/workflows/playthrough.yml (Forgejo) or .gitea/workflows/playthrough.yml
 # (Gitea) in your project.
 #
 # Never let pull requests from forks reach the studio runner: their specs are code, and they would
-# run on your machine with your Studio account. The e2e job's if: keeps them off. See docs/ci.md.
+# run on your machine with your Studio account. The e2e job's if: keeps them off. See docs/tools/ci.md.
 
 name: playthrough
 

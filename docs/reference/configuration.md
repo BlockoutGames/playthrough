@@ -214,7 +214,7 @@ spec folder and the runtime apart: neither may sit inside the other.
 
 What `--coverage` measures, the minimums below which it fails the run (lines, functions, branches
 and each file), which files it writes, and where: by default `coverage/` inside the report folder,
-where the HTML report's Coverage tab opens it. See [Coverage](coverage.md).
+where the HTML report's Coverage tab opens it. See [Coverage](../tools/coverage.md).
 
 ### `[run] order` and `seed`
 
@@ -230,7 +230,7 @@ while debugging never hides the rest of the suite on the main branch.
 
 ### `[report] folder`
 
-The folder for the [HTML report](report.md), its history and the coverage files (default
+The folder for the [HTML report](../tools/report.md), its history and the coverage files (default
 `.playthrough`, which also holds Playthrough's working files in `work/`). Keep it between runs for
 the trend to grow. `--report <folder>` overrides it for one run.
 
@@ -238,7 +238,7 @@ the trend to grow. `--report <folder>` overrides it for one run.
 
 Each spec file sets its own options in `Playthrough.spec(options, body)`: `clients`, `timeout`,
 `actionTimeout`, `failOnErrors` and `showChat`. They are listed in the
-[API reference](api.md#spec-options).
+[API reference](api/spec.md#spec-options).
 
 ## What the runner adds to the test place
 

@@ -1,7 +1,7 @@
 # Checks every push and pull request on GitHub's hosted runners: format, lint, strict types,
 # unit specs, and that the executable builds. The end-to-end self-test needs a signed-in Roblox
 # Studio, so it runs only on the project's own Studio runner, only for main and by hand: never
-# for pull requests, which may come from forks (docs/ci.md, "Keep forks off your runner").
+# for pull requests, which may come from forks (docs/tools/ci.md, "Keep forks off your runner").
 name: ci
 
 on:

@@ -122,7 +122,7 @@ with a message saying why. Run it again and it adds nothing.
 
 ## In VS Code
 
-The [extension](vscode.md#generating-tests) does the same from the editor: **Ctrl+Shift+T**
+The [extension](../tools/vscode.md#generating-tests) does the same from the editor: **Ctrl+Shift+T**
 goes between a module and its specs and offers to create one, a CodeLens over each function
 shows its tests or generates them, and typing `test` in a spec offers a whole test for each
 function of the module it requires that has none.
@@ -130,7 +130,7 @@ function of the module it requires that has none.
 ## End-to-end specs
 
 Unit tests come from a module's code; end-to-end tests come from the game itself.
-[`playthrough survey`](cli.md#playthrough-survey) plays it once and saves what it has: remotes,
+[`playthrough survey`](../reference/cli.md#playthrough-survey) plays it once and saves what it has: remotes,
 ProximityPrompts, ClickDetectors, Tools, and the buttons and text boxes a player sees on join.
 From that:
 
@@ -138,16 +138,16 @@ From that:
   arguments, a clean join, the interface, each prompt triggered after a walk, each ClickDetector's
   part clicked (the server's `MouseClick` must fire for that player), and each Tool equipped (the
   character holds it on the server and on the player's screen). A file you edit is never
-  written over ([Specs from the survey](cli.md#specs-from-the-survey)).
+  written over ([Specs from the survey](../reference/cli.md#specs-from-the-survey)).
 - In VS Code, end-to-end specs complete with the game's elements: after `player:` a locator for
   each button and text box (`getByTestId("open-shop")`, or by text or name where there is no test
   id), `fireServer` or `invokeServer` for each remote, `triggerPrompt(...)` and `clickPart(...)`;
   inside `getByTestId("` the game's test ids, inside `fireServer("` its remotes; and typing `test`
-  offers whole tests ([Completing end-to-end specs](vscode.md#completing-end-to-end-specs)).
+  offers whole tests ([Completing end-to-end specs](../tools/vscode.md#completing-end-to-end-specs)).
 - `playthrough survey --cached --targets --json -` prints the same as JSON, and the MCP tool
-  `e2e_targets` hands it to agents ([AI agents](ai.md#mcp-server)).
+  `e2e_targets` hands it to agents ([AI agents](../tools/ai.md#mcp-server)).
 - The Studio plugin's recorder writes a spec from what you do in a play session, and **Save as
-  spec** puts it in your e2e folder through `playthrough serve` ([Recorder](plugin.md#recorder)).
+  spec** puts it in your e2e folder through `playthrough serve` ([Recorder](../tools/plugin.md#recorder)).
 
 ```text
 $ playthrough survey --cached --targets --json - | jq '.locators[0], .tests[0].code'

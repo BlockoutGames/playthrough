@@ -17,7 +17,7 @@ local ENTRY = "packages/cli/src/main.luau"
 local EMBEDDED = "packages/cli/src/embedded.luau"
 local RUNTIME = "packages/runtime/src"
 local RUNTIME_INIT = "packages/runtime/src/init.luau"
-local SKILL = "skills/playthrough/SKILL.md"
+local SKILL = "packages/skill/SKILL.md"
 local HOOKS = "packages/git/hooks"
 local OUT = "build"
 

@@ -106,7 +106,7 @@ On Windows, Studio and its player windows run out of sight on a desktop of their
 keep working; `--headed` shows them. On macOS they open on screen: leave them alone until the run
 finishes, as a real mouse on a test window moves the same pointer the test uses.
 
-→ **[Getting started](docs/getting-started.md)** walks through a first test in ten minutes.
+→ **[Getting started](docs/guide/getting-started.md)** walks through a first test in ten minutes.
 
 <br>
 
@@ -133,7 +133,7 @@ self-hosted runner.
 | `coverage-comment`  | `true`                             | On a pull request, post the coverage summary as one comment that each run updates (needs `pull-requests: write`). |
 | `coverage-summary`  | `.playthrough/coverage/summary.md` | The summary it posts, relative to `working-directory`.                   |
 
-→ **[Continuous integration](docs/ci.md)** has a full workflow and the self-hosted Studio runner.
+→ **[Continuous integration](docs/tools/ci.md)** has a full workflow and the self-hosted Studio runner.
 
 <br>
 
@@ -159,17 +159,17 @@ Your game's files are never changed: everything Playthrough builds goes in `.pla
 
 |     | Read                                              | To                                                  |
 | --- | ------------------------------------------------- | --------------------------------------------------- |
-| 🌱  | [Getting started](docs/getting-started.md)        | Install, write a first test, run it                 |
-| 🪜  | [Test levels](docs/levels.md)                     | Unit, integration or end-to-end, and the folders    |
-| ✍️  | [Writing tests](docs/writing-tests.md)            | Sessions, locators, actions, assertions, patterns   |
-| 📖  | [API reference](docs/api.md)                      | Every function, option and matcher                  |
-| ⌨️  | [Command line](docs/cli.md)                       | `run`, `test`, `show-report`, `serve`, `init`, `doctor`, options and exit codes |
-| 📈  | [HTML report](docs/report.md)                     | Each run's results, coverage and trends in one page |
-| 🧩  | [Studio plugin](docs/plugin.md)                   | Run specs from a panel in the Studio you have open  |
-| 🧭  | [VS Code extension](docs/vscode.md)               | Run specs from VS Code's Testing view             |
-| ⚙️  | [Configuration](docs/configuration.md)            | `playthrough.toml` and spec options                 |
-| 🏗️  | [Continuous integration](docs/ci.md)              | GitHub Actions and a self-hosted Studio runner      |
-| 🤖  | [AI agents](docs/ai.md)                           | The agent skill, and what helps an agent test       |
+| 🌱  | [Getting started](docs/guide/getting-started.md)        | Install, write a first test, run it                 |
+| 🪜  | [Test levels](docs/guide/levels.md)                     | Unit, integration or end-to-end, and the folders    |
+| ✍️  | [Writing tests](docs/guide/writing-tests.md)            | Sessions, locators, actions, assertions, patterns   |
+| 📖  | [API reference](docs/reference/api/index.md)                      | Every function, option and matcher                  |
+| ⌨️  | [Command line](docs/reference/cli.md)                       | `run`, `test`, `show-report`, `serve`, `init`, `doctor`, options and exit codes |
+| 📈  | [HTML report](docs/tools/report.md)                     | Each run's results, coverage and trends in one page |
+| 🧩  | [Studio plugin](docs/tools/plugin.md)                   | Run specs from a panel in the Studio you have open  |
+| 🧭  | [VS Code extension](docs/tools/vscode.md)               | Run specs from VS Code's Testing view             |
+| ⚙️  | [Configuration](docs/reference/configuration.md)            | `playthrough.toml` and spec options                 |
+| 🏗️  | [Continuous integration](docs/tools/ci.md)              | GitHub Actions and a self-hosted Studio runner      |
+| 🤖  | [AI agents](docs/tools/ai.md)                           | The agent skill, and what helps an agent test       |
 | 🔧  | [How it works](docs/how-it-works.md)              | The build, the session, the protocol, the limits    |
 | 🩺  | [Troubleshooting](docs/troubleshooting.md)        | When a test will not start, click or pass           |
 | 🧭  | [Roadmap](docs/roadmap.md)                        | Where Playthrough is going next                     |

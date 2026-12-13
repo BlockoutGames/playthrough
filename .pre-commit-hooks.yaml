@@ -1,4 +1,4 @@
-# Playthrough's hooks for the pre-commit framework (https://pre-commit.com). See docs/git.md.
+# Playthrough's hooks for the pre-commit framework (https://pre-commit.com). See docs/tools/git.md.
 # Both run the playthrough on PATH (language: system): rokit install installs it.
 
 - id: playthrough-test-changed

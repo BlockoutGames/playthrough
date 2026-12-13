@@ -14,7 +14,7 @@ hero:
   actions:
     - theme: brand
       text: Get started
-      link: /getting-started
+      link: /guide/getting-started
     - theme: alt
       text: See a live report
       link: https://blockoutgames.github.io/playthrough/report/
@@ -26,22 +26,22 @@ hero:
 features:
   - title: Three levels, one runner
     details: Unit specs in Lune in seconds, integration specs on a Studio server, end-to-end specs with real players. The same expect and the same report.
-    link: /levels
+    link: /guide/levels
   - title: Players that click
     details: Sessions, clients and locators find GUI by text or role, click, type and wait, the way a player would.
-    link: /writing-tests
+    link: /guide/writing-tests
   - title: Tests written for you
     details: inspect and generate read a module and write its specs; survey reads a whole game and writes a starting suite.
-    link: /generating-tests
+    link: /guide/generating-tests
   - title: Built for AI agents
     details: An MCP server with tools to list, run, rerun and explain tests, so an agent spends its tokens on the game.
-    link: /ai
+    link: /tools/ai
   - title: In your editor
     details: The VS Code extension puts every test in the Testing view, with failures and coverage in the editor. The Studio plugin runs specs in the Studio you have open.
-    link: /vscode
+    link: /tools/vscode
   - title: CI and a report
     details: A GitHub Action, annotations, coverage, a JUnit file and an HTML report with history, flaky tests and timings.
-    link: /ci
+    link: /tools/ci
 ---
 
 ## Install

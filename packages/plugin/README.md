@@ -6,7 +6,7 @@ Argon: no place to build and no second Studio, so a run starts in seconds. Each 
 passed, failed, flaky or skipped, and a failure opens the spec line or the game script it points
 at. Rerun the failures, watch for saves, keep traces and open the HTML report. It also finds the
 best locator for any GUI element and records a play session as a ready-to-run spec. It works with
-the `playthrough serve` command ([docs/plugin.md](../../docs/plugin.md)).
+the `playthrough serve` command ([docs/tools/plugin.md](../../docs/tools/plugin.md)).
 
 ## Developing
 

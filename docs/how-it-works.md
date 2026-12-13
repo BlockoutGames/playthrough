@@ -32,7 +32,7 @@ wrote for the editor).
 It adds two short scripts: `PlaythroughServer` in `ServerScriptService` and
 `PlaythroughClient` in `StarterPlayerScripts`. Each requires the runtime and calls `runServer`
 or `runClient`. A module, `ReplicatedStorage.Playthrough.DataStores`, hands the game the
-session's in-memory DataStores ([Saves](api.md#saves)). The result is `.playthrough/work/test.rbxl`, and each worker gets its own copy,
+session's in-memory DataStores ([Saves](reference/api/remotes.md#saves)). The result is `.playthrough/work/test.rbxl`, and each worker gets its own copy,
 because Studio locks a place file it has open.
 
 ## 2. Starting Studio
@@ -88,7 +88,7 @@ and replies. A failure carries the client's screen as text (`Client/Query/Snapsh
 
 ### The integration session
 
-The integration level ([Test levels](levels.md)) builds the same place, with the integration
+The integration level ([Test levels](guide/levels.md)) builds the same place, with the integration
 specs mounted where they are on disk, or left where the game's own Rojo project puts them. Jest-Lua
 `JestGlobals` modules are pointed at the runtime's Jest globals, and a module that returns
 nothing (a Jest-Lua spec) gets `return nil`, since a Roblox module must return one value.
@@ -103,7 +103,7 @@ each worker its own copy of the place and feeds it jobs (an end-to-end file, or 
 session) from one queue.
 
 Each phase of a Studio run is printed as a `PLAYTHROUGH_TIMING` mark and read back from the log,
-so the JSON results carry where the time went ([Timings](cli.md#timings)).
+so the JSON results carry where the time went ([Timings](reference/cli.md#timings)).
 
 ## 4. Finding and waiting
 

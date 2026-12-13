@@ -208,10 +208,10 @@ finds.
 
 ## Learn more
 
-[The extension](https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/vscode.md) ·
-[Getting started](https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/getting-started.md) ·
-[Writing tests](https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/writing-tests.md) ·
-[Coverage](https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/coverage.md) ·
-[Configuration](https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/configuration.md)
+[The extension](https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/tools/vscode.md) ·
+[Getting started](https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/guide/getting-started.md) ·
+[Writing tests](https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/guide/writing-tests.md) ·
+[Coverage](https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/tools/coverage.md) ·
+[Configuration](https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/reference/configuration.md)
 
 **License:** MIT

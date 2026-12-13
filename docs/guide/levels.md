@@ -96,7 +96,7 @@ Each worker opens Studio once on a test place built from your project and starts
 session: the game's server scripts run, no player joins, and every integration file of that
 worker runs on that server, one after another. The game's own modules are there, and saves
 are Playthrough's in-memory DataStores (`session:dataStore(name)` in a spec; the game reaches
-them as [Saves](api.md#saves) shows), cleared and given the spec's `dataStores` seeds before each
+them as [Saves](../reference/api/remotes.md#saves) shows), cleared and given the spec's `dataStores` seeds before each
 file and each retry.
 
 ```luau

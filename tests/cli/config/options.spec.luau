@@ -126,7 +126,7 @@ return Playthrough.spec(function()
 	end)
 
 	test("the docs' table of settings is the one the table makes (lune run schema writes it)", function()
-		local docs = fs.readFile("docs/configuration.md")
+		local docs = fs.readFile("docs/reference/configuration.md")
 		expect(docs).toContain(options.markdown())
 	end)
 

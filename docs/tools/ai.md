@@ -6,7 +6,7 @@ failed, including what was on each player's screen, without anyone opening Studi
 
 ## The skill
 
-`skills/playthrough/SKILL.md` is a skill in the [Agent Skills](https://agentskills.io) format:
+[`packages/skill/SKILL.md`](../../packages/skill/SKILL.md) is a skill in the [Agent Skills](https://agentskills.io) format:
 how to run Playthrough, write end-to-end and unit specs, read a failure and close coverage gaps.
 An agent loads it when a task needs it.
 
@@ -60,11 +60,11 @@ per-request `_meta`) and the earlier ones that start with `initialize` (2025-11-
 | `get_failure`           | One failure in full: the error, the spec lines around it, the player's screen, the game's errors, steps, earlier attempts, the trace page. |
 | `flaky_tests`           | Tests whose status changed over the runs in the report's history.             |
 | `coverage_gaps`         | Coverage totals, then the files missing most: functions never called and line ranges never run. |
-| `inspect_module`        | A module's exported functions with their types and lines, and which are tested ([`playthrough inspect`](cli.md#playthrough-inspect)). |
-| `generate_tests`        | Writes tests for a module's untested functions ([`playthrough generate`](cli.md#playthrough-generate)): the spec's path and the tests' names, not their code. |
+| `inspect_module`        | A module's exported functions with their types and lines, and which are tested ([`playthrough inspect`](../reference/cli.md#playthrough-inspect)). |
+| `generate_tests`        | Writes tests for a module's untested functions ([`playthrough generate`](../reference/cli.md#playthrough-generate)): the spec's path and the tests' names, not their code. |
 | `get_config`            | The resolved `playthrough.toml`, and which keys the file or environment set.  |
 | `doctor`                | Ready or not, and each problem.                                               |
-| `survey_game`           | What the game has ([`playthrough survey`](cli.md#playthrough-survey)), in a few lines; reuses the last survey unless `refresh`. |
+| `survey_game`           | What the game has ([`playthrough survey`](../reference/cli.md#playthrough-survey)), in a few lines; reuses the last survey unless `refresh`. |
 | `generate_survey_specs` | Writes the specs from the survey (`dryRun` to see the list), never over an edited file. |
 | `e2e_targets`           | The survey's elements as e2e spec code: a locator per button and text box (hidden ones marked), the call per remote, prompt and click target; `withTests` adds a whole test each. |
 | `read_log`              | Lines of a file in the project: those matching `grep`, or the last `tail`, at most 100. |
@@ -84,7 +84,7 @@ on Windows, one run at a time.
 
 `survey_game`, then `generate_survey_specs`, then `run_tests`: smoke, remote, DataStore, join,
 interface, prompt, click detector and tool specs from what the game has, each saying what passing means. Edit them
-freely; regenerating leaves edited files alone ([Specs from the survey](cli.md#specs-from-the-survey)).
+freely; regenerating leaves edited files alone ([Specs from the survey](../reference/cli.md#specs-from-the-survey)).
 
 ## What helps an agent
 
@@ -107,7 +107,7 @@ Before saying a change is done, run `playthrough test`, then `playthrough run` f
 the change touches (`playthrough run <name>`). A change a player can see gets an e2e spec.
 ```
 
-On Windows a run keeps Studio out of sight ([Studio in the background](cli.md#studio-in-the-background)),
+On Windows a run keeps Studio out of sight ([Studio in the background](../reference/cli.md#studio-in-the-background)),
 so an agent can run tests on the machine you are using. On macOS a run opens Studio windows that
 real input disturbs, so give an agent a machine (or a [self-hosted runner](ci.md)) where that is
 fine. Either way, one run at a time.

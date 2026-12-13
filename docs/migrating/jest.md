@@ -56,7 +56,7 @@ end)
   `Clone`, `Destroy`. Requiring an instance loads the file it was built from.
 - **Roblox's datatypes.** `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim`, `UDim2`, `Enum`,
   `Instance.new` and the rest are there, from Lune's Roblox library, and `typeof` knows them
-  ([what is there](cli.md#playthrough-test)).
+  ([what is there](../reference/cli.md#playthrough-test)).
   A require of `JestGlobals` (by instance or by path) gets Playthrough's stand-in; the Wally
   package is never loaded.
 - **Globals.** As with Jest-Lua's `injectGlobals`, `describe`, `it`, `test`, `expect`, `jest`,
@@ -66,12 +66,12 @@ end)
   argument of `it` is a timeout in milliseconds. Two tests of one name are numbered: `adds tax (2)`.
 - **Matchers.** Jest's value matchers, `.never`, the mock matchers and the asymmetric matchers
   (`expect.any`, `expect.anything`, `expect.objectContaining` and the rest), and `expect.extend`;
-  the full list is in the [API reference](api.md#expect).
+  the full list is in the [API reference](../reference/api/expect.md#expect).
 - **Mocks.** `jest.fn`, `jest.spyOn`, `jest.isMockFunction`, `jest.clearAllMocks`,
   `jest.resetAllMocks` and `jest.restoreAllMocks`.
 - **Snapshots.** `expect(value).toMatchSnapshot(hint?)`, saved in Playthrough's own files beside
   the spec (`__snapshots__/Price.spec.snap.luau`), not Jest-Lua's `.snap` files: the first run
-  writes them ([Snapshots](api.md#snapshots)). Property matchers are not supported yet.
+  writes them ([Snapshots](../reference/api/expect.md#snapshots)). Property matchers are not supported yet.
 - **Fake timers.** `jest.useFakeTimers()`, `jest.useRealTimers()`, `jest.advanceTimersByTime(ms)`,
   `jest.runAllTimers()`, `jest.runOnlyPendingTimers()`, `jest.getTimerCount()` and
   `jest.setSystemTime(ms)`. The modules a spec requires see `task.delay`, `task.wait`,

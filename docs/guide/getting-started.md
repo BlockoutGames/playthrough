@@ -50,7 +50,7 @@ What it writes:
   out of date. Commit it, or ignore it and have each teammate run `playthrough init` once.
 - `default.project.json`, only in a folder with no Rojo project: an empty game to start from.
 - `.playthrough/` in `.gitignore` (the report, and the folder Playthrough builds in), and the
-  agent skill where the project keeps agent skills ([AI agents](ai.md)).
+  agent skill where the project keeps agent skills ([AI agents](../tools/ai.md)).
 
 `init` never overwrites a file of yours (only its own copy of the runtime): run it again at any
 time, and it says what it left as it was.
@@ -214,5 +214,5 @@ playthrough test           # unit, then integration, then end-to-end
 
 - [Writing tests](writing-tests.md): more players, server state, keyboard, patterns that stay
   reliable.
-- [API reference](api.md): everything a spec can call.
-- [Continuous integration](ci.md): run the suite on every push.
+- [API reference](../reference/api/index.md): everything a spec can call.
+- [Continuous integration](../tools/ci.md): run the suite on every push.

@@ -45,13 +45,13 @@ packages/runtime/  The runtime: spec, describe, test, expect, locators, the harn
 packages/cli/      The playthrough command (a Lune program, bundled into one executable)
 packages/plugin/   The Studio plugin: a panel that runs specs through `playthrough serve`
 packages/report-app/ The HTML report's app (TypeScript, Preact, Tailwind), built into the CLI
+packages/skill/    The agent skill, built into the executable for `init` (docs/tools/ai.md)
 tests/             Unit specs for both, run by the CLI's own `test` command (lune run test)
 fixtures/demo/     A small game and its specs: the end-to-end self-test
 fixtures/jest/     A project written for Jest-Lua, run unchanged by `playthrough test`
 fixtures/testez/   A project written for TestEZ, run unchanged by `playthrough test`
 docs/              The documentation the README links to
 website/           The docs site (VitePress) built from docs/: `npm run dev` there serves it
-skills/            The agent skill, built into the executable for `init` (docs/ai.md)
 .lune/             check, test, bundle, selftest, plugincheck, and corpus (the instrumenter against
                    real code)
 ```
