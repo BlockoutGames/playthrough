@@ -8,6 +8,7 @@
 local process = require("@lune/process")
 local stdio = require("@lune/stdio")
 local args = require("./util/args")
+local completions = require("./util/completions")
 local embedded = require("./embedded")
 
 export type Command = {
@@ -48,6 +49,10 @@ local function help(): string
 		local usage = `playthrough {command.usage}`
 		table.insert(lines, `  {usage}{string.rep(" ", math.max(1, 40 - #usage))}{command.summary}`)
 	end
+	table.insert(
+		lines,
+		"  playthrough completions <shell>         Print shell completions: bash, zsh, fish, powershell"
+	)
 	table.insert(lines, "  playthrough help                        Show this")
 	table.insert(lines, "  playthrough --version                   Print the version")
 	for _, command in COMMANDS do
@@ -74,6 +79,15 @@ local function main(list: { string }): number
 	end
 	if parsed.flags.help or parsed.command == "" or parsed.command == "help" then
 		print(help())
+		return 0
+	end
+	if parsed.command == "completions" then
+		local shell = parsed.positional[1] or ""
+		local script = completions.script(shell, COMMANDS :: any)
+		if not script then
+			error(`completions takes one of {table.concat(completions.SHELLS, ", ")}`, 0)
+		end
+		print(script)
 		return 0
 	end
 	for _, command in COMMANDS do

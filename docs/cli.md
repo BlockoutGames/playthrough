@@ -3,11 +3,13 @@
 ```text
 playthrough run [filters...] [options]   Run the end-to-end specs (*.e2e.luau) in Roblox Studio
 playthrough test [filters...] [options]  Run the unit specs (*.spec.luau) in Lune, no Studio needed
+playthrough list                         Every spec file and test with its line, as JSON
 playthrough show-report [folder]         Open the HTML report of the last runs in the browser
 playthrough merge-reports <paths...>     Join the reports of several runs (CI shards) into one
 playthrough serve [--port n]             Let the Studio plugin run the specs in an open Studio
 playthrough init                         Add playthrough.toml and an example spec
 playthrough doctor                       Check that everything a run needs is here
+playthrough completions <shell>          Print shell completions: bash, zsh, fish, powershell
 playthrough help                         Show the help
 playthrough --version                    Print the version
 ```
@@ -188,6 +190,17 @@ says what is missing. Options: `--config`, `--studio`, `--runner`. Exits with `2
 `--runner` also checks the machine as a CI runner for Studio: that the process has a desktop
 session (a runner installed as a Windows service runs in session 0, where Studio cannot open)
 and that Rokit is installed ([Continuous integration](ci.md#the-runner-kit)).
+
+## `playthrough completions`
+
+Prints a script that completes the commands and each command's options in your shell:
+
+| Shell      | Add this                                                                         |
+| ---------- | -------------------------------------------------------------------------------- |
+| bash       | `eval "$(playthrough completions bash)"` in `~/.bashrc`                          |
+| zsh        | `eval "$(playthrough completions zsh)"` in `~/.zshrc`                            |
+| fish       | `playthrough completions fish > ~/.config/fish/completions/playthrough.fish`     |
+| PowerShell | `playthrough completions powershell \| Out-String \| Invoke-Expression` in `$PROFILE` |
 
 ## Environment
 

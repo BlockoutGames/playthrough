@@ -33,6 +33,7 @@ Every notable change to Playthrough. The format follows
 - Branch coverage of `and`, `or` and if-expressions, beside `if` statements.
 - `playthrough list` (every spec file and test with its line, as JSON), `--test` (one test by
   its full name) and `--last-failed`.
+- `playthrough completions bash|zsh|fish|powershell`.
 - The VS Code extension (`packages/vscode`): spec files and tests in the Testing view, runs of a
   file, a test or the failures, errors at their line, coverage in the editor, a schema for
   `playthrough.toml`, and snippets.

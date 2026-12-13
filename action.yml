@@ -92,7 +92,8 @@ runs:
         marker="<!-- playthrough-coverage -->"
         body="$RUNNER_TEMP/playthrough-comment.md"
         { echo "$marker"; cat "$SUMMARY"; } > "$body"
-        id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+        # Only a comment the workflow's own token wrote is updated: anyone can post the marker.
+        id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
         # A pull request from a fork gets a read-only token: warn, never fail the job over it.
         if [ -n "$id" ]; then
           gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@"$body" > /dev/null
