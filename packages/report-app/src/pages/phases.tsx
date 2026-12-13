@@ -102,7 +102,7 @@ export function Phases({ c }: { c: Ctx }) {
 							{rows.length > SHOWN && "The " + SHOWN + " slowest of " + plural(rows.length, integration ? "session" : "spec file") + ". "}
 							{integration
 								? "An integration session runs a worker's files in one Studio; its phases are on its first file."
-								: "Each spec file runs in its own Studio session; hover or tab to a bar for its phases."}
+								: "Each spec file gets its own test session; a reused Studio skips most of launch and teardown. Hover or tab to a bar for its phases."}
 						</p>
 					</div>
 				</>
