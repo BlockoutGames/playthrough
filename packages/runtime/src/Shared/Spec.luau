@@ -18,6 +18,7 @@ export type Options = {
 	recordRemotes: boolean?, -- record remote events for session:remoteEvents (default true)
 	trace: boolean?, -- keep a failed test's commands and the screen after each (default false)
 	network: (string | Conditions.Custom)?, -- simulated latency, jitter and loss: "3G", or a table
+	dataStores: { [string]: { [string]: any } }?, -- saves to start from: store name -> key -> value
 }
 
 export type TestOptions = { timeout: number?, skip: boolean?, only: boolean? }
@@ -120,6 +121,19 @@ function Spec.define(options: Options | (() -> ()) | nil, body: (() -> ())?): De
 		clients == nil or (type(clients) == "number" and clients >= 0 and clients <= 8 and clients % 1 == 0),
 		"spec option clients must be a whole number from 0 to 8"
 	)
+	local dataStores = resolvedOptions.dataStores
+	if dataStores ~= nil then
+		assert(type(dataStores) == "table", "spec option dataStores must be a table of store name = { key = value }")
+		for name, entries in dataStores do
+			assert(
+				type(name) == "string" and type(entries) == "table",
+				"spec option dataStores must be a table of store name = { key = value }"
+			)
+			for key in entries do
+				assert(type(key) == "string", `dataStores.{name}: keys are strings, as DataStore keys are`)
+			end
+		end
+	end
 	-- Checked here, so a bad value fails the spec as it loads; the launcher applies the result.
 	local network = if resolvedOptions.network ~= nil then Conditions.resolve(resolvedOptions.network) else nil
 	-- The definition carries this module's collect, so a runner that loaded a different copy of

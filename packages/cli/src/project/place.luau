@@ -94,16 +94,16 @@ local function mountProject(mounts: { Mount }): string
 	return serde.encode("json", { name = "Root", tree = tree }, true)
 end
 
-local function harness(runtime: { string }, entry: string): string
+local function harness(runtime: { string }, last: string): string
 	local lines = {
-		"-- Added by Playthrough to the test build only. Starts the harness; does nothing outside a Playthrough session.",
+		"-- Added by Playthrough to the test build only.",
 		'local folder = game:GetService("ReplicatedStorage"):WaitForChild("Playthrough")',
 		'local node = folder:WaitForChild("Root")',
 	}
 	for _, name in runtime do
 		table.insert(lines, `node = node:WaitForChild({string.format("%q", name)})`)
 	end
-	table.insert(lines, `require(node).{entry}(folder)`)
+	table.insert(lines, last)
 	return table.concat(lines, "\n")
 end
 
@@ -197,15 +197,21 @@ function place.build(
 	local runtimePath = paths.segments(runtime)
 	local server = roblox.Instance.new("Script")
 	server.Name = "PlaythroughServer"
-	server.Source = harness(runtimePath, "runServer")
+	server.Source = harness(runtimePath, "require(node).runServer(folder)")
 	server.Parent = game:GetService("ServerScriptService")
 
 	local starterPlayer = game:GetService("StarterPlayer")
 	local scripts = child(starterPlayer, "StarterPlayerScripts", "StarterPlayerScripts")
 	local client = roblox.Instance.new("LocalScript")
 	client.Name = "PlaythroughClient"
-	client.Source = harness(runtimePath, "runClient")
+	client.Source = harness(runtimePath, "require(node).runClient(folder)")
 	client.Parent = scripts
+
+	-- The saves the game uses in a test build: ReplicatedStorage.Playthrough.DataStores.
+	local dataStores = roblox.Instance.new("ModuleScript")
+	dataStores.Name = "DataStores"
+	dataStores.Source = harness(runtimePath, "return require(node).dataStores()")
+	dataStores.Parent = folder
 
 	local output = paths.join(place.WORK, "test.rbxl")
 	fs.writeFile(output, roblox.serializePlace(game))

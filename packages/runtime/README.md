@@ -28,6 +28,7 @@ src/
 | `Server/Session.luau`  | What a test receives: clients, `addClients`, `waitFor`, `step`, remote events, the channel |
 | `Server/ClientHandle.luau` | One player as a test sees it: locators, keyboard, mouse, the world, `call`, remotes, `leave` |
 | `Server/Logs.luau`     | The game's errors and warnings during a run                                 |
+| `Server/DataStores.luau` | The in-memory DataStoreService a session's game saves to, seeded by `dataStores` |
 | `Client/Harness.luau`  | Entry: readies the screen, answers commands                                 |
 | `Client/Commands.luau` | The command table                                                           |
 | `Client/Actions.luau`  | Actions and the waiting before them (visible, settled, enabled, on top)     |

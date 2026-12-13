@@ -30,6 +30,7 @@ local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough
 | `network`       | none    | Simulated latency, jitter and loss: `"3G"`, or `{ latency, jitter, loss }` ([Network conditions](#network-conditions)). |
 | `trace`         | `false` | Keep each failed test's commands and the screen after each ([Traces](cli.md#traces)). |
 | `recordRemotes` | `true`  | Record remote events for `remoteEvents` and `waitForRemoteEvent` ([Remote events](#remote-events)). |
+| `dataStores`    | none    | Saves the players start from: `{ [store] = { [key] = value } }` ([Saves](#saves)). |
 
 ## `test`
 
@@ -85,6 +86,7 @@ The value every test and hook receives.
 | `session:step(name, fn)`                    | Runs `fn` as a named step, listed with its time when the test fails.   |
 | `session:remoteEvents(name?)`               | The remote events clients sent the server during this test, of one remote or all. |
 | `session:waitForRemoteEvent(name, { timeout? })` | The first event of that remote this test, then the next one on each later call. |
+| `session:dataStore(name, scope?)`           | A store of the session's in-memory DataStores, the one the game saves to ([Saves](#saves)). |
 
 ## Client
 
@@ -224,6 +226,46 @@ Roblox hands events fired before anything listens to the first listener, so reco
 once the players are in (the game's scripts have connected by then), and a remote created later
 is watched from a second after it appears. Remote functions are not recorded. Set
 `recordRemotes = false` for a spec that measures network traffic itself.
+
+## Saves
+
+The test place is a local file, so Roblox's DataStores are not available to it. Playthrough
+gives each session an in-memory DataStoreService instead, which a spec can seed so its players
+start from a given save. Nothing in it reaches your live keys, and it is gone when the session
+ends. The game uses it only in a test build, where `ReplicatedStorage.Playthrough` exists:
+
+```luau
+local testing = ReplicatedStorage:FindFirstChild("Playthrough")
+local DataStoreService = if testing
+	then require(testing:WaitForChild("DataStores")) :: any
+	else game:GetService("DataStoreService")
+local saves = DataStoreService:GetDataStore("PlayerData")
+```
+
+The spec gives the saves by store name and key. In a Studio test, player `n` is `Player{n}`
+with `UserId` `-n`:
+
+```luau
+return Playthrough.spec({
+	clients = 2,
+	dataStores = { PlayerData = { ["Player_-1"] = { coins = 500 } } },
+}, function()
+	test("a returning player keeps their coins", function(session)
+		local alice = session:client(1)
+		expect(alice:getByTestId("coins")).toHaveText("Coins: 500")
+		alice:getByTestId("collect"):click()
+		expect.poll(function()
+			return (session:dataStore("PlayerData"):GetAsync("Player_-1"))
+		end).toEqual({ coins = 501 })
+	end)
+end)
+```
+
+Stores have `GetAsync`, `SetAsync`, `UpdateAsync`, `RemoveAsync` and `IncrementAsync`; a value
+DataStores would refuse (an Instance, a function) fails the same way. Ordered stores, versions
+and key listing are not there yet. A spec file's saves carry over from test to test, as they
+would live; each spec file starts again from its `dataStores`. For ProfileStore, see
+[Packages](packages.md#profilestore-and-datastores).
 
 ## Locator
 

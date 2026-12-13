@@ -56,6 +56,10 @@ end)
 - Several players: `Playthrough.spec({ clients = 2 }, ...)`, `session:client(2)`;
   `session:addClients(n)` for late joiners; `client:leave()`; `clients = 0` for a server-only
   integration spec.
+- Saves: `dataStores = { PlayerData = { ["Player_-1"] = { coins = 500 } } }` in the spec's
+  options seeds the session's in-memory DataStores (player n has UserId -n); the game swaps them
+  in when `ReplicatedStorage.Playthrough` exists (`require(it.DataStores)`), and
+  `session:dataStore(name):GetAsync(key)` reads what it saved.
 - The world: `client:moveTo(part)`, `client:triggerPrompt(prompt)`, `client:clickPart(part)`;
   `SurfaceGui` and `BillboardGui` buttons take the usual locators (they must be in `PlayerGui`).
   To skip a walk, move the character on the server: `client.player.Character:PivotTo(cframe)`.

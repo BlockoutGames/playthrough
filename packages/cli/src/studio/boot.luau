@@ -90,7 +90,7 @@ function boot.script(request: Request): string
 		`		print({string.format("%q", boot.NETWORK_RESTORED)})`,
 		"	end",
 		"end",
-		"local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, coverage = request.coverage, trace = request.trace }",
+		"local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, coverage = request.coverage, trace = request.trace, dataStores = spec.options.dataStores }",
 		"local function start()",
 		"	return pcall(function()",
 		-- No players: a Run session, the server alone, with no client windows to open.

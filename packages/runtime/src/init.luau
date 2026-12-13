@@ -46,6 +46,12 @@ Playthrough.describe = Spec.test.describe
 -- top level so every side knows its name.
 Playthrough.clientFunction = Spec.clientFunction
 
+-- The session's in-memory DataStoreService, seeded from the spec's dataStores option. The test
+-- build exposes it to the game as ReplicatedStorage.Playthrough.DataStores. Server only.
+function Playthrough.dataStores()
+	return require("@self/Server/DataStores").shared()
+end
+
 -- Entry points of the harness scripts the runner adds to the test build.
 function Playthrough.runServer(folder: Instance)
 	require("@self/Server/Harness").run(folder)

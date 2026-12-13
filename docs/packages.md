@@ -48,16 +48,39 @@ To check a rejection, catch it with `expect(fn).toThrow(message)`.
 ## ProfileStore and DataStores
 
 The test place is a local file with no universe, so Studio's DataStores are not available to it.
-Use `ProfileStore.Mock` while testing: its data lives in memory and is gone when the session
-ends, so every spec file starts from empty saves and nothing reaches the live keys.
+A game that uses DataStores itself swaps in Playthrough's in-memory stores in a test build
+([Saves](api.md#saves)). ProfileStore talks to DataStoreService on its own, so use
+`ProfileStore.Mock` while testing: its data lives in memory and is gone when the session ends,
+so every spec file starts from empty saves and nothing reaches the live keys.
+
+To start a player from a spec's `dataStores` save, copy it into the mock profile once it loads:
 
 ```luau
 local Store = ProfileStore.New("PlayerData", TEMPLATE)
 local store = if RunService:IsStudio() then Store.Mock else Store
+local testing = ReplicatedStorage:FindFirstChild("Playthrough")
+
+local function load(player: Player)
+	local key = `Player_{player.UserId}`
+	local profile = store:StartSessionAsync(key, { Cancel = function()
+		return player.Parent ~= Players
+	end })
+	if profile and testing then
+		local seed = require(testing.DataStores):GetDataStore("PlayerData"):GetAsync(key)
+		if seed then
+			profile.Data = seed
+			profile:Reconcile() -- fills in what the seed left out from TEMPLATE
+		end
+	end
+	return profile
+end
 ```
 
-To start a player from a given save, change their profile on the server once it has loaded,
-before the part of the test that depends on it.
+```luau
+return Playthrough.spec({ dataStores = { PlayerData = { ["Player_-1"] = { Coins = 500 } } } }, function()
+	-- ...
+end)
+```
 
 ## Remotes (Remo and others)
 

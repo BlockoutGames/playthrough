@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local StudioTestService = game:GetService("StudioTestService")
 local ClientHandle = require("./ClientHandle")
+local DataStores = require("./DataStores")
 local Expect = require("../Shared/Expect")
 local Network = require("../Roblox/Network")
 local Protocol = require("../Shared/Protocol")
@@ -143,6 +144,12 @@ function Session.waitFor<T>(self: Session, check: () -> T?, options: { timeout: 
 		task.wait()
 	until os.clock() >= deadline
 	return Expect.fail(`{(options and options.message) or "waitFor"}: still false after {timeout}s`)
+end
+
+-- A store of the session's in-memory DataStoreService, the one the game saves to in the test build:
+-- read what the game saved, or change a save before the game reads it.
+function Session.dataStore(_self: Session, name: string, scope: string?): DataStores.Store
+	return DataStores.shared():GetDataStore(name, scope)
 end
 
 -- A named part of a test; the report lists each step and its time.

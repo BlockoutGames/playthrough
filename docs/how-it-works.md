@@ -29,7 +29,8 @@ Roblox exactly as it does on disk.
 
 It adds two short scripts: `PlaythroughServer` in `ServerScriptService` and
 `PlaythroughClient` in `StarterPlayerScripts`. Each requires the runtime and calls `runServer`
-or `runClient`. The result is `.playthrough/test.rbxl`, and each worker gets its own copy,
+or `runClient`. A module, `ReplicatedStorage.Playthrough.DataStores`, hands the game the
+session's in-memory DataStores ([Saves](api.md#saves)). The result is `.playthrough/test.rbxl`, and each worker gets its own copy,
 because Studio locks a place file it has open.
 
 ## 2. Starting Studio

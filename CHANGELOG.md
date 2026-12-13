@@ -25,6 +25,9 @@ Every notable change to Playthrough. The format follows
   executable.
 - `--shard i/n` to split spec files across machines, and `--retries n` (or `retries` in
   `playthrough.toml`) to run a failed file again and report tests that then pass as flaky.
+- Seeded saves: a spec's `dataStores` option starts players from given saves in an in-memory
+  DataStoreService (`ReplicatedStorage.Playthrough.DataStores` in the test build), and
+  `session:dataStore(name)` reads what the game saved.
 - Argon as well as Rojo builds the test place: `builder = "argon"` in `playthrough.toml`.
 - An agent skill (`skills/playthrough/SKILL.md`) that `init` installs for Claude Code, Codex and
   other agents ([AI agents](docs/ai.md)).
