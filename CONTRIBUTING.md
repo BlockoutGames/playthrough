@@ -91,6 +91,21 @@ docs: explain failOnErrors
 
 `feat` and `fix` appear in the changelog; a breaking change says `BREAKING CHANGE:` in the body.
 
+## Sign your commits (DCO)
+
+Playthrough is MIT and always will be. To keep every line of it clearly contributable, each
+commit carries a sign-off that you agree to the
+[Developer Certificate of Origin](https://developercertificate.org): you wrote it, or have the
+right to submit it under the project's license. Add it with `-s`:
+
+```bash
+git commit -s -m "fix(input): wait for the top bar inset before the first click"
+```
+
+That adds `Signed-off-by: Your Name <you@example.com>` with your Git name and email, which must
+match the commit's author. A pull request check lists any commit without it. To sign the commits
+you already made: `git rebase --signoff main`, then push with `--force-with-lease`.
+
 ## Pull requests
 
 Fill in the template. A maintainer reviews every pull request; expect questions, not silence. We

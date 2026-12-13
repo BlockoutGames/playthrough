@@ -9,12 +9,13 @@
 #          < 250 <= large < 1000 <= massive
 # Missing labels are created from .github/labels.json on the base branch.
 #
-# pull_request_target so it can label pull requests from forks and Dependabot; it never checks out
-# or runs the pull request's code, and its configuration is always the base branch's.
+# pull_request, not pull_request_target (GitHub restricts that on public repositories). A fork's or
+# Dependabot's pull request gets a read-only token, so its label steps are skipped; the checks still
+# run. Nothing here checks out or runs the pull request's code.
 name: pull-request
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
 concurrency:
@@ -38,6 +39,7 @@ jobs:
       BASE: ${{ github.event.pull_request.base.ref }}
     steps:
       - name: Labels exist
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
         run: |
           # Only the missing ones: one API call when nothing is new.
           if ! wanted=$(gh api "repos/$REPO/contents/.github/labels.json?ref=$BASE" --jq '.content' | base64 -d); then
@@ -55,11 +57,13 @@ jobs:
             done
 
       - name: Area labels, from the paths touched
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7
         with:
           sync-labels: true
 
       - name: Type and size labels
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
@@ -103,6 +107,25 @@ jobs:
           fi
           swap "$size" 'tiny|small|medium|large|massive'
           echo "$lines lines changed: $size"
+
+      - name: Every commit signed off (DCO)
+        run: |
+          # shellcheck disable=SC2016 # $email is a jq variable, not the shell's
+          # CONTRIBUTING.md "Sign your commits": a Signed-off-by line with the author's own email.
+          # Bots and merge commits are skipped. The commits come from the API; nothing is checked out.
+          missing=$(gh api "repos/$REPO/pulls/$NUMBER/commits" --paginate --jq '
+            .[] | select((.author.login // "") | endswith("[bot]") | not) | select((.parents | length) == 1)
+                | (.commit.author.email | ascii_downcase) as $email
+                | select(.commit.message | ascii_downcase | (contains("signed-off-by:") and contains("<" + $email + ">")) | not)
+                | "\(.sha[0:7]) \(.commit.message | split("\n")[0])"')
+          if [ -n "$missing" ]; then
+            printf '%s\n' "$missing" | while IFS= read -r line; do
+              echo "::error::Not signed off: $line"
+            done
+            echo "Sign them: git rebase --signoff $BASE, then git push --force-with-lease (CONTRIBUTING.md)."
+            exit 1
+          fi
+          echo "Every commit is signed off."
 
       - name: Title, branch and description
         env:
