@@ -33,6 +33,7 @@ function level.run(parsed: args.Parsed, settings: config.Config, picked: common.
 		runtime = settings.runtime,
 		runtimeFiles = embedded.runtime,
 		grep = args.text(parsed, "grep"),
+		grepInvert = args.text(parsed, "grep-invert"),
 		names = picked.names,
 		replace = replace,
 		globals = globals,

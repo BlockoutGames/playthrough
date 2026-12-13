@@ -66,10 +66,13 @@ function environment.read(): Environment
 end
 
 -- What a run was limited to, for the panel: its file filters, --grep and --test, or nil.
-function environment.filter(positional: { string }, grep: string?, test: string?): string?
+function environment.filter(positional: { string }, grep: string?, test: string?, grepInvert: string?): string?
 	local parts = table.clone(positional)
 	if grep then
 		table.insert(parts, `--grep "{grep}"`)
+	end
+	if grepInvert then
+		table.insert(parts, `--grep-invert "{grepInvert}"`)
 	end
 	if test then
 		table.insert(parts, `--test "{test}"`)

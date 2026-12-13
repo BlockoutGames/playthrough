@@ -141,6 +141,7 @@ function Harness.run(folder: Instance)
 		context = session,
 		timeout = options.timeout,
 		grep = args.grep,
+		grepInvert = args.grepInvert,
 		names = if type(args.names) == "table" then args.names else nil,
 		chunkName = module:GetFullName(),
 		snapshots = if type(args.snapshots) == "table" then args.snapshots else nil,

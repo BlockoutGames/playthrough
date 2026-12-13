@@ -40,6 +40,7 @@ export type Request = {
 	file: string,
 	path: { string },
 	grep: string?,
+	grepInvert: string?,
 	names: { string }?, -- the only tests to run (--test, --last-failed)
 	coverage: boolean?,
 	trace: boolean?,
@@ -105,7 +106,7 @@ local RUN_ONE = table.concat({
 	`			print({string.format("%q", boot.NETWORK_RESTORED)})`,
 	"		end",
 	"	end",
-	"	local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, names = request.names, coverage = request.coverage, trace = request.trace, snapshots = request.snapshots, dataStores = spec.options.dataStores, survey = request.survey }",
+	"	local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, grepInvert = request.grepInvert, names = request.names, coverage = request.coverage, trace = request.trace, snapshots = request.snapshots, dataStores = spec.options.dataStores, survey = request.survey }",
 	"	local function start()",
 	"		return pcall(function()",
 	-- No players: a Run session, the server alone, with no client windows to open.
@@ -248,6 +249,7 @@ end
 export type SessionRequest = {
 	files: { { file: string, path: { string }, game: { string }?, names: { string }?, snapshots: any? } },
 	grep: string?,
+	grepInvert: string?,
 	coverage: boolean?,
 	retries: number,
 	maxFailures: number,

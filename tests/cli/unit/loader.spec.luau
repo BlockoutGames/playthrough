@@ -21,6 +21,11 @@ local FILES: { [string]: string } = {
 	["src/Clock.luau"] = "return { task = task, os = os, length = Vector3.new(3, 4, 0).Magnitude }",
 	["DevPackages/Playthrough.lua"] = 'return require(script.Parent._Index["x"]["playthrough"])',
 	["tests/Uses.spec.luau"] = 'return require("../DevPackages/Playthrough").marker',
+	-- Aliases: tests/.luaurc names @src and @Runtime; the deeper .luaurc names @src again.
+	["tests/.luaurc"] = '{ "aliases": { "src": "../src", "Runtime": "../DevPackages/Playthrough" } }',
+	["tests/deep/.luaurc"] = '{ "aliases": { "src": "../../src/Shop" } }',
+	["tests/Alias.spec.luau"] = 'return { require("@src/Other").name, require("@runtime").marker }',
+	["tests/deep/Near.spec.luau"] = 'return require("@src/Price").price',
 }
 
 local function make(): any
@@ -60,6 +65,12 @@ return Playthrough.spec(function()
 
 	test("the runtime's path loads the built-in runtime, not Wally's link file", function()
 		expect(make().require(`{ROOT}/tests/Uses.spec.luau`)).toBe("built-in")
+	end)
+
+	test("an alias comes from the nearest .luaurc that names it, any case, from its folder", function()
+		local modules = make()
+		expect(modules.require(`{ROOT}/tests/Alias.spec.luau`)).toEqual({ "other", "built-in" })
+		expect(modules.require(`{ROOT}/tests/deep/Near.spec.luau`)).toBe(10)
 	end)
 
 	test("every module shares one _G, and @lune libraries load", function()

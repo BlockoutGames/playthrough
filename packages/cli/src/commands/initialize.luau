@@ -134,12 +134,35 @@ local function requirePath(file: string, runtime: string): string
 	return (if depth == 0 then "./" else string.rep("../", depth)) .. paths.normalize(runtime)
 end
 
+-- The runtime specs require at the `runtime` path, unless the project has its own (a Wally install).
+local function writeRuntime(settings: config.Config)
+	local runtime = paths.normalize(settings.runtime)
+	local files = embedded.runtime
+	local onDisk = fs.isFile(runtime .. ".luau") or fs.isFile(runtime .. ".lua") or fs.isDir(runtime)
+	if onDisk and not vendored.is(runtime) then
+		print(`{runtime} is the project's own runtime (a Wally install); left as it is`)
+	elseif files == nil then
+		print(`{runtime} not written: this development build has no runtime built in`)
+	elseif onDisk and vendored.matches(runtime, files) then
+		print(`{runtime} is up to date`)
+	else
+		vendored.write(runtime, files, embedded.version)
+		print(`{if onDisk then "updated" else "wrote"} {runtime} (the runtime, playthrough {embedded.version})`)
+	end
+end
+
 return {
 	name = "init",
-	usage = "init",
-	summary = "Add playthrough.toml, a spec per level and the runtime",
-	options = {},
-	run = function(_: args.Parsed): number
+	usage = "init [--runtime]",
+	summary = "Add playthrough.toml, a spec per level and the runtime; --runtime: only the runtime",
+	options = { "runtime" },
+	run = function(parsed: args.Parsed): number
+		if parsed.flags.runtime then
+			-- Only the runtime, for a project that has the rest: editor types after a fresh clone.
+			local loaded, settings = pcall(config.load)
+			writeRuntime(if loaded then settings else config.defaults())
+			return 0
+		end
 		writeNew(config.FILE, EXAMPLE_CONFIG)
 		local loaded, settings = pcall(config.load)
 		if not loaded then
@@ -166,20 +189,8 @@ return {
 			end
 		end
 
-		-- The runtime specs require, unless the project has its own (a Wally install).
+		writeRuntime(settings)
 		local runtime = paths.normalize(settings.runtime)
-		local files = embedded.runtime
-		local onDisk = fs.isFile(runtime .. ".luau") or fs.isFile(runtime .. ".lua") or fs.isDir(runtime)
-		if onDisk and not vendored.is(runtime) then
-			print(`{runtime} is the project's own runtime (a Wally install); left as it is`)
-		elseif files == nil then
-			print(`{runtime} not written: this development build has no runtime built in`)
-		elseif onDisk and vendored.matches(runtime, files) then
-			print(`{runtime} is up to date`)
-		else
-			vendored.write(runtime, files, embedded.version)
-			print(`{if onDisk then "updated" else "wrote"} {runtime} (the runtime, playthrough {embedded.version})`)
-		end
 
 		local defaults: any = options.defaults()
 		for _, example in EXAMPLES do

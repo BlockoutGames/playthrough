@@ -28,6 +28,7 @@ export type FileRequest = { file: string, path: { string }, game: { string }?, n
 export type Request = {
 	files: { FileRequest },
 	grep: string?,
+	grepInvert: string?,
 	coverage: boolean?,
 	retries: number?,
 	maxFailures: number?, -- failed tests after which no more files start; 0 or nil never
@@ -152,6 +153,7 @@ local function runFile(
 			context = session,
 			timeout = options.timeout,
 			grep = args.grep,
+			grepInvert = args.grepInvert,
 			names = if type(request.names) == "table" then request.names else nil,
 			chunkName = module:GetFullName(),
 			snapshots = if type(request.snapshots) == "table" then request.snapshots else nil,

@@ -27,6 +27,7 @@ args.OPTIONS = {
 	{ name = "integration", description = "Run the integration level: one Studio server, no players" },
 	{ name = "e2e", description = "Run the end-to-end level: Studio sessions with players" },
 	{ name = "grep", value = "text", description = "Only tests whose full name contains the text" },
+	{ name = "grep-invert", value = "text", description = "Leave out tests whose full name contains the text" },
 	{ name = "test", value = "name", description = "Only the test with this exact full name" },
 	{ name = "last-failed", description = "Only the tests that failed in the last run" },
 	{
@@ -74,6 +75,7 @@ args.OPTIONS = {
 		description = "Fail mutate when fewer than this percent of mutants are caught",
 	},
 	{ name = "dry-run", description = "Print what generate would write, and write nothing" },
+	{ name = "runtime", description = "Write or refresh only the runtime copy (init)" },
 	{ name = "member", value = "name", description = "Only the tests of this function of the module (generate)" },
 	{ name = "studio", value = "path", description = "Use this RobloxStudioBeta executable" },
 	{ name = "config", value = "file", description = "Read this file instead of playthrough.toml" },

@@ -4,6 +4,7 @@
 --   "./Sibling", "../Up/Module"    from a module's folder (from an init's parent folder)
 --   "@self/Child"                  from an init module's own folder
 --   "@lune/..."                    Lune's own libraries
+--   "@name/..."                    an alias from the nearest .luaurc above the requiring file
 -- Every module is loaded once and shared, so a spec and the code under test see one copy.
 --
 -- Code written for Roblox requires instances instead: with the project's sourcemap (`tree`),
@@ -19,6 +20,7 @@
 
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
+local serde = require("@lune/serde")
 local task = require("@lune/task")
 local engine = require("./engine")
 local instances = require("./instances")
@@ -77,6 +79,51 @@ function loader.new(options: Options): Loader
 	local loading: { [string]: boolean } = {}
 	local shared = options.globals or {}
 	local timers: any = nil -- the Timers module, once a module outside the runtime needs it
+
+	-- Each folder's .luaurc aliases, lowercased as Luau compares them; false for a folder with none.
+	local luaurcs: { [string]: { [string]: string } | false } = {}
+	local function aliasesIn(folder: string): { [string]: string }?
+		local cached = luaurcs[folder]
+		if cached == false then
+			return nil
+		elseif cached ~= nil then
+			return cached :: { [string]: string }
+		end
+		local file = if folder == "" then ".luaurc" else `{folder}/.luaurc`
+		local found: { [string]: string }? = nil
+		if fs.isFile(file) then
+			local text = fs.readFile(file)
+			local ok, config = pcall(function(): any
+				return serde.decode("json", text)
+			end)
+			if not ok then
+				error(`{file} is not valid JSON: {config}`, 0)
+			end
+			local aliases: { [string]: string } = {}
+			for name, target in (config.aliases or {}) :: { [string]: string } do
+				aliases[string.lower(name)] = target
+			end
+			found = aliases
+		end
+		luaurcs[folder] = found or false
+		return found
+	end
+
+	-- Where alias `name` points for `file`: the nearest .luaurc above it that names it, its path
+	-- taken from that .luaurc's folder.
+	local function alias(file: string, name: string): string?
+		local folder = parent(file)
+		while true do
+			local aliases = aliasesIn(folder)
+			local target = if aliases then aliases[string.lower(name)] else nil
+			if target then
+				return collapse(if folder == "" then target else `{folder}/{target}`)
+			elseif folder == "" then
+				return nil
+			end
+			folder = parent(folder)
+		end
+	end
 
 	local function inRuntime(file: string): boolean
 		return string.sub(file, 1, #runtimeRoot + 1) == runtimeRoot .. "/"
@@ -160,9 +207,16 @@ function loader.new(options: Options): Loader
 			elseif string.sub(path, 1, 2) == "./" or string.sub(path, 1, 3) == "../" then
 				-- An init module stands for its folder, so its siblings are the folder's.
 				base = if isInit(file) then parent(parent(file)) else parent(file)
+			elseif string.sub(path, 1, 1) == "@" then
+				local name, rest = string.match(path, "^@([^/]+)/?(.*)$")
+				local target = if name then alias(file, name) else nil
+				if not target then
+					error(`{file}: cannot require {string.format("%q", path)}: no .luaurc above it names @{name}`, 2)
+				end
+				base = ""
+				path = if rest == "" then target else `{target}/{rest}`
 			else
-				-- shortcut: only @lune and @self aliases; read .luaurc aliases when a project needs one.
-				error(`{file}: cannot require {string.format("%q", path)}; use a relative path`, 2)
+				error(`{file}: cannot require {string.format("%q", path)}; use a relative path or an alias`, 2)
 			end
 			local modulePath = collapse(if base == "" then path else `{base}/{path}`)
 			local target, source = find(modulePath)

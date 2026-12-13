@@ -32,6 +32,7 @@ export type Options = {
 	context: any, -- what every test and hook receives: the session, or nothing in a unit spec
 	timeout: number?, -- seconds per test and per hook
 	grep: string?, -- run only tests whose full name contains this, case ignored
+	grepInvert: string?, -- leave out tests whose full name contains this, case ignored
 	names: { string }?, -- run only the tests with these exact full names (one test, or the failed ones)
 	chunkName: string?, -- the spec's chunk name in tracebacks, to find the failing line
 	snapshots: Snapshots.Options?, -- the spec's saved snapshots, for toMatchSnapshot
@@ -93,8 +94,15 @@ function Runner.withTimeout(scheduler: Scheduler, fn: () -> (), timeout: number)
 end
 
 -- Whether a test runs: nothing on its way up is skipped, it or a block around it is `only` when
--- anything in the file is, and its full name matches grep. Given `names`, exactly those run.
-function Runner.selects(collected: Spec.Collected, case: Spec.TestCase, grep: string?, names: { string }?): boolean
+-- anything in the file is, and its full name matches grep and not grepInvert. Given `names`, exactly
+-- those run.
+function Runner.selects(
+	collected: Spec.Collected,
+	case: Spec.TestCase,
+	grep: string?,
+	names: { string }?,
+	grepInvert: string?
+): boolean
 	if names then
 		-- Named tests run even beside an only: they were asked for by name. A skip still holds.
 		if not table.find(names, case.name) or case.options.skip then
@@ -124,7 +132,9 @@ function Runner.selects(collected: Spec.Collected, case: Spec.TestCase, grep: st
 	if case.options.skip or (anyOnly and not only) then
 		return false
 	end
-	return grep == nil or string.find(string.lower(case.name), string.lower(grep), 1, true) ~= nil
+	local name = string.lower(case.name)
+	return (grep == nil or string.find(name, string.lower(grep), 1, true) ~= nil)
+		and (grepInvert == nil or string.find(name, string.lower(grepInvert), 1, true) == nil)
 end
 
 local function newResult(case: Spec.TestCase): Protocol.TestResult
@@ -186,7 +196,7 @@ function Runner.run(collected: Spec.Collected, options: Options): ({ Protocol.Te
 	for _, case in collected.tests do
 		local result = newResult(case)
 		table.insert(results, result)
-		if not Runner.selects(collected, case, options.grep, options.names) then
+		if not Runner.selects(collected, case, options.grep, options.names, options.grepInvert) then
 			result.status = "skipped"
 			continue
 		end

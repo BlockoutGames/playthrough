@@ -65,6 +65,7 @@ untyped. `expect`'s matchers complete, but an unknown one is not an error: custo
 | `test(name, { timeout = 60 }, fn)`     | A test with its own timeout in seconds.                      |
 | `test.only(name, fn)`                  | Runs only the `only` tests of this file.                     |
 | `test.skip(name, fn)`                  | Reported as skipped, not run.                                |
+| `test.each(rows)(name, fn)`            | A test per row. An array row is spread into `fn`'s arguments; any other row is passed whole. In the name, `%s` takes the next argument, `%#` the row's index and `$key` a field of a table row. |
 | `test.beforeAll(fn)` / `test.afterAll(fn)` | Once, before the first test of its block and after the last. |
 | `test.beforeEach(fn)` / `test.afterEach(fn)` | Around every test in its block. `afterEach` runs even when the test failed. |
 | `test.extend(fixtures)`                | A `test` whose tests also receive these fixtures ([Fixtures](#fixtures)). |

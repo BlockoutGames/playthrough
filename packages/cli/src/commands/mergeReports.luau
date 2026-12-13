@@ -41,6 +41,7 @@ return {
 		end
 		table.sort(kinds)
 		local index = ""
+		local missed: { string } = {}
 		for _, kind in kinds do
 			local merged = document.merge(byKind[kind])
 			-- The merged coverage's files (lcov.info and the rest), compared with the last run of
@@ -54,6 +55,10 @@ return {
 					merged.startedAt,
 					history.lastCoverage(site.history(folder)[kind])
 				)
+				-- The merged run is the whole run, so its minimums are checked here, not in each part.
+				for _, problem in coverageReport.missed(result, settings.coverage) do
+					table.insert(missed, `{kind}: {problem}`)
+				end
 			end
 			index = site.write(folder, merged)
 			local entry = history.entry(merged.startedAt, merged.seconds, merged.results)
@@ -65,6 +70,9 @@ return {
 			)
 		end
 		print(`\n  Wrote {index}; open it with playthrough show-report {folder}`)
-		return 0
+		for _, problem in missed do
+			print(`  {problem}`)
+		end
+		return if #missed > 0 then 1 else 0
 	end,
 }
