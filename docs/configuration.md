@@ -61,7 +61,7 @@ The project.
 | --- | --- | --- |
 | `project` | `"default.project.json"` | The Rojo project the test place is built from. Environment: `PLAYTHROUGH_PROJECT`. |
 | `builder` | `"rojo"` | What builds the place from `project`. Both read the same project files. One of: rojo, argon. Environment: `PLAYTHROUGH_BUILDER`. |
-| `runtime` | `"DevPackages/Playthrough"` | Where specs require Playthrough from, as a path in the project. Environment: `PLAYTHROUGH_RUNTIME`. |
+| `runtime` | `"DevPackages/Playthrough"` | Where specs require Playthrough from, as a path in the project: a Wally install, or the copy `playthrough init` writes when nothing is there. Environment: `PLAYTHROUGH_RUNTIME`. |
 
 ### `[run]`
 

@@ -16,6 +16,7 @@ local serde = require("@lune/serde")
 local discover = require("../specs/discover")
 local embedded = require("../embedded")
 local paths = require("../util/paths")
+local vendored = require("../util/vendored")
 
 local place = {}
 
@@ -38,11 +39,13 @@ local function exec(builder: string, arguments: { string })
 end
 
 -- Where the runtime comes from: the project's own Wally install when it has one (so the specs
--- and the harness share one copy), otherwise the copy built into this executable.
+-- and the harness share one copy), otherwise the copy built into this executable. A copy
+-- `playthrough init` wrote is for the editor; the built-in copy runs in its place.
 function place.runtimeMount(runtime: string): (Mount, string)
 	local segments = paths.segments(runtime)
 	assert(#segments >= 1, "runtime must name the module specs require, e.g. DevPackages/Playthrough")
-	if fs.isFile(runtime .. ".luau") or fs.isFile(runtime .. ".lua") or fs.isDir(runtime) then
+	local onDisk = fs.isFile(runtime .. ".luau") or fs.isFile(runtime .. ".lua") or fs.isDir(runtime)
+	if onDisk and not (embedded.runtime and vendored.is(runtime)) then
 		local parent = table.clone(segments)
 		table.remove(parent)
 		if #parent == 0 then
@@ -55,17 +58,7 @@ function place.runtimeMount(runtime: string): (Mount, string)
 		error(`no runtime at {runtime} and none built in; run from a bundled build (lune run bundle)`, 0)
 	end
 	local folder = paths.join(place.WORK, "runtime", segments[#segments])
-	if fs.isDir(folder) then
-		fs.removeDir(folder)
-	end
-	fs.writeDir(folder)
-	for name, source in files do
-		local file = paths.join(folder, name)
-		local directory = paths.segments(file)
-		table.remove(directory)
-		fs.writeDir(table.concat(directory, "/")) -- the runtime's subfolders (Shared, Server, Client)
-		fs.writeFile(file, source)
-	end
+	vendored.copy(folder, files)
 	return { segments = segments, source = folder }, "built-in"
 end
 
@@ -231,7 +224,8 @@ function place.sourcemap(projectFile: string, builder: string): any
 			rebase(inner)
 		end
 	end
-	local map = serde.decode("json", fs.readFile(mapFile))
+	-- Rojo writes null for a project with no scripts yet.
+	local map = serde.decode("json", fs.readFile(mapFile)) or { name = "Game", className = "DataModel" }
 	rebase(map)
 	return map
 end

@@ -10,6 +10,7 @@ local common = require("../levels/common")
 local embedded = require("../embedded")
 local runner = require("../studio/runner")
 local studio = require("../studio/studio")
+local vendored = require("../util/vendored")
 
 return {
 	name = "doctor",
@@ -52,13 +53,24 @@ return {
 					line(listed, if listed then `{#specs} {level.name} spec file(s)` else tostring(specs))
 				end
 			end
-			local fromProject = fs.isFile(settings.runtime .. ".luau") or fs.isDir(settings.runtime)
-			line(
-				fromProject or embedded.runtime ~= nil,
-				if fromProject
-					then `runtime from the project ({settings.runtime})`
-					else `runtime built into playthrough {embedded.version} (install the Wally package for editor types)`
-			)
+			local runtime = settings.runtime
+			local files = embedded.runtime
+			if files and vendored.is(runtime) then
+				line(
+					true,
+					if vendored.matches(runtime, files)
+						then `runtime built into playthrough {embedded.version} (editor types from {runtime})`
+						else `runtime built into playthrough {embedded.version} ({runtime} differs from it: run playthrough init to update the editor's types)`
+				)
+			else
+				local fromProject = fs.isFile(runtime .. ".luau") or fs.isFile(runtime .. ".lua") or fs.isDir(runtime)
+				line(
+					fromProject or files ~= nil,
+					if fromProject
+						then `runtime from the project ({runtime})`
+						else `runtime built into playthrough {embedded.version} (run playthrough init for editor types)`
+				)
+			end
 		end
 		if parsed.flags.runner then
 			local manager: string? = nil

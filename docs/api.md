@@ -3,7 +3,7 @@
 Everything a spec can use. For how to use it well, read [Writing tests](writing-tests.md).
 
 ```luau
-local Playthrough = require("../DevPackages/Playthrough")
+local Playthrough = require("../../DevPackages/Playthrough") -- from a spec in tests/e2e/
 local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough.describe
 ```
 

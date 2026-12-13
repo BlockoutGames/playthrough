@@ -1,36 +1,26 @@
 # Getting started
 
-This guide takes a Rojo project from nothing to a passing end-to-end test. It takes about ten
-minutes, most of it Studio starting.
+This guide takes a project from nothing to passing tests at all three levels: unit, integration
+and end-to-end. It takes about ten minutes, most of it Studio starting. You install one command;
+Wally is optional.
 
 ## What you need
 
 - **Roblox Studio**, installed and signed in, on Windows or macOS. Playthrough starts it for you.
 - **[Rokit](https://github.com/rojo-rbx/rokit)**, which installs command-line tools per project.
-- A **[Rojo](https://rojo.space)** or **[Argon](https://argon.wiki)** project: a folder with a
-  `default.project.json` that builds your game (for Argon, set `builder = "argon"`). If you use Wally, add the package below; if not, Playthrough brings its own copy of
-  the runtime.
+- A folder for the project: your **[Rojo](https://rojo.space)** or **[Argon](https://argon.wiki)**
+  project (a `default.project.json` that builds your game; for Argon, set `builder = "argon"`),
+  or an empty folder.
 
 ## 1. Install
 
 ```bash
-rokit add rojo-rbx/rojo              # if the project does not have Rojo yet
 rokit add BlockoutGames/playthrough  # the playthrough command
+rokit add rojo-rbx/rojo              # if the project does not have Rojo yet
 ```
 
-With Wally, add the runtime as a dev dependency, so your specs get types and autocompletion:
-
-```toml
-# wally.toml
-[dev-dependencies]
-Playthrough = "blockoutgames/playthrough@0.1.0"
-```
-
-```bash
-wally install
-```
-
-Dev dependencies install to `DevPackages/`, which is where specs find Playthrough by default.
+That is all. The `playthrough` command carries its own copy of the runtime, the library your
+specs require.
 
 ## 2. Set up the project
 
@@ -38,8 +28,44 @@ Dev dependencies install to `DevPackages/`, which is where specs find Playthroug
 playthrough init
 ```
 
-This writes `playthrough.toml` with the defaults written out, an example spec at
-`e2e/Example.e2e.luau`, and `.playthrough/` in `.gitignore` (the report, and the folder Playthrough builds in).
+```text
+wrote playthrough.toml
+wrote default.project.json
+  (an empty game: map your game's folders into it, see https://rojo.space/docs)
+wrote DevPackages/Playthrough (the runtime, playthrough 0.1.0)
+wrote tests/unit/Example.spec.luau
+wrote tests/integration/Example.spec.luau
+wrote tests/e2e/Example.spec.luau
+next: playthrough doctor, then playthrough test
+```
+
+What it writes:
+
+- `playthrough.toml`, with every setting at its default.
+- One example spec per level, each passing in a fresh project: `tests/unit`, `tests/integration`
+  and `tests/e2e` ([Test levels](levels.md) says what goes where).
+- `DevPackages/Playthrough`: the runtime, so `require("../../DevPackages/Playthrough")` in a
+  spec finds it on disk and your editor (luau-lsp) has its types in strict mode. Runs always use
+  the copy built into the command, so this one is only for the editor. After updating
+  Playthrough, run `playthrough init` again to update it; `playthrough doctor` says when it is
+  out of date. Commit it, or ignore it and have each teammate run `playthrough init` once.
+- `default.project.json`, only in a folder with no Rojo project: an empty game to start from.
+- `.playthrough/` in `.gitignore` (the report, and the folder Playthrough builds in), and the
+  agent skill where the project keeps agent skills ([AI agents](ai.md)).
+
+`init` never overwrites a file of yours (only its own copy of the runtime): run it again at any
+time, and it says what it left as it was.
+
+**With Wally.** If you would rather have the runtime as a package, add it as a dev dependency
+and `wally install`; specs require it from the same path, and `init` leaves a Wally install
+alone:
+
+```toml
+# wally.toml
+[dev-dependencies]
+Playthrough = "blockoutgames/playthrough@0.1.0"
+```
+
 Then check that everything a run needs is there:
 
 ```bash
@@ -51,13 +77,53 @@ playthrough doctor
   ok    Roblox Studio at C:/Users/you/AppData/Local/Roblox/Versions/version-…/RobloxStudioBeta.exe
   ok    rojo Rojo 7.7.1
   ok    project default.project.json
-  ok    1 spec file(s) in e2e
-  ok    runtime from the project (DevPackages/Playthrough)
+  ok    1 unit spec file(s)
+  ok    1 integration spec file(s)
+  ok    1 e2e spec file(s)
+  ok    runtime built into playthrough 0.1.0 (editor types from DevPackages/Playthrough)
 
 ready to run
 ```
 
-## 3. Give your interface something to find
+## 3. Run the examples
+
+```bash
+playthrough test
+```
+
+The unit spec runs in Lune in a fraction of a second. Then Studio starts, out of sight on
+Windows, and the integration spec runs on a server with no players, then the end-to-end spec with
+one player:
+
+```text
+Unit specs
+
+  ✓ tests/unit/Example.spec.luau › adds up a basket (0.0s)
+
+  1 passed (0.2s)
+
+Integration specs
+
+Building the integration place from default.project.json...
+Running 1 integration spec file in 1 Studio session, 1 at a time (runtime: built-in)
+
+  ✓ tests/integration/Example.spec.luau › the seeded save is there (0.0s)
+
+  1 passed (15.9s)
+
+End-to-end specs
+
+Building the test place from default.project.json...
+Running 1 spec file with 1 Studio instance (runtime: built-in)
+
+  ✓ tests/e2e/Example.spec.luau › the game loads for a player (0.0s)
+
+  1 passed (24.6s)
+```
+
+`playthrough test --unit` runs only the unit level: no Studio, for every save of a file.
+
+## 4. Give your interface something to find
 
 Tests find elements the way a player does, by text and role, so a button labelled **Shop** is
 found with `getByRole("button", { name = "Shop" })` and nothing else. When text changes often or
@@ -67,13 +133,13 @@ repeats, give the element a `TestId` attribute in the code that builds it:
 shopButton:SetAttribute("TestId", "open-shop")
 ```
 
-## 4. Write a test
+## 5. Write an end-to-end test
 
-Replace `e2e/Example.e2e.luau` with a test of your own game. This one opens a shop:
+Replace `tests/e2e/Example.spec.luau` with a test of your own game. This one opens a shop:
 
 ```luau
 --!strict
-local Playthrough = require("../DevPackages/Playthrough")
+local Playthrough = require("../../DevPackages/Playthrough")
 local test, expect = Playthrough.test, Playthrough.expect
 
 return Playthrough.spec({ clients = 1 }, function()
@@ -93,16 +159,19 @@ end)
 
 A few things to notice:
 
-- The file name ends in `.e2e.luau`. That is how the runner finds it.
+- The file is in `tests/e2e`, so it is an end-to-end spec. A name ending in `.e2e.luau` makes
+  one anywhere in the project.
+- `require` takes a path from the spec's folder, as Roblox's require does: two folders up to the
+  project, then `DevPackages/Playthrough`.
 - The spec returns `Playthrough.spec(options, body)`. `clients = 1` asks for one player.
 - `session:client(1)` is that player. Everything you call on it happens on their screen.
 - There are no waits. `click` waits for the button to be clickable, and `expect(...).toBeVisible()`
   keeps checking until it is true, up to five seconds by default.
 
-## 5. Run it
+## 6. Run it
 
 ```bash
-playthrough run
+playthrough test --e2e
 ```
 
 Studio opens, starts a test session with one player, runs the test and closes. On Windows all of
@@ -112,9 +181,9 @@ test moves.
 
 ```text
 Building the test place from default.project.json...
-Running 1 spec file with 1 Studio instance (runtime: project)
+Running 1 spec file with 1 Studio instance (runtime: built-in)
 
-  ✓ e2e/Example.e2e.luau › the shop opens and closes (0.3s)
+  ✓ tests/e2e/Example.spec.luau › the shop opens and closes (0.3s)
 
   1 passed (21.4s)
 ```
@@ -127,7 +196,7 @@ with a single test, so group related tests in one file.
 Break the test on purpose, say by expecting the wrong text, and run it again:
 
 ```text
-  1) e2e/Example.e2e.luau:12 › the shop opens and closes
+  1) tests/e2e/Example.spec.luau:12 › the shop opens and closes
      client 1: expect(getByTestId("shop")).toHaveText("Shop!"): got "Shop" after 5s
      Screen:
        - ScreenGui ShopGui

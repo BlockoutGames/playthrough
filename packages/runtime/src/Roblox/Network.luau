@@ -71,7 +71,8 @@ function Network.record(
 	end
 
 	local ok, descendants = pcall(game.GetDescendants, game)
-	for _, instance in if ok then descendants else {} do
+	local found: { Instance } = if ok then descendants else {}
+	for _, instance in found do
 		if isRemoteEvent(instance) then
 			watch(instance)
 		end

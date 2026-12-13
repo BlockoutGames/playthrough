@@ -24,8 +24,10 @@ and the result's shape.
 `studio/place.luau` builds the game with the project's own Rojo project into `.playthrough/work/game.rbxl`,
 then builds a second, tiny Rojo project that mounts the spec folder and the runtime at their
 project paths, and puts the result in `ReplicatedStorage.Playthrough.Root`. Because the
-relative paths are the same, `require("../DevPackages/Playthrough")` in a spec resolves in
-Roblox exactly as it does on disk.
+relative paths are the same, `require("../../DevPackages/Playthrough")` in a spec resolves in
+Roblox exactly as it does on disk. The runtime mounted is the project's Wally install when it
+has one, otherwise the copy built into the CLI (also in place of the copy `playthrough init`
+wrote for the editor).
 
 It adds two short scripts: `PlaythroughServer` in `ServerScriptService` and
 `PlaythroughClient` in `StarterPlayerScripts`. Each requires the runtime and calls `runServer`

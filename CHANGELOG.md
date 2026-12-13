@@ -123,6 +123,15 @@ Every notable change to Playthrough. The format follows
 - Argon as well as Rojo builds the test place: `builder = "argon"` in `playthrough.toml`.
 - An agent skill (`skills/playthrough/SKILL.md`) that `init` installs for Claude Code, Codex and
   other agents ([AI agents](docs/ai.md)).
+- No other install: `playthrough init` scaffolds `tests/unit`, `tests/integration` and
+  `tests/e2e` with a passing example each, a minimal `default.project.json` in a folder with no
+  Rojo project, and the runtime at `DevPackages/Playthrough` when no Wally install is there, so
+  specs' requires and luau-lsp's strict types work without Wally. Runs use the copy built into the
+  CLI; `init` updates the written copy when it differs and `doctor` says when it does. It never
+  overwrites a file and says what it left. The Wally package keeps working as before.
+- Fixed: the runtime built into the CLI kept its exported types (the bundler made them local), a
+  project with no scripts yet builds (Rojo's sourcemap is `null`), and the runtime type-checks
+  with luau-lsp outside a Rojo sourcemap.
 - Network conditions: `network = "3G"` (or `{ latency, jitter, loss }`) in a spec runs it through
   Studio's network simulator; Studio's own settings are put back after, even after a timeout.
 - Traces (`--trace`, or `trace = true` in a spec): each failed test's commands with the screen

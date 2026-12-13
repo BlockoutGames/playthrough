@@ -51,9 +51,10 @@ command and one report. Specs already written for another framework keep working
 - **One API.** `describe`, `test`, hooks, fixtures, `expect`, mocks, fake timers and snapshots
   behave the same at every level, so a unit spec that outgrows the stand-ins moves to the
   integration folder unchanged.
-- **No other install.** `playthrough init` scaffolds `tests/unit`, `tests/integration` and
-  `tests/e2e`, and specs reach the runtime without Wally (the Wally package stays for projects
-  that want it). Type definitions keep strict mode and luau-lsp happy.
+- **No other install.** Shipped: `playthrough init` scaffolds `tests/unit`, `tests/integration`
+  and `tests/e2e` with a passing example each, and writes the runtime to `DevPackages/Playthrough`
+  when Wally has not, so specs reach it by the same require in Lune, Studio and luau-lsp (strict
+  types included); the Wally package stays for projects that want it ([Getting started](getting-started.md)).
 - **Other frameworks.**
   - **Jest-Lua** specs run unchanged at the unit and integration levels (shipped).
   - **TestEZ** specs (`return function() describe … it … expect(x).to.equal(y) end`) run
@@ -64,8 +65,8 @@ command and one report. Specs already written for another framework keep working
 
 ## 0.1.0: what each part adds
 
-Playthrough ships as four things and a command: the **runtime** (the Wally package specs
-require), the **CLI** (a Rokit tool), the **Studio plugin** and the **VS Code extension**. This is
+Playthrough ships as four things and a command: the **runtime** (what specs
+require: built into the CLI, which `init` copies into the project, or the Wally package), the **CLI** (a Rokit tool), the **Studio plugin** and the **VS Code extension**. This is
 the plan for the first release, by part. Each item gets a doc section and a spec.
 
 ### Runtime (Wally: `blockoutgames/playthrough`)

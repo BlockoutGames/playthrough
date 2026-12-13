@@ -32,7 +32,7 @@ local function blocker(point: Vector3, target: Instance?): Instance?
 	local origin = camera.CFrame.Position
 	local parameters = RaycastParams.new()
 	parameters.FilterType = Enum.RaycastFilterType.Exclude
-	local ignored = {}
+	local ignored: { Instance } = {}
 	local character = Players.LocalPlayer and Players.LocalPlayer.Character
 	if character then
 		table.insert(ignored, character)

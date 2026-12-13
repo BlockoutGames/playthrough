@@ -14,7 +14,7 @@ local device: VirtualInput? = nil
 
 local function virtual(): VirtualInput
 	if device == nil then
-		device = UserInputService:CreateVirtualInput()
+		device = (UserInputService:CreateVirtualInput() :: any) :: VirtualInput?
 	end
 	if device == nil then
 		error("VirtualInput is unavailable: Playthrough drives input only in a Studio test session", 0)

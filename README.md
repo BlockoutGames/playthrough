@@ -84,29 +84,25 @@ Running 2 spec files with 2 Studio instances
 
 ## 🚀 Quick start
 
-Needs **[Rokit](https://github.com/rojo-rbx/rokit)**, **[Wally](https://wally.run)**, a
-**[Rojo](https://rojo.space)** project and **Roblox Studio**, installed and signed in (Windows or
-macOS).
+Needs **[Rokit](https://github.com/rojo-rbx/rokit)** and **Roblox Studio**, installed and signed
+in (Windows or macOS). Wally is optional.
 
 ```bash
 rokit add BlockoutGames/playthrough   # the playthrough command
+rokit add rojo-rbx/rojo               # builds the test place, if the project has no Rojo yet
 ```
 
-Add the runtime to `wally.toml`, then `wally install`:
-
-```toml
-[dev-dependencies]
-Playthrough = "blockoutgames/playthrough@0.1.0"
-```
-
-Then, from the folder with your `default.project.json`:
+Then, from your project's folder (an empty one works too):
 
 ```bash
-playthrough init      # playthrough.toml and an example spec in e2e/
+playthrough init      # playthrough.toml, a spec in tests/unit, tests/integration and tests/e2e, and the runtime
 playthrough doctor    # checks Studio, Rojo, the config and the runtime
 playthrough test      # unit specs in Lune, then integration and end-to-end specs in Studio
-playthrough run       # only the end-to-end specs
 ```
+
+`init` writes the runtime into `DevPackages/Playthrough`, where specs require it and your
+editor finds its types. Projects that use Wally can add `blockoutgames/playthrough` as a dev
+dependency instead; `init` leaves a Wally install alone.
 
 On Windows, Studio and its player windows run out of sight on a desktop of their own, so you can
 keep working; `--headed` shows them. On macOS they open on screen: leave them alone until the run

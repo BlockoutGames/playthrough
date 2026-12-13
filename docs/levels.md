@@ -25,6 +25,11 @@ tests/
     checkout/Buy.e2e.luau
 ```
 
+`playthrough init` makes the three folders with a passing example in each, and writes the
+runtime to `DevPackages/Playthrough` when the project has no Wally install there. A spec
+requires it by its path from the spec's folder: `require("../../../DevPackages/Playthrough")`
+from `tests/unit/shop/`.
+
 These are the defaults; each level's `specs` in `playthrough.toml` changes its folder:
 
 ```toml
@@ -89,17 +94,17 @@ sees what it always did.
 
 Each worker opens Studio once on a test place built from your project and starts a **Run**
 session: the game's server scripts run, no player joins, and every integration file of that
-worker runs on that server, one after another. The game's own modules are there, and
-`DataStoreService` is Playthrough's in-memory one, cleared and given the spec's `dataStores`
-seeds before each file and each retry.
+worker runs on that server, one after another. The game's own modules are there, and saves
+are Playthrough's in-memory DataStores (`session:dataStore(name)` in a spec; the game reaches
+them as [Saves](api.md#saves) shows), cleared and given the spec's `dataStores` seeds before each
+file and each retry.
 
 ```luau
 return Playthrough.spec({
 	dataStores = { PlayerData = { Player_7 = { coins = 40 } } },
 }, function()
 	test("the seeded save is there", function(session)
-		local store = game:GetService("DataStoreService"):GetDataStore("PlayerData")
-		expect(store:GetAsync("Player_7").coins).toBe(40)
+		expect(session:dataStore("PlayerData"):GetAsync("Player_7")).toEqual({ coins = 40 })
 	end)
 end)
 ```

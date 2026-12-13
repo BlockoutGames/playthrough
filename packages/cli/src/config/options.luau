@@ -45,7 +45,7 @@ options.SECTIONS = {
 				key = "runtime",
 				kind = "string",
 				default = "DevPackages/Playthrough",
-				description = "Where specs require Playthrough from, as a path in the project.",
+				description = "Where specs require Playthrough from, as a path in the project: a Wally install, or the copy `playthrough init` writes when nothing is there.",
 			},
 		},
 	},

@@ -247,10 +247,14 @@ It runs until stopped with Ctrl+C. Options: `--config`, `--port`.
 
 ## `playthrough init`
 
-Writes `playthrough.toml` (every default written out), `e2e/Example.e2e.luau`, adds
-`.playthrough/` to `.gitignore`, and installs the agent skill in
-`.agents/skills/` and `.claude/skills/` when the project has those folders ([AI agents](ai.md)).
-Files that exist are left alone.
+Writes `playthrough.toml` (every default written out), an example spec in each level's folder
+(`tests/unit`, `tests/integration`, `tests/e2e`), a minimal `default.project.json` when the
+folder has no Rojo project, and the runtime at `runtime` (`DevPackages/Playthrough`) when nothing
+is there, for specs' requires and editor types. It adds `.playthrough/` to `.gitignore`, and
+installs the agent skill in `.agents/skills/` and `.claude/skills/` when the project has those
+folders ([AI agents](ai.md)). Files that exist are left alone, and each is named; the runtime copy
+`init` wrote itself is brought up to date when it differs from the CLI's, and a Wally install is
+never touched.
 
 ## `playthrough doctor`
 

@@ -6,10 +6,16 @@ description: Write, run and fix Playthrough tests for a Roblox game - end-to-end
 # Playthrough
 
 Playthrough tests a Roblox game the way a player plays it. An **end-to-end spec**
-(`e2e/*.e2e.luau`) runs on the server of a real Studio play session with real players; it clicks,
-types and reads their screens, and can call the game's server code directly. A **unit spec**
-(`tests/*.spec.luau`) runs in Lune, without Studio, for code that never touches `game`.
-Folders come from `playthrough.toml` (`specs`, `unit`).
+(`tests/e2e/`, or `*.e2e.luau` anywhere) runs on the server of a real Studio play session with
+real players; it clicks, types and reads their screens, and can call the game's server code
+directly. An **integration spec** (`tests/integration/`) runs on a real server with no players.
+A **unit spec** (`tests/unit/`) runs in Lune, without Studio, for code that never touches `game`.
+Each level's folder is its `specs` in `playthrough.toml`.
+
+Specs require the runtime by relative path from their folder:
+`require("../../DevPackages/Playthrough")` from `tests/e2e/`. If that folder is missing, run
+`playthrough init`: it writes the runtime there (and never overwrites the project's files). No
+Wally install is needed.
 
 ## Commands
 
@@ -31,7 +37,7 @@ machine: ending one Studio's test session ends every other's.
 
 ```luau
 --!strict
-local Playthrough = require("../DevPackages/Playthrough")
+local Playthrough = require("../../DevPackages/Playthrough") -- from tests/e2e/
 local test, expect = Playthrough.test, Playthrough.expect
 
 return Playthrough.spec({ clients = 1 }, function()

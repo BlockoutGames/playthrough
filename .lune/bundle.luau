@@ -135,7 +135,8 @@ local function bundle(): string
 		source = string.gsub(source, 'require%("([^"]+)"%)', function(path: string): string
 			return replacements[path] or `require("{path}")`
 		end)
-		return (string.gsub(source, "\nexport type ", "\ntype "))
+		-- Not in the embedded module: its strings are the runtime's sources, whose types stay exported.
+		return if file == EMBEDDED then source else (string.gsub(source, "\nexport type ", "\ntype "))
 	end
 	local main = body(ENTRY)
 	table.insert(parts, `do\n{main}\nend`)
