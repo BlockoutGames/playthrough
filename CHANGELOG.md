@@ -4,6 +4,13 @@ Every notable change to Playthrough. From 0.2.0 on, release-please writes each e
 commit titles (`type(scope): subject`); versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1](https://github.com/BlockoutGames/playthrough/compare/v0.2.0...v0.2.1) (2026-12-13)
+
+
+### Documentation
+
+* **action:** orange branding and a clearer marketplace description ([#23](https://github.com/BlockoutGames/playthrough/issues/23)) ([779421f](https://github.com/BlockoutGames/playthrough/commit/779421f28cc6547240b0be57a814c244c61976df))
+
 ## [0.2.0](https://github.com/BlockoutGames/playthrough/compare/v0.1.1...v0.2.0) (2026-12-13)
 
 
