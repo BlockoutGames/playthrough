@@ -12,6 +12,7 @@ return Playthrough.spec(function()
 		local service, reason = runner.session("windows", { SESSIONNAME = "Services" })
 		expect(service).toBe(false)
 		expect(reason).toContain("session 0")
+		expect(reason).never.toContain("run.cmd") -- GitHub's runner only; the kit also sets up GitLab's
 		expect((runner.session("windows", {}))).toBe(false)
 	end)
 

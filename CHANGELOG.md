@@ -37,13 +37,20 @@ Every notable change to Playthrough. The format follows
 - The VS Code extension (`packages/vscode`): spec files and tests in the Testing view, runs of a
   file, a test or the failures, errors at their line, coverage in the editor, a schema for
   `playthrough.toml`, and snippets.
-- `packages/runner/setup.sh`: the runner kit for macOS; `doctor --runner` checks a Mac's desktop session.
+- `packages/git/runner/setup.sh`: the runner kit for macOS; `doctor --runner` checks a Mac's desktop session.
+- The runner kit sets up GitLab CI runners too: `setup.ps1 -Provider gitlab` and
+  `setup.sh --provider gitlab` install GitLab Runner (checked against GitLab's SHA-256 list),
+  register it with a `glrt-` token passed only through the environment, and run it in the
+  signed-in session (a scheduled task or LaunchAgent, never a service).
+  `packages/git/runner/gitlab/playthrough.gitlab-ci.yml` adds `playthrough:unit` and
+  `playthrough:e2e` jobs to include, with JUnit results, Cobertura coverage in merge request
+  diffs and the coverage total.
 - GitHub Actions: failures annotated on their spec line, a job summary with results and
   coverage, and a composite action (`BlockoutGames/playthrough@v0`) that installs and runs the
   executable and, on a pull request, keeps one comment with the coverage summary up to date.
 - `--shard i/n` to split spec files across machines, and `--retries n` (or `retries` in
   `playthrough.toml`) to run a failed file again and report tests that then pass as flaky.
-- A runner kit for CI: `packages/runner/setup.ps1` turns a Windows machine into a self-hosted Studio
+- A runner kit for CI: `packages/git/runner/setup.ps1` turns a Windows machine into a self-hosted Studio
   runner (Rokit, the GitHub runner in the user's session at log on, no sleep or lock), and
   `playthrough doctor --runner` checks a runner from inside a job.
 - The Studio plugin and `playthrough serve`: a Playthrough panel that runs spec files in the

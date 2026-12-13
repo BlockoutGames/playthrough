@@ -13,7 +13,7 @@ function runner.session(os: string, env: { [string]: string? }, manager: string?
 		local session = env.SESSIONNAME
 		if session == nil or session == "Services" then
 			return false,
-				"no desktop session: the runner runs as a Windows service (session 0), where Studio cannot open; start run.cmd at log on instead (the Playthrough runner kit's setup.ps1 does)"
+				"no desktop session: the runner runs as a Windows service (session 0), where Studio cannot open; start the runner from a scheduled task at log on instead (the Playthrough runner kit's setup.ps1 does)"
 		end
 		return true, `desktop session ({session})`
 	elseif os == "macos" then

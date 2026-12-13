@@ -1,0 +1,86 @@
+# Playthrough's GitLab CI jobs: unit specs on any Linux runner, and end-to-end specs on your own
+# runner with Roblox Studio (packages/git/runner/setup.ps1 or setup.sh, with the gitlab provider).
+#
+# In your .gitlab-ci.yml:
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/BlockoutGames/playthrough/v0.1.0/packages/git/runner/gitlab/playthrough.gitlab-ci.yml
+#       inputs:
+#         e2e-args: --workers 2
+#
+# Or copy this file into your project and include it with local: instead of remote:.
+#
+# Both jobs run the playthrough your rokit.toml pins (rokit add BlockoutGames/playthrough@0.1.0),
+# so they always run the same version. To change a job further, define it again in your
+# .gitlab-ci.yml under the same name: GitLab merges your keys over these.
+#
+# Never let pull requests from forks reach the studio runner: their specs are code, and they would
+# run on your machine with your Studio account. See docs/ci.md.
+
+spec:
+  inputs:
+    stage:
+      default: test
+      description: The stage both jobs run in.
+    image:
+      default: ubuntu:24.04
+      description: The image of the unit job, a Debian or Ubuntu one.
+    unit-args:
+      default: ""
+      description: More options for playthrough test, such as --shard 1/2.
+    e2e-args:
+      default: ""
+      description: More options for playthrough run, such as --workers 2 --retries 1.
+    e2e-tag:
+      default: studio
+      description: The tag of the runner with Roblox Studio.
+---
+# What both jobs publish: the HTML report (without the large test places in work/), the test
+# results for merge requests, the coverage in merge request diffs, and the coverage total, read
+# from the "All files" row Playthrough prints.
+.playthrough:
+  coverage: '/All files\s+(\d+\.\d+)%/'
+  artifacts:
+    when: always
+    paths:
+      - .playthrough/
+    exclude:
+      - .playthrough/work/**/*
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: .playthrough/coverage/cobertura.xml
+
+playthrough:unit:
+  extends: .playthrough
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.image ]]
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl unzip > /dev/null
+    - curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+    - export PATH="$HOME/.rokit/bin:$PATH"
+    - rokit install --no-trust-check
+  script:
+    - playthrough test --coverage --junit playthrough-unit.xml $[[ inputs.unit-args ]]
+  artifacts:
+    reports:
+      junit: playthrough-unit.xml
+
+# Runs in PowerShell on Windows and bash on macOS, so every line works in both.
+playthrough:e2e:
+  extends: .playthrough
+  stage: $[[ inputs.stage ]]
+  tags:
+    - $[[ inputs.e2e-tag ]]
+  timeout: 30m
+  # Pushes to the default branch, and pipelines started by hand (Build > Pipelines > Run pipeline).
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "web"
+  script:
+    - rokit install --no-trust-check
+    - playthrough doctor --runner
+    - playthrough run --coverage --junit playthrough-e2e.xml $[[ inputs.e2e-args ]]
+  artifacts:
+    reports:
+      junit: playthrough-e2e.xml

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turns this Mac into a GitHub Actions runner for Playthrough's end-to-end specs.
+# Turns this Mac into a GitHub Actions or GitLab CI runner for Playthrough's end-to-end specs.
 #
 # Run it once, signed in to this Mac's desktop as the user the runner will run as (the one
 # signed in to Roblox Studio), from Terminal in that session. It needs no admin rights and
@@ -7,9 +7,9 @@
 #
 #   1. checks that Roblox Studio is installed in /Applications (install it and sign in first);
 #   2. installs Rokit for this user when it is missing;
-#   3. downloads the GitHub Actions runner into --runner-folder and registers it with --url and
-#      --token, labelled --labels, NOT as a launch daemon: a daemon runs outside the desktop
-#      session, where Studio cannot open its windows;
+#   3. downloads the runner into --runner-folder (GitHub's runner, or GitLab Runner with
+#      --provider gitlab) and registers it with --url and --token, NOT as a launch daemon: a
+#      daemon runs outside the desktop session, where Studio cannot open its windows;
 #   4. adds a LaunchAgent, --task-name, that starts the runner whenever this user logs in, under
 #      caffeinate so the Mac stays awake while it runs, and starts it now;
 #   5. prints the power and lock settings to change by hand: it does not change them itself.
@@ -18,27 +18,35 @@
 # --dry-run prints every step without changing anything.
 #
 # Options:
-#   --url <url>             The repository (or organization) the runner serves. Required.
-#   --token <token>         A registration token: the repository's Settings > Actions > Runners >
-#                           New self-hosted runner. Better left out: the script then reads it from
+#   --provider <name>       github or gitlab. Default: github
+#   --url <url>             GitHub: the repository (or organization) the runner serves. GitLab:
+#                           the instance, such as https://gitlab.com. Required.
+#   --token <token>         GitHub: a registration token, from the repository's Settings > Actions
+#                           > Runners > New self-hosted runner. GitLab: the runner's authentication
+#                           token (glrt-...), from Settings > CI/CD > Runners > New project runner.
+#                           Better left out: the script then reads it from
 #                           PLAYTHROUGH_RUNNER_TOKEN, or asks for it without echoing, so it stays
 #                           out of your shell history.
-#   --labels <a,b>          Labels a workflow selects the runner by. Default: studio
-#   --runner-folder <path>  Where the runner goes. Default: ~/actions-runner
+#   --labels <a,b>          GitHub only: labels a workflow selects the runner by. Default: studio
+#                           (a GitLab runner's tags are set in GitLab when you create it)
+#   --runner-folder <path>  Where the runner goes. Default: ~/actions-runner, or ~/gitlab-runner
 #   --task-name <label>     The LaunchAgent's label. Default: com.playthrough.runner
 #   --dry-run               Print every step without changing anything.
 #
 # Examples:
 #   bash setup.sh --url https://github.com/you/your-game
 #   bash setup.sh --url https://github.com/you/your-game --labels studio,gpu --dry-run
+#   bash setup.sh --provider gitlab --url https://gitlab.com
 
 set -euo pipefail
 
+provider="github"
 url=""
 token=""
 # Labels a workflow selects the runner by: runs-on: [self-hosted, studio]
 labels="studio"
-runner_folder="$HOME/actions-runner"
+labels_given=0
+runner_folder=""
 task_name="com.playthrough.runner"
 dry_run=0
 
@@ -80,12 +88,16 @@ latest_asset() {
 
 while [ $# -gt 0 ]; do
 	case $1 in
-		--url | --token | --labels | --runner-folder | --task-name)
+		--provider | --url | --token | --labels | --runner-folder | --task-name)
 			[ $# -ge 2 ] || fail "$1 needs a value"
 			case $1 in
+				--provider) provider=$2 ;;
 				--url) url=$2 ;;
 				--token) token=$2 ;;
-				--labels) labels=$2 ;;
+				--labels)
+					labels=$2
+					labels_given=1
+					;;
 				--runner-folder) runner_folder=$2 ;;
 				--task-name) task_name=$2 ;;
 			esac
@@ -104,19 +116,41 @@ while [ $# -gt 0 ]; do
 done
 
 # Checked here, before anything changes, so a bad value never leaves a half-made runner.
-url_pattern='^https://[^/[:space:]]+/[^/[:space:]]+(/[^/[:space:]]+)?/?$'
-token_pattern='^[A-Za-z0-9_-]+$'
+case $provider in
+	github)
+		url_pattern='^https://[^/[:space:]]+/[^/[:space:]]+(/[^/[:space:]]+)?/?$'
+		url_example=https://github.com/you/your-game
+		token_pattern='^[A-Za-z0-9_-]+$'
+		token_rule="letters and digits only, as GitHub gives it"
+		token_prompt="Registration token (Settings > Actions > Runners > New self-hosted runner): "
+		runner_folder=${runner_folder:-$HOME/actions-runner}
+		;;
+	gitlab)
+		# A GitLab URL is the instance itself, not a project.
+		# shortcut: a GitLab served under a path (https://host/gitlab) is refused; allow a path if anyone needs it.
+		url_pattern='^https://[^/[:space:]]+/?$'
+		url_example=https://gitlab.com
+		# GitLab's newer tokens have dots in them.
+		token_pattern='^glrt-[A-Za-z0-9._-]+$'
+		token_rule="the runner's authentication token, which starts with glrt-: create the runner in GitLab (Settings > CI/CD > Runners > New project runner) to get one"
+		token_prompt="Runner authentication token (Settings > CI/CD > Runners > New project runner): "
+		runner_folder=${runner_folder:-$HOME/gitlab-runner}
+		[ "$labels_given" = 0 ] ||
+			note "--labels does not apply to GitLab: give the runner the tag studio in GitLab, where you create it"
+		;;
+	*) fail "--provider must be github or gitlab, not $provider" ;;
+esac
 labels_pattern='^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$'
 name_pattern='^[A-Za-z0-9._-]+$'
-[ -n "$url" ] || fail "--url is required: https://github.com/you/your-game"
+[ -n "$url" ] || fail "--url is required: $url_example"
 token=${token:-${PLAYTHROUGH_RUNNER_TOKEN:-}}
 if [ -z "$token" ] && [ -t 0 ]; then
-	read -rsp "Registration token (Settings > Actions > Runners > New self-hosted runner): " token
+	read -rsp "$token_prompt" token
 	echo
 fi
-[ -n "$token" ] || fail "a registration token is required: set PLAYTHROUGH_RUNNER_TOKEN, or run this in a terminal to be asked for it"
-[[ $url =~ $url_pattern ]] || fail "--url must look like https://github.com/you/your-game, not $url"
-[[ $token =~ $token_pattern ]] || fail "--token must be letters and digits only, as GitHub gives it"
+[ -n "$token" ] || fail "a token is required: set PLAYTHROUGH_RUNNER_TOKEN, or run this in a terminal to be asked for it"
+[[ $url =~ $url_pattern ]] || fail "--url must look like $url_example, not $url"
+[[ $token =~ $token_pattern ]] || fail "--token must be $token_rule"
 [[ $labels =~ $labels_pattern ]] || fail "--labels must be names separated by commas, such as studio,gpu"
 [[ $task_name =~ $name_pattern ]] || fail "--task-name must be letters, digits, dots, dashes or underscores, such as com.playthrough.runner"
 while [ "$runner_folder" != "/" ] && [ "${runner_folder%/}" != "$runner_folder" ]; do
@@ -124,7 +158,7 @@ while [ "$runner_folder" != "/" ] && [ "${runner_folder%/}" != "$runner_folder" 
 done
 case $runner_folder in
 	/*) ;;
-	*) fail "--runner-folder must be a full path, such as $HOME/actions-runner" ;;
+	*) fail "--runner-folder must be a full path, such as $HOME/$provider-runner" ;;
 esac
 # The folder goes into the LaunchAgent's XML as is.
 case $runner_folder in
@@ -143,9 +177,11 @@ console_user=$(stat -f %Su /dev/console)
 # Apple silicon reports x86_64 under Rosetta, so ask the hardware, not uname -m.
 if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then
 	runner_arch=arm64
+	gitlab_arch=arm64
 	rokit_arch=aarch64
 else
 	runner_arch=x64
+	gitlab_arch=amd64
 	rokit_arch=x86_64
 fi
 runner_name=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
@@ -180,8 +216,9 @@ if command -v rokit >/dev/null 2>&1 || [ -x "$HOME/.rokit/bin/rokit" ]; then
 else
 	change "download Rokit's latest release and run rokit self-install" install_rokit
 fi
-# launchd starts the runner with a bare PATH. config.sh saves this PATH in the runner's .path,
-# which jobs get, so rokit and the tools it installs are found there.
+# launchd starts the runner with a bare PATH. GitHub's config.sh saves this PATH in the runner's
+# .path, and GitLab's register writes it to config.toml (--env), so jobs get it and find rokit and
+# the tools it installs.
 case ":$PATH:" in
 	*":$HOME/.rokit/bin:"*) ;;
 	*) PATH="$HOME/.rokit/bin:$PATH" ;;
@@ -190,12 +227,13 @@ export PATH
 
 create_runner_folder() {
 	(umask 077 && mkdir -p -- "$runner_folder") ||
-		fail "could not create $runner_folder. Pass --runner-folder with a folder $user can create (the default is ~/actions-runner); this script does not use sudo."
+		fail "could not create $runner_folder. Pass --runner-folder with a folder $user can create (the default is ~/$provider-runner); this script does not use sudo."
 }
 
 # Only this user (and root) can have put anything inside a folder that passes, so nobody else
-# can change run.sh, which the LaunchAgent starts. The folder is never repaired: an open one is
-# refused, because someone may already have changed what is in it.
+# can change what the LaunchAgent starts (run.sh, gitlab-runner) or read config.toml's token.
+# The folder is never repaired: an open one is refused, because someone may already have changed
+# what is in it.
 # Each folder above it too: another account that can rename entries in a parent could swap the
 # runner folder for its own. A parent passes when it is owned by this user or root and nobody else
 # can write to it, or it is sticky (like /tmp, where only an entry's owner may rename it).
@@ -288,20 +326,65 @@ register_runner() {
 		fail "config.sh failed; its output above says why"
 }
 
-step "GitHub Actions runner in $runner_folder"
-if [ -f "$runner_folder/.runner" ]; then
-	note "already registered; to register again, run ./config.sh remove there first"
+install_gitlab_runner() {
+	local downloads=https://gitlab-runner-downloads.s3.amazonaws.com/latest
+	local name="gitlab-runner-darwin-$gitlab_arch" expected actual
+	# Straight into the runner folder, open only to this user, so nobody can swap the file
+	# between download and check.
+	curl -fsSL -o "$runner_folder/gitlab-runner.download" "$downloads/binaries/$name"
+	# release.sha256 lists "<sha256>  binaries/<name>" for every build of the release.
+	expected=$(curl -fsSL "$downloads/release.sha256" |
+		awk -v want="binaries/$name" '{ sub(/^\*/, "", $2) } NF == 2 && $2 == want { print $1 }')
+	actual=$(shasum -a 256 "$runner_folder/gitlab-runner.download" | awk '{ print $1 }')
+	if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then
+		rm -f "$runner_folder/gitlab-runner.download"
+		fail "the downloaded $name does not match GitLab's release.sha256 (a new release may have landed mid-download: run this again)"
+	fi
+	chmod 700 "$runner_folder/gitlab-runner.download"
+	mv -f "$runner_folder/gitlab-runner.download" "$runner_folder/gitlab-runner"
+}
+
+register_gitlab_runner() {
+	# The token goes through the environment, which gitlab-runner reads --token from
+	# (CI_SERVER_TOKEN), so it never shows in the process list. The shell executor runs jobs as
+	# this user, in this session, with bash.
+	CI_SERVER_TOKEN="$token" "$runner_folder/gitlab-runner" register --non-interactive \
+		--config "$runner_folder/config.toml" --url "$url" --executor shell --shell bash \
+		--builds-dir "$runner_folder/builds" --cache-dir "$runner_folder/cache" \
+		--description "$runner_name" --env "PATH=$PATH" ||
+		fail "gitlab-runner register failed; its output above says why"
+}
+
+if [ "$provider" = gitlab ]; then
+	step "GitLab Runner in $runner_folder"
+	if [ -f "$runner_folder/config.toml" ]; then
+		note "already registered; to register again, run ./gitlab-runner unregister --all-runners --config config.toml there and delete config.toml"
+	else
+		change "download the latest GitLab Runner for macOS $gitlab_arch and check its SHA-256" install_gitlab_runner
+		# Not gitlab-runner install: that makes a launch daemon. The LaunchAgent below runs it.
+		change "register it with $url as $runner_name" register_gitlab_runner
+	fi
+	program=("$runner_folder/gitlab-runner" run --config "$runner_folder/config.toml" --working-directory "$runner_folder")
 else
-	change "download the latest runner for macOS $runner_arch" install_runner
-	# Not ./svc.sh install: the LaunchAgent below starts it, wrapped in caffeinate.
-	change "register it with $url as $runner_name, labelled $labels" register_runner
+	step "GitHub Actions runner in $runner_folder"
+	if [ -f "$runner_folder/.runner" ]; then
+		note "already registered; to register again, run ./config.sh remove there first"
+	else
+		change "download the latest runner for macOS $runner_arch" install_runner
+		# Not ./svc.sh install: the LaunchAgent below starts it, wrapped in caffeinate.
+		change "register it with $url as $runner_name, labelled $labels" register_runner
+	fi
+	program=("$runner_folder/run.sh")
 fi
 
 # A LaunchAgent, not a LaunchDaemon: only an agent runs in the user's desktop (Aqua) session.
 # caffeinate keeps the Mac and its display awake for as long as the runner runs
 # (-s holds only on mains power). KeepAlive starts the runner again if it stops, once a minute.
 load_agent() {
-	local tries=0
+	local tries=0 argument arguments=""
+	for argument in "${program[@]}"; do
+		arguments+="		<string>$argument</string>"$'\n'
+	done
 	mkdir -p "$HOME/Library/LaunchAgents"
 	cat >"$plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -314,8 +397,7 @@ load_agent() {
 	<array>
 		<string>/usr/bin/caffeinate</string>
 		<string>-dis</string>
-		<string>$runner_folder/run.sh</string>
-	</array>
+$arguments	</array>
 	<key>WorkingDirectory</key>
 	<string>$runner_folder</string>
 	<key>LimitLoadToSessionType</key>
@@ -359,7 +441,10 @@ note "  System Settings > Lock Screen: Require password after screen saver begin
 
 printf '\n%s\n' "Done. Left to you:"
 printf '%s\n' "  - Automatic login, so the session (and the runner) comes back after a restart: docs/ci.md."
-printf '%s\n' "  - In the e2e workflow, a first step: playthrough doctor --runner"
+printf '%s\n' "  - In the e2e job, a first step: playthrough doctor --runner"
+if [ "$provider" = gitlab ]; then
+	printf '%s\n' "  - In GitLab, the runner has the tag studio (set where you created it), so the e2e job (tags: [studio]) runs on it."
+fi
 printf '%s\n' "  - Nobody uses this Mac's mouse or keyboard while jobs run: tests move the real pointer."
 printf '%s\n' "  - Watch the first job: if macOS asks to allow Roblox Studio anything, allow it, as nobody will be there to answer later."
 printf '%s\n' "  - The runner's output is in $runner_folder/launchd.log; to stop it: launchctl bootout gui/$uid/$task_name"

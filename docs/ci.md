@@ -65,44 +65,51 @@ JSON (`--json`) files are still written for any other tool.
 
 ## The runner kit
 
-On Windows, [`packages/runner/setup.ps1`](../packages/runner/setup.ps1) does the setup below in one go. Install
-Roblox Studio and sign in with the CI account first, then, signed in as that Windows user, in a
-PowerShell window opened with **Run as administrator**:
+[`packages/git/runner`](../packages/git/runner/README.md) sets up a runner machine in one go, for GitHub
+Actions or GitLab CI, on Windows or macOS. Install Roblox Studio and sign in with the CI account
+first. Then get a token:
+
+- **GitHub**: your repository's Settings > Actions > Runners > New self-hosted runner gives a
+  registration token.
+- **GitLab**: create the runner in your project's Settings > CI/CD > Runners > New project runner,
+  with the tag `studio`. GitLab sets a runner's tags there, so `-Labels` does not apply. It gives
+  an authentication token that starts with `glrt-`.
+
+On Windows, signed in as the user the runner will run as, in a PowerShell window opened with
+**Run as administrator**:
 
 ```powershell
-# It asks for the token: your repository's Settings > Actions > Runners > New self-hosted runner.
-.\setup.ps1 -Url https://github.com/you/your-game
+.\setup.ps1 -Url https://github.com/you/your-game     # GitHub; asks for the token
+.\setup.ps1 -Provider gitlab -Url https://gitlab.com  # GitLab; or your own GitLab's address
 ```
 
-It checks that Studio is installed, installs Rokit if it is missing, downloads the GitHub
-Actions runner to `C:\actions-runner` (open only to that user, SYSTEM and Administrators, so
-no other account can change what the runner starts; it stops if that folder already exists
-and is not locked that way) and registers it with the label `studio` (not as a
-service), adds a scheduled task that starts the runner when the user logs on, and turns off
-sleep and the screen saver's lock. `-DryRun` shows each step without changing anything;
-`-Labels` and `-RunnerFolder` change the defaults. Automatic sign-in stays a manual step,
-because it stores the password (Microsoft's
-[Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon) does it safely).
-
-On macOS, [`packages/runner/setup.sh`](../packages/runner/setup.sh) does the same. Install Roblox Studio in
-`/Applications` and sign in with the CI account. Then sign in to the Mac's desktop as the user
-the runner will run as, and run this from Terminal there (no sudo; it refuses to run as root):
+On macOS, signed in to the Mac's desktop as that user, from Terminal there (no sudo; it refuses
+to run as root):
 
 ```bash
-bash packages/runner/setup.sh --url https://github.com/you/your-game   # asks for the token
+bash packages/git/runner/setup.sh --url https://github.com/you/your-game     # GitHub
+bash packages/git/runner/setup.sh --provider gitlab --url https://gitlab.com  # GitLab
 ```
 
-It checks that Studio is installed, installs Rokit if it is missing, downloads the runner to
-`~/actions-runner` (which must be yours, mode 700 and with no access control entries; it stops if
-an existing folder is not, or if another account could swap it through a folder above it) and
-registers it with the label `studio`. It adds a LaunchAgent
-(`com.playthrough.runner`) that starts the runner in your desktop session at every login, under
-`caffeinate` so the Mac stays awake while it runs; a launch daemon would run outside the desktop,
-where Studio cannot open. It changes no power or lock settings: it prints the `pmset` commands
-and Lock Screen settings to change yourself. `--dry-run`, `--labels`, `--runner-folder` and
-`--task-name` work as on Windows. Automatic login (System Settings > Users & Groups, with
-FileVault off) stays a manual step. Watch the first job: if macOS asks to allow Roblox Studio
-anything, allow it, since nobody will be there to answer later.
+Each checks that Studio is installed, installs Rokit if it is missing, and downloads the runner
+(GitHub's, or GitLab Runner with its SHA-256 checked) to `C:\actions-runner` or
+`C:\gitlab-runner` on Windows, `~/actions-runner` or `~/gitlab-runner` on macOS. That folder is
+open only to the runner's user (on Windows also SYSTEM and Administrators), so no other account
+can change what the runner starts; the script stops if an existing folder is not locked that way,
+or on macOS if another account could swap it through a folder above it. It registers the runner,
+GitLab's with the shell executor and its `config.toml` in that folder. It never installs it as a
+Windows service or a launch daemon, which run outside the desktop, where Studio cannot open.
+Instead it starts the runner in the user's session at every logon: a scheduled task on Windows, a
+LaunchAgent (`com.playthrough.runner`) under `caffeinate` on macOS, so the Mac stays awake.
+
+On Windows it also turns off sleep and the screen saver's lock. On macOS it changes no power or
+lock settings: it prints the `pmset` commands and Lock Screen settings to change yourself, and
+when macOS first asks to allow Roblox Studio anything, allow it, since nobody will be there to
+answer later. `-DryRun` (`--dry-run`) shows each step without changing anything; the kit's
+[README](../packages/git/runner/README.md) lists every option. Automatic sign-in stays a manual step,
+because it stores the password: on Windows Microsoft's
+[Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon) does it safely, on
+macOS System Settings > Users & Groups, with FileVault off.
 
 Then make `playthrough doctor --runner` the first step of the e2e job: it fails the job early,
 with the reason, when the runner has no desktop session or a tool is missing.
@@ -114,11 +121,14 @@ with the reason, when the runner has no desktop session or a tool is missing.
 2. **Install Roblox Studio and sign in** with an account that can open your game's place files.
    Use a dedicated account for CI, not a person's own.
 3. **Install the [GitHub Actions runner](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/adding-self-hosted-runners)**
-   and give it a label, for example `studio`.
-4. **Run the runner in the signed-in user's session, not as a service.** On Windows, start
-   `run.cmd` from that user's login (a Startup shortcut or a scheduled task "at log on"), and turn
-   on automatic sign-in so the session comes back after a reboot. A runner installed as a
-   Windows service runs in session 0, where Studio has no desktop and hangs.
+   and give it a label, for example `studio`, or
+   [GitLab Runner](https://docs.gitlab.com/runner/install/) with the shell executor and the tag
+   `studio`.
+4. **Run the runner in the signed-in user's session, not as a service.** On Windows, start it
+   (`run.cmd`, or `gitlab-runner run`) from that user's login (a Startup shortcut or a scheduled
+   task "at log on"), and turn on automatic sign-in so the session comes back after a reboot. A
+   runner installed as a Windows service (`gitlab-runner install` makes one) runs in session 0,
+   where Studio has no desktop and hangs.
 5. **Install [Rokit](https://github.com/rojo-rbx/rokit)** for that user, so jobs can
    `rokit install` the project's tools.
 6. **Leave the machine alone.** Turn off sleep and the screen saver's lock. Nobody should use its
@@ -168,6 +178,48 @@ jobs:
 
 The JUnit file works with any test-report action that reads JUnit, if you want results shown on
 the pull request.
+
+## GitLab CI
+
+[`packages/git/runner/gitlab/playthrough.gitlab-ci.yml`](../packages/git/runner/gitlab/playthrough.gitlab-ci.yml)
+has two jobs to include in your `.gitlab-ci.yml`. Pin a release tag in the URL:
+
+```yaml
+# .gitlab-ci.yml
+include:
+  - remote: https://raw.githubusercontent.com/BlockoutGames/playthrough/v0.1.0/packages/git/runner/gitlab/playthrough.gitlab-ci.yml
+    inputs:
+      e2e-args: --workers 2 # optional
+```
+
+Or copy the file into your project and include it with `local:` in place of `remote:`.
+
+- **`playthrough:unit`** runs `playthrough test --coverage` on any Linux runner, in an Ubuntu
+  image: it installs Rokit, then `rokit install`.
+- **`playthrough:e2e`** runs `playthrough doctor --runner`, then `playthrough run --coverage`, on
+  the runner tagged `studio` (the runner kit with `-Provider gitlab`). Like the workflow above, it
+  runs only on pushes to the default branch and on pipelines started by hand.
+
+Both run the `playthrough` your `rokit.toml` pins (`rokit add BlockoutGames/playthrough@0.1.0`),
+so they run the same version. The inputs `unit-args` and `e2e-args` add options to each command,
+`e2e-tag` changes the runner's tag, and `stage` and `image` the job's stage and the unit job's
+image. To change anything else, define the job again under the same name: GitLab merges your
+keys over the template's.
+
+What GitLab shows:
+
+- **Test results** in the merge request and on the pipeline's **Tests** tab, from the JUnit file
+  of each job.
+- **Coverage in the diff**: in the merge request's **Changes**, each changed line is marked
+  covered or not, from `.playthrough/coverage/cobertura.xml`.
+- **The coverage total** of each job, read from the `All files` row Playthrough prints, in the
+  merge request and in the project's coverage charts and badge.
+- **The HTML report**: `.playthrough/` is kept as the job's artifact, without
+  `.playthrough/work/`. Browse it from the job's page, or download it and open `index.html`.
+
+A merge request from a fork runs its pipeline in the fork's project by default, where your
+project's runner is not available. Keep it so, and don't run a fork's pipeline in your project
+before you have read its changes: see [Keep forks off your runner](#keep-forks-off-your-runner).
 
 ## Several machines
 
