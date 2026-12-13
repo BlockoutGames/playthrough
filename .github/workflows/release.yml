@@ -99,10 +99,11 @@ jobs:
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        # A re-run of a release that got this far replaces its files rather than failing.
+        # Releases here are immutable once published, so a re-run leaves an existing one as it is and
+        # goes on to the channels after it.
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/*.zip dist/*.vsix dist/Playthrough.rbxm --clobber
+            echo "::notice::$GITHUB_REF_NAME is already published (immutable); its files stay as they are."
           else
             gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.vsix dist/Playthrough.rbxm --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
           fi

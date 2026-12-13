@@ -6,6 +6,17 @@ Every notable change to Playthrough. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
+The first release on every channel. 0.1.0 reached only GitHub Releases (and so Rokit): its
+release run stopped partway, and published releases here cannot change.
+
+### Fixed
+
+- The release builds every platform: `bundle --target` passed its value along with `assert`'s message.
+- A release whose major tag (`v0`) the tag rules refuse warns instead of failing, so the container
+  image, Wally, the Visual Studio Marketplace and Open VSX still publish.
+
 ## [0.1.0] - 2026-12-13
 
 The first release.
@@ -217,5 +228,6 @@ The first release.
 - `expect(fn).toThrow()` with no message, and `.never.toThrow()`, no longer error themselves
   when `fn` throws.
 
-[Unreleased]: https://github.com/BlockoutGames/playthrough/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/BlockoutGames/playthrough/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/BlockoutGames/playthrough/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/BlockoutGames/playthrough/releases/tag/v0.1.0

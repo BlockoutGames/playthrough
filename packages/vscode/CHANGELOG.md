@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - **Go to Test or Create Test** (Ctrl+Shift+T on a Luau file): from a module to its specs, or to
   generating one; from a spec back to the module it requires.
