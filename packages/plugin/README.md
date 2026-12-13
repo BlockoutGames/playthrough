@@ -1,8 +1,16 @@
 # <img src="../../docs/assets/icon-128.png" width="32" align="top" alt=""> packages/plugin
 
-The Playthrough Studio plugin: a panel that runs a project's spec files in the open Studio,
-through `playthrough serve` ([docs/plugin.md](../../docs/plugin.md)). Build it with
-`rojo build packages/plugin/default.project.json --output build/Playthrough.rbxm`; releases
+**Playthrough** is a test explorer for the Studio you have open. The panel lists every spec file
+and test in your project and runs them against the game as it is, synced from disk by Rojo or
+Argon: no place to build and no second Studio, so a run starts in seconds. Each test shows as
+passed, failed, flaky or skipped, and a failure opens the spec line or the game script it points
+at. Rerun the failures, watch for saves, keep traces and open the HTML report. It also finds the
+best locator for any GUI element and records a play session as a ready-to-run spec. It works with
+the `playthrough serve` command ([docs/plugin.md](../../docs/plugin.md)).
+
+## Developing
+
+Build it with `rojo build packages/plugin/default.project.json --output build/Playthrough.rbxm`; releases
 attach that file.
 
 ```text

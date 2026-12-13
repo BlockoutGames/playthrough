@@ -23,9 +23,18 @@ if playClient then
 end
 
 local toolbar = host:CreateToolbar("Playthrough")
+-- Textures that ship with Studio (content/textures), so the plugin needs no uploaded image.
 local toggle = if playClient
-	then toolbar:CreateButton("Recorder", "Record what you do in this play session as a Playthrough spec", "")
-	else toolbar:CreateButton("Playthrough", "Run your Playthrough specs in this place", "")
+	then toolbar:CreateButton(
+		"Recorder",
+		"Record what you do in this play session as a Playthrough spec",
+		"rbxasset://textures/ui/RecordDown.png"
+	)
+	else toolbar:CreateButton(
+		"Playthrough",
+		"Run your Playthrough specs in this place",
+		"rbxasset://textures/ui/LegacyRbxGui/popup_greenCheckCircle.png"
+	)
 toggle.ClickableWhenViewportHidden = true
 
 local widget = if playClient
