@@ -47,8 +47,9 @@ the character (`moveTo`) or the camera first, as a player would.
 disabled. If it should be ready by now, the game may be slower than `actionTimeout`: raise it, or
 pass `{ timeout = 15 }` to the one action.
 
-**Not sure what happened before the failure?** Run with `--trace` and open
-`.playthrough/trace.html`: every command of the failed test with the screen after each.
+**Not sure what happened before the failure?** Run with `--trace`, then `playthrough show-report`
+and open the test: step through every command it sent, with the screen after each. The same
+trace is in `.playthrough/trace.html`.
 
 ## A test passes alone but fails in the suite
 

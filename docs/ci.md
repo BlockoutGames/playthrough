@@ -26,8 +26,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: coverage
-          path: coverage/
+          name: unit-report
+          path: |
+            playthrough-report/
+            coverage/
 ```
 
 | Input               | Default  | Meaning                                                      |
@@ -48,7 +50,9 @@ Inside GitHub Actions, Playthrough adds two things by itself:
 - **A job summary.** The totals and a table of failures, and with `--coverage` the coverage
   total and the files below 100%, on the job's summary page.
 
-JUnit (`--junit`) and JSON (`--json`) files are still written for any other tool.
+Upload `playthrough-report/` as an artifact to keep the [HTML report](report.md) of each run.
+Download it and open `index.html`, or run `playthrough show-report <folder>`. JUnit (`--junit`) and
+JSON (`--json`) files are still written for any other tool.
 
 ## The runner kit
 
@@ -129,6 +133,7 @@ jobs:
           path: |
             playthrough.xml
             playthrough.json
+            playthrough-report/
             coverage/
 ```
 
@@ -156,8 +161,38 @@ jobs:
           args: run --shard ${{ matrix.shard }}/3 --retries 1 --junit playthrough-${{ matrix.shard }}.xml
 ```
 
-Each shard writes its own reports. With `--coverage`, upload each shard's `coverage/lcov.info`:
-Codecov and Coveralls merge the uploads of one commit.
+Each shard writes its own reports. To see them as one, upload each shard's report and merge them
+in a last job ([Merging reports](report.md#shards-merging-reports)). The coverage of every shard
+adds up there too:
+
+```yaml
+      # last step of each shard
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.shard }}
+          path: playthrough-report/
+
+  report:
+    needs: e2e
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          path: shards
+      - uses: BlockoutGames/playthrough@v0
+        with:
+          args: merge-reports shards --report merged
+      - uses: actions/upload-artifact@v4
+        with:
+          name: playthrough-report
+          path: merged/
+```
+
+To use Codecov or Coveralls instead, upload each shard's `coverage/lcov.info`. They merge the
+uploads of one commit.
 
 ## Keep forks off your runner
 

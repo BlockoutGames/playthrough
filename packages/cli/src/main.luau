@@ -21,6 +21,8 @@ export type Command = {
 local COMMANDS: { Command } = {
 	require("./commands/run") :: Command,
 	require("./commands/test") :: Command,
+	require("./commands/showReport") :: Command,
+	require("./commands/mergeReports") :: Command,
 	require("./commands/serve") :: Command,
 	require("./commands/initialize") :: Command,
 	require("./commands/doctor") :: Command,
@@ -43,10 +45,10 @@ local function help(): string
 	local lines = { "playthrough: end-to-end and unit tests for Roblox games.", "", "Usage" }
 	for _, command in COMMANDS do
 		local usage = `playthrough {command.usage}`
-		table.insert(lines, `  {usage}{string.rep(" ", math.max(1, 36 - #usage))}{command.summary}`)
+		table.insert(lines, `  {usage}{string.rep(" ", math.max(1, 40 - #usage))}{command.summary}`)
 	end
-	table.insert(lines, "  playthrough help                    Show this")
-	table.insert(lines, "  playthrough --version               Print the version")
+	table.insert(lines, "  playthrough help                        Show this")
+	table.insert(lines, "  playthrough --version                   Print the version")
 	for _, command in COMMANDS do
 		if #command.options > 0 then
 			table.insert(lines, "")

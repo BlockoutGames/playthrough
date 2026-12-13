@@ -9,11 +9,13 @@ local args = require("../util/args")
 local coverageReport = require("../coverage/report")
 local config = require("../project/config")
 local discover = require("../project/discover")
+local document = require("../report/document")
 local embedded = require("../embedded")
 local instances = require("../unit/instances")
 local outputs = require("../report/outputs")
 local place = require("../project/place")
 local prepare = require("../coverage/prepare")
+local site = require("../report/site")
 local terminal = require("../report/terminal")
 local unit = require("../unit/run")
 
@@ -21,7 +23,7 @@ return {
 	name = "test",
 	usage = "test [filters...]",
 	summary = "Run the unit specs (*.spec.luau, Jest-Lua's too) in Lune, no Studio needed",
-	options = { "grep", "junit", "json", "config", "coverage" },
+	options = { "grep", "junit", "json", "config", "coverage", "report" },
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
 		local specs = discover.specs(settings.unit, parsed.positional, "unit")
@@ -60,13 +62,24 @@ return {
 		}, function(result)
 			print(terminal.fileLine(result))
 		end)
-		local code = outputs.finish(results, parsed, os.clock() - started, "unit")
+		local elapsed = os.clock() - started
+		local code = outputs.finish(results, parsed, elapsed, "unit")
+		local hits: Protocol.Coverage = globals[Protocol.COVERAGE_GLOBAL] or {}
 		if measuring then
-			local hits: Protocol.Coverage = globals[Protocol.COVERAGE_GLOBAL] or {}
 			if not coverageReport.write(prepared, hits, settings) and code == 0 then
 				code = 1
 			end
 		end
+		local doc = document.new(
+			"unit",
+			results,
+			elapsed,
+			if measuring then prepared else nil,
+			hits,
+			settings.coverageThreshold
+		)
+		local index = site.write(args.text(parsed, "report") or settings.report, doc)
+		print(`\n  Report: {index} (open it with playthrough show-report)`)
 		return code
 	end,
 }

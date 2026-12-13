@@ -12,3 +12,6 @@ sourcemap.json
 /coverage/
 /fixtures/demo/coverage/
 /fixtures/jest/coverage/
+/playthrough-report/
+/fixtures/demo/playthrough-report/
+/fixtures/jest/playthrough-report/

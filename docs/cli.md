@@ -3,6 +3,8 @@
 ```text
 playthrough run [filters...] [options]   Run the end-to-end specs (*.e2e.luau) in Roblox Studio
 playthrough test [filters...] [options]  Run the unit specs (*.spec.luau) in Lune, no Studio needed
+playthrough show-report [folder]         Open the HTML report of the last runs in the browser
+playthrough merge-reports <paths...>     Join the reports of several runs (CI shards) into one
 playthrough serve [--port n]             Let the Studio plugin run the specs in an open Studio
 playthrough init                         Add playthrough.toml and an example spec
 playthrough doctor                       Check that everything a run needs is here
@@ -38,7 +40,8 @@ playthrough run --junit results.xml --json results.json
 | `--json <file>`    |                               | Also write every result as JSON.                            |
 | `--studio <path>`  | the newest installed Studio   | Use this Studio executable.                                 |
 | `--config <file>`  | `playthrough.toml`            | Read this config file.                                      |
-| `--trace`          |                               | Trace every spec: a failed test's commands and screens, in `.playthrough/trace.html`. |
+| `--trace`          |                               | Trace every spec: a failed test's commands and screens, in the [report](report.md) and `.playthrough/trace.html`. |
+| `--report <folder>` | `report` in the config, or `playthrough-report` | Where the [HTML report](report.md) is written. |
 | `--keep`           |                               | Keep each spec's boot script and Studio log in `.playthrough/`. |
 
 Each worker needs its own Studio window and memory (about 1 to 2 GB per session with its
@@ -75,6 +78,10 @@ and fixed instead of retried forever.
 
 Colour follows `NO_COLOR` and `FORCE_COLOR`.
 
+Every run also writes the [HTML report](report.md) to `playthrough-report/`, with each test's
+error, screen, steps, trace and logs, the coverage, and the trend over recent runs. Open it with
+`playthrough show-report`.
+
 ### Traces
 
 With `--trace` (or `trace = true` in a spec's options), every command a test sends a player is
@@ -106,8 +113,8 @@ playthrough test price --grep "level"
 playthrough test --junit unit.xml
 ```
 
-Options: `--grep`, `--junit`, `--json`, `--config` and `--coverage`, as for `run`. Exit codes as
-for `run`.
+Options: `--grep`, `--junit`, `--json`, `--config`, `--coverage` and `--report`, as for `run`.
+Exit codes as for `run`.
 
 A unit spec requires the code under test by relative path, as Roblox's require-by-string does
 (`./`, `../`, `@self/` in an `init.luau`; `@lune/` for Lune's libraries). Requiring the runtime's
@@ -122,6 +129,23 @@ load the same files. Only the instance tree is there (names, `Parent`, children,
 (`Instance.new`, services' methods) needs Studio: test it end to end instead.
 
 Specs written for Jest-Lua run unchanged ([Jest-Lua](jest.md)).
+
+## `playthrough show-report`
+
+Opens the [HTML report](report.md) in the default browser: the report in `playthrough-report/`,
+or the folder you name (`playthrough show-report shards/merged`). The page needs no server.
+
+## `playthrough merge-reports`
+
+Joins the reports of several runs, such as the shards of a CI job, into one: their results side
+by side and their coverage added up. Each path is a report folder, a folder holding report
+folders, or a `data/*.json` file. The result goes to `playthrough-report/`, or to `--report
+<folder>`. It exits 0 even when a merged run failed, because each shard's own job reports its
+failures. See [Merging reports](report.md#shards-merging-reports).
+
+```bash
+playthrough merge-reports shard-1 shard-2 shard-3 --report merged
+```
 
 ## `playthrough serve`
 

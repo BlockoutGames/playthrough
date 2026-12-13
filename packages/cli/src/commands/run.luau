@@ -12,10 +12,12 @@ local boot = require("../studio/boot")
 local config = require("../project/config")
 local coverageReport = require("../coverage/report")
 local discover = require("../project/discover")
+local document = require("../report/document")
 local outputs = require("../report/outputs")
 local paths = require("../util/paths")
 local place = require("../project/place")
 local prepare = require("../coverage/prepare")
+local site = require("../report/site")
 local studio = require("../studio/studio")
 local terminal = require("../report/terminal")
 local traceReport = require("../report/trace")
@@ -39,6 +41,7 @@ return {
 		"keep",
 		"coverage",
 		"trace",
+		"report",
 	},
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
@@ -176,7 +179,8 @@ return {
 			task.wait(0.2)
 		end
 
-		local code = outputs.finish(results, parsed, os.clock() - started, "end-to-end")
+		local elapsed = os.clock() - started
+		local code = outputs.finish(results, parsed, elapsed, "end-to-end")
 		-- Traces come from --trace or a spec's own trace option, so look for them either way.
 		local page = traceReport.html(results)
 		if page then
@@ -188,6 +192,16 @@ return {
 				code = 1
 			end
 		end
+		local doc = document.new(
+			"end-to-end",
+			results,
+			elapsed,
+			if measuring then prepared else nil,
+			hits,
+			settings.coverageThreshold
+		)
+		local index = site.write(args.text(parsed, "report") or settings.report, doc)
+		print(`\n  Report: {index} (open it with playthrough show-report)`)
 		return code
 	end,
 }

@@ -38,6 +38,11 @@ args.OPTIONS = {
 	{ name = "config", value = "file", description = "Read this file instead of playthrough.toml" },
 	{ name = "coverage", description = "Measure line coverage; write lcov.info and index.html" },
 	{ name = "trace", description = "Keep each failed test's commands and screens; write .playthrough/trace.html" },
+	{
+		name = "report",
+		value = "folder",
+		description = "Write the HTML report here (default playthrough-report, or report in playthrough.toml)",
+	},
 	{ name = "keep", description = "Keep each spec's Studio log in .playthrough/" },
 	{ name = "port", value = "n", description = "The port serve listens on, on localhost (default 34873)" },
 	{ name = "runner", description = "Also check this machine as a CI runner for Studio (doctor)" },

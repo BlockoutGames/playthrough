@@ -13,6 +13,7 @@
 --   coverage = ["src"]                 # what --coverage measures
 --   coverageThreshold = 0              # --coverage fails the run below this percentage
 --   coverageDir = "coverage"           # where lcov.info and index.html are written
+--   report = "playthrough-report"      # where the HTML report is written
 
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
@@ -32,6 +33,7 @@ export type Config = {
 	coverage: { string },
 	coverageThreshold: number,
 	coverageDir: string,
+	report: string,
 }
 
 config.FILE = "playthrough.toml"
@@ -49,6 +51,7 @@ local DEFAULTS: Config = {
 	coverage = { "src" },
 	coverageThreshold = 0,
 	coverageDir = "coverage",
+	report = "playthrough-report",
 }
 
 local KINDS: { [string]: string } = {
@@ -64,6 +67,7 @@ local KINDS: { [string]: string } = {
 	coverage = "table",
 	coverageThreshold = "number",
 	coverageDir = "string",
+	report = "string",
 }
 
 -- Reads and checks the file (or `path`); a missing file means the defaults.

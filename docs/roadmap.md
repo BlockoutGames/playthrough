@@ -21,6 +21,8 @@ so the design leaves room for them, not as promises.
 - Line coverage on both commands: terminal table, lcov, HTML report, threshold.
 - Network conditions: a spec on 3G, 4G, Wi-Fi or a latency of its own.
 - Traces: a failed test's commands with the screen after each, as an HTML page.
+- The HTML report: every run's results, traces, logs and coverage in one page, with the trend,
+  flaky tests and slow tests over recent runs, and CI shards merged ([HTML report](report.md)).
 - The world: walking, `ProximityPrompt`s, clicking parts, `SurfaceGui`s and `BillboardGui`s.
 - Remote events: what clients sent and what the server sent back; firing remotes as a modified client.
 - CI: a GitHub Action, failures annotated on their line, a job summary, `--shard` and `--retries`

@@ -1,6 +1,6 @@
 --!strict
 -- playthrough init: a playthrough.toml with every key at its default, an example end-to-end spec,
--- .playthrough/ and coverage/ in .gitignore, and the agent skill in the project's skill folders.
+-- .playthrough/, coverage/ and playthrough-report/ in .gitignore, and the agent skill in the project's skill folders.
 -- Leaves any file that exists as it is.
 
 local fs = require("@lune/fs")
@@ -44,6 +44,7 @@ retries = 0                        # times a failed spec file runs again
 coverage = ["src"]                 # what --coverage measures
 coverageThreshold = 0              # --coverage fails the run below this percentage
 coverageDir = "coverage"           # where lcov.info and index.html are written
+report = "playthrough-report"      # where the HTML report is written
 ]]
 
 return {
@@ -69,7 +70,7 @@ return {
 			print(`wrote {example}`)
 		end
 		if fs.isFile(".gitignore") then
-			for _, entry in { "/.playthrough/", "/coverage/" } do
+			for _, entry in { "/.playthrough/", "/coverage/", "/playthrough-report/" } do
 				local ignore = fs.readFile(".gitignore")
 				if not string.find(ignore, entry, 1, true) then
 					local separator = if ignore == "" or string.sub(ignore, -1) == "\n" then "" else "\n"

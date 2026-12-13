@@ -11,6 +11,7 @@
 | [Studio plugin](plugin.md)                | Run specs from the Playthrough panel in the Studio you have open |
 | [Jest-Lua](jest.md)                       | Run an existing Jest-Lua suite with `playthrough test`    |
 | [Coverage](coverage.md)                   | Measure which lines your tests run, in Lune and in Studio |
+| [HTML report](report.md)                  | Read each run's results, coverage and trends in one page  |
 | [Continuous integration](ci.md)           | Run tests on every push with a self-hosted Studio runner  |
 | [AI agents](ai.md)                        | Let coding agents write, run and fix your tests           |
 | [How it works](how-it-works.md)           | Understand the build, the session and the protocol        |

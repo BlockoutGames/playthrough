@@ -17,6 +17,7 @@ retries = 0                         # times a failed spec file runs again (0 to 
 coverage = ["src"]                  # what --coverage measures
 coverageThreshold = 0               # --coverage fails the run below this percentage
 coverageDir = "coverage"            # where lcov.info and index.html are written
+report = "playthrough-report"       # where the HTML report is written
 # studio = "C:/path/to/RobloxStudioBeta.exe"   # only to pin a Studio build
 ```
 
@@ -51,6 +52,11 @@ spec folder and the runtime apart: neither may sit inside the other.
 
 What `--coverage` measures, the total below which it fails the run, and where it writes its
 reports. See [Coverage](coverage.md).
+
+### `report`
+
+The folder for the [HTML report](report.md) and its history. Keep it between runs for the
+trend to grow. `--report <folder>` overrides it for one run.
 
 ## Spec options
 
