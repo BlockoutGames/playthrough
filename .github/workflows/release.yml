@@ -4,8 +4,10 @@
 #      (Playthrough.rbxm);
 #   2. moves the major tag (v0, v1, ...) to this release, for `uses: BlockoutGames/playthrough@v0`;
 #   3. attaches the VS Code extension (.vsix) and pushes the container image ghcr.io/blockoutgames/playthrough;
-#   4. publishes the runtime to Wally, when the WALLY_AUTH_TOKEN secret is set.
-# The tag must match the version in packages/runtime/wally.toml.
+#   4. publishes the extension to the Visual Studio Marketplace and Open VSX, when the VSCE_PAT and
+#      OVSX_PAT secrets are set;
+#   5. publishes the runtime to Wally, when the WALLY_AUTH_TOKEN secret is set.
+# The tag must match the version in packages/runtime/wally.toml and packages/vscode/package.json.
 name: release
 
 on:
@@ -37,12 +39,17 @@ jobs:
           "$HOME/.rokit/bin/rokit" install --no-trust-check
           "$HOME/.rokit/bin/lune" setup
 
-      - name: The tag matches the Wally manifest
+      - name: The tag matches the Wally manifest and the extension
         id: version
         run: |
           version=$(grep -m1 '^version' packages/runtime/wally.toml | sed -E 's/version = "(.*)"/\1/')
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match packages/runtime/wally.toml version $version"
+            exit 1
+          fi
+          extension=$(jq -r .version packages/vscode/package.json)
+          if [ "v$extension" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match packages/vscode/package.json version $extension"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -114,12 +121,29 @@ jobs:
           docker push "$image:latest"
           docker logout ghcr.io
 
+      # Each secret is given to its own step only; vsce and ovsx read VSCE_PAT and OVSX_PAT from it.
+      # The publishing tools are pinned: they see a token.
+      - name: Publish to the Visual Studio Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then echo "::warning::No VSCE_PAT secret: the Visual Studio Marketplace skipped."; exit 0; fi
+          npx --yes @vscode/vsce@4.1.1 publish --packagePath "dist/playthrough-vscode-$VERSION.vsix"
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then echo "::warning::No OVSX_PAT secret: Open VSX skipped."; exit 0; fi
+          npx --yes ovsx@1.5.0 publish "dist/playthrough-vscode-$VERSION.vsix"
+
       - name: Publish to Wally
-        # The secret is given to this step only. The package is packages/runtime; it ships with the repository's licence.
+        # The package is packages/runtime, with its copy of the repository's licence.
         env:
           WALLY_AUTH_TOKEN: ${{ secrets.WALLY_AUTH_TOKEN }}
         run: |
-          if [ -z "$WALLY_AUTH_TOKEN" ]; then echo "No WALLY_AUTH_TOKEN secret: Wally skipped."; exit 0; fi
-          cp LICENSE.md packages/runtime/LICENSE.md
+          if [ -z "$WALLY_AUTH_TOKEN" ]; then echo "::warning::No WALLY_AUTH_TOKEN secret: Wally skipped."; exit 0; fi
           wally login --token "$WALLY_AUTH_TOKEN"
           wally publish --project-path packages/runtime
