@@ -58,6 +58,8 @@ jobs:
           path: |
             .playthrough/
             !.playthrough/work/
+          # .playthrough is a dot folder, which the action skips unless told.
+          include-hidden-files: true
 
   # The documentation site, with main's latest unit report at /report/: the "github-pages" deployment.
   pages:
