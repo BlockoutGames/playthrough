@@ -112,6 +112,33 @@ finishes, as a real mouse on a test window moves the same pointer the test uses.
 
 <br>
 
+## 🏗️ GitHub Action
+
+The action installs `playthrough` from this repository's releases and runs it. Failures are
+annotated on their spec line, the job gets a summary, and on a pull request one comment keeps the
+coverage up to date. Unit specs run on any hosted runner; end-to-end specs need Studio on a
+self-hosted runner.
+
+```yaml
+- uses: actions/checkout@v4
+- uses: BlockoutGames/playthrough@v0
+  with:
+    args: test --unit --coverage
+```
+
+| Input               | Default                            | Meaning                                                                  |
+| ------------------- | ---------------------------------- | ------------------------------------------------------------------------ |
+| `args`              | `test`                             | The command and its options, as on the command line.                     |
+| `version`           | (empty)                            | A release tag such as `v0.2.0`, or `latest`. Empty: the release matching the action's ref (`@v0` gets the newest `v0.x.y`). |
+| `working-directory` | `.`                                | The project folder, where `playthrough.toml` is.                         |
+| `token`             | `github.token`                     | Downloads the release and comments on the pull request.                  |
+| `coverage-comment`  | `true`                             | On a pull request, post the coverage summary as one comment that each run updates (needs `pull-requests: write`). |
+| `coverage-summary`  | `.playthrough/coverage/summary.md` | The summary it posts, relative to `working-directory`.                   |
+
+→ **[Continuous integration](docs/ci.md)** has a full workflow and the self-hosted Studio runner.
+
+<br>
+
 ## 🗺️ How it fits together
 
 ```text
