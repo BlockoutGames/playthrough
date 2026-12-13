@@ -78,7 +78,7 @@ function Harness.run(folder: Instance)
 
 	local channel = Instance.new("RemoteEvent")
 	channel.Name = Protocol.CHANNEL
-	local session = Session.new(channel, args.spec, logs.add)
+	local session = Session.new(channel, args.spec, logs.add, logs.entries)
 	channel.Parent = folder
 
 	-- `playthrough survey`: no spec, one player; what the game has, on the server and on its screen.

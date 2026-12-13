@@ -368,6 +368,46 @@ once the players are in (the game's scripts have connected by then), and a remot
 is watched from a second after it appears. Remote functions are not recorded. Set
 `recordRemotes = false` for a spec that measures network traffic itself.
 
+### Exploit testing
+
+`client:fuzzServer(remote, options?)` fires a `RemoteEvent` from that client with hostile
+arguments, as an exploiter would, and fails the test when a fire makes the server log an error
+or changes what must not change. It returns `{ fired, skipped, findings }`.
+
+The hostile values: `nil`, booleans, `0`, `-1`, `0.5`, `-1e9`, `2^53`, `1e308`, `±math.huge`,
+NaN, empty, huge and odd strings, empty, array, dictionary and 40-deep tables, `Vector3`s of NaN
+and of `1e9`, and every other player and their character. The list is fixed, so a finding
+repeats on every run.
+
+| Option      | Is                                                                                       |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| `args`      | A valid call, as the interface sends it (`{ "sword", 1 }`). Each argument in turn takes each hostile value. Without it, each value is sent alone. |
+| `unchanged` | A function whose result no fire may change, compared before and after each one. By default, the firing player's `leaderstats` values and attributes. `false` checks errors only. |
+| `settle`    | Seconds the server gets to act on a fire once it arrives (default `0.1`).               |
+
+```luau
+test("the shop refuses whatever a modified client sends", function(session)
+	local alice = session:client(1)
+	alice:fuzzServer("Buy", { args = { "sword", 1 } })
+	alice:fuzzServer("Gift", {
+		unchanged = function()
+			return session:client(2).player.leaderstats.Coins.Value -- nor may the other player gain
+		end,
+	})
+end)
+```
+
+A failure names each fire and what it broke:
+
+```text
+Collect trusts a modified client: 21 of 21 fires broke something
+  no arguments: changed Coins = 0 → Coins = 1
+  nil: changed Coins = 1 → Coins = 2
+```
+
+A value Roblox will not carry (too deep, too large) is skipped, not reported. A stat the game
+changes on its own, such as time played, needs `unchanged` set to what the remote may not touch.
+
 ## Saves
 
 The test place is a local file, so Roblox's DataStores are not available to it. Playthrough

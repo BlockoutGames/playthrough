@@ -15,6 +15,9 @@ collect.Parent = remotes
 local collected = Instance.new("RemoteEvent")
 collected.Name = "Collected"
 collected.Parent = remotes
+local donate = Instance.new("RemoteEvent")
+donate.Name = "Donate"
+donate.Parent = remotes
 local getCoins = Instance.new("RemoteFunction")
 getCoins.Name = "GetCoins"
 getCoins.Parent = remotes
@@ -45,6 +48,16 @@ collect.OnServerEvent:Connect(function(player: Player)
 	saves:SetAsync(saveKey(player), { coins = coins + 1 })
 	ReplicatedStorage:SetAttribute("Total", (ReplicatedStorage:GetAttribute("Total") :: number) + 1)
 	collected:FireClient(player, coins + 1)
+end)
+
+-- Donate checks everything a modified client could send: client:fuzzServer finds nothing here.
+donate.OnServerEvent:Connect(function(player: Player, amount: unknown)
+	local coins = (player:GetAttribute("Coins") :: number?) or 0
+	if type(amount) ~= "number" or amount ~= amount or amount % 1 ~= 0 or amount < 1 or amount > coins then
+		return
+	end
+	player:SetAttribute("Coins", coins - amount)
+	ReplicatedStorage:SetAttribute("Total", (ReplicatedStorage:GetAttribute("Total") :: number) + amount)
 end)
 
 Players.PlayerAdded:Connect(function(player)
