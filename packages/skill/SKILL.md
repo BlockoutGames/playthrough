@@ -105,7 +105,9 @@ functions with their parameter and return types and the tests that already cover
 from the types, edge cases, checks that run) and adds to an existing spec without changing it.
 Then replace each TODO with the exact value the behaviour should give, and run the spec. While
 editing, `playthrough test --unit --watch` reruns what each save touches. Write
-by hand only what generation cannot know: setup, collaborators, the expected values.
+by hand only what generation cannot know: setup, collaborators, the expected values. To see
+whether the specs would notice a bug, `playthrough mutate <module>` lists the small changes
+(`<` for `<=`, `and` for `or`) no unit spec fails on: add a test for each survivor that matters.
 
 Same `spec`, `test`, `describe`, hooks and `expect`, with no session. Require the module under
 test by relative path (`require("../src/shared/Price")`), or by instance

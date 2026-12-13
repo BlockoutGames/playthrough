@@ -25,6 +25,7 @@ local COMMANDS: { Command } = {
 	require("./commands/list") :: Command,
 	require("./commands/inspect") :: Command,
 	require("./commands/generate") :: Command,
+	require("./commands/mutate") :: Command,
 	require("./commands/survey") :: Command,
 	require("./commands/showReport") :: Command,
 	require("./commands/mergeReports") :: Command,
