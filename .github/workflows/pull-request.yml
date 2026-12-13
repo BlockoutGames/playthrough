@@ -104,6 +104,24 @@ jobs:
           swap "$size" 'tiny|small|medium|large|massive'
           echo "$lines lines changed: $size"
 
+      - name: Every commit signed off (DCO)
+        run: |
+          # CONTRIBUTING.md "Sign your commits": a Signed-off-by line with the author's own email.
+          # Bots and merge commits are skipped. The commits come from the API; nothing is checked out.
+          missing=$(gh api "repos/$REPO/pulls/$NUMBER/commits" --paginate --jq '
+            .[] | select((.author.login // "") | endswith("[bot]") | not) | select((.parents | length) == 1)
+                | (.commit.author.email | ascii_downcase) as $email
+                | select(.commit.message | ascii_downcase | (contains("signed-off-by:") and contains("<" + $email + ">")) | not)
+                | "\(.sha[0:7]) \(.commit.message | split("\n")[0])"')
+          if [ -n "$missing" ]; then
+            printf '%s\n' "$missing" | while IFS= read -r line; do
+              echo "::error::Not signed off: $line"
+            done
+            echo "Sign them: git rebase --signoff $BASE, then git push --force-with-lease (CONTRIBUTING.md)."
+            exit 1
+          fi
+          echo "Every commit is signed off."
+
       - name: Title, branch and description
         env:
           TITLE: ${{ github.event.pull_request.title }}
