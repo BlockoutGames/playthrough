@@ -266,7 +266,7 @@ function Locator.describe(steps: { Step }): string
 		elseif kind == "testId" then
 			table.insert(parts, `getByTestId({string.format("%q", step.id :: string)})`)
 		elseif kind == "role" then
-			local name = if step.name then `, name = {string.format("%q", step.name)}` else ""
+			local name = if step.name then `, \{ name = {string.format("%q", step.name)} }` else ""
 			table.insert(parts, `getByRole({string.format("%q", step.role :: string)}{name})`)
 		elseif kind == "name" then
 			table.insert(parts, `getByName({string.format("%q", step.name :: string)})`)

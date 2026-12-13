@@ -37,6 +37,7 @@ playthrough run --junit results.xml --json results.json
 | `--json <file>`    |                               | Also write every result as JSON.                            |
 | `--studio <path>`  | the newest installed Studio   | Use this Studio executable.                                 |
 | `--config <file>`  | `playthrough.toml`            | Read this config file.                                      |
+| `--trace`          |                               | Trace every spec: a failed test's commands and screens, in `.playthrough/trace.html`. |
 | `--keep`           |                               | Keep each spec's boot script and Studio log in `.playthrough/`. |
 
 Each worker needs its own Studio window and memory (about 1 to 2 GB per session with its
@@ -72,6 +73,23 @@ in yellow, and is a warning annotation on GitHub, so a test that only sometimes 
 and fixed instead of retried forever.
 
 Colour follows `NO_COLOR` and `FORCE_COLOR`.
+
+### Traces
+
+With `--trace` (or `trace = true` in a spec's options), every command a test sends a player is
+recorded: what it was, as the test wrote it (`getByText("Buy").click()`), which client, when,
+how long it took, whether it failed, and the player's screen right after it. A failed test keeps
+its trace, a passing one does not, and the run writes `.playthrough/trace.html`: each failed
+test's commands in order, the failed one open with its error.
+
+```text
++0.00s ✓ client 1 · getByTestId("collect").click() (0.02s)
++0.02s ✓ client 1 · press("E") (0.02s)
++0.04s ✗ client 1 · expect(getByTestId("coins")).toHaveText("Coins: 5") (0.52s)
+```
+
+The trace is also in `--json` results, under each failed test's `trace`. Tracing costs a screen
+outline per command, a few milliseconds each; a test keeps its first 300 commands.
 
 ## `playthrough test`
 

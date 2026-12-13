@@ -27,6 +27,7 @@ local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough
 | `actionTimeout` | `5`     | Seconds an action waits for its element, and a locator assertion retries.     |
 | `failOnErrors`  | `false` | Fail a test when the game logs an error while it runs (Roblox's own are ignored). |
 | `showChat`      | `false` | Keep Roblox's chat window and bar on screen. Hidden by default: they cover the top-left corner. |
+| `trace`         | `false` | Keep each failed test's commands and the screen after each ([Traces](cli.md#traces)). |
 | `recordRemotes` | `true`  | Record remote events for `remoteEvents` and `waitForRemoteEvent` ([Remote events](#remote-events)). |
 
 ## `test`

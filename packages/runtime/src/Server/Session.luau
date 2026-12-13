@@ -10,6 +10,7 @@ local ClientHandle = require("./ClientHandle")
 local Expect = require("../Shared/Expect")
 local Network = require("../Roblox/Network")
 local Protocol = require("../Shared/Protocol")
+local Trace = require("../Shared/Trace")
 
 local Session = {}
 Session.__index = Session
@@ -32,6 +33,9 @@ export type Session = typeof(setmetatable(
 		_network: Network.Recorder?,
 		_testStarted: number,
 		_handedOut: { [string]: number },
+		_trace: { Protocol.TraceEntry }?, -- this test's commands, when tracing
+		_traceDropped: number,
+		_traceStarted: number,
 	},
 	Session
 ))
@@ -55,6 +59,9 @@ function Session.new(
 		_network = nil,
 		_testStarted = 0,
 		_handedOut = {},
+		_trace = nil,
+		_traceDropped = 0,
+		_traceStarted = 0,
 	}, Session) :: any
 
 	channel.OnServerEvent:Connect(function(player, message)
@@ -199,13 +206,51 @@ function Session.waitForRemoteEvent(self: Session, name: string, options: { time
 end
 
 -- Sends a command to one client and waits for its reply; a refusal or a failed assertion fails
--- the test with the client's screen.
+-- the test with the client's screen. When tracing, the command and its outcome are recorded.
 function Session._send(
 	self: Session,
 	client: ClientHandle.ClientHandle,
 	name: string,
 	args: { [string]: any },
 	timeout: number?
+): any
+	local trace = self._trace
+	if trace == nil then
+		return self:_exchange(client, name, args, timeout, nil)
+	end
+	if #trace >= Trace.MAX_ENTRIES then
+		self._traceDropped += 1
+		return self:_exchange(client, name, args, timeout, nil)
+	end
+	local started = os.clock()
+	local entry: Protocol.TraceEntry = {
+		client = client.index,
+		command = name,
+		detail = Trace.describe(name, args),
+		at = started - self._traceStarted,
+		seconds = 0,
+		ok = true,
+	}
+	table.insert(trace, entry)
+	local ok, value = pcall(self._exchange, self, client, name, args, timeout, entry)
+	entry.seconds = os.clock() - started
+	if not ok then
+		entry.ok = false
+		local failure = if Expect.isFailure(value) then value else nil
+		entry.error = if failure then failure.message else tostring(value)
+		entry.screen = Trace.screen(entry.screen or (failure and failure.snapshot))
+		error(value, 0)
+	end
+	return value
+end
+
+function Session._exchange(
+	self: Session,
+	client: ClientHandle.ClientHandle,
+	name: string,
+	args: { [string]: any },
+	timeout: number?,
+	traced: Protocol.TraceEntry?
 ): any
 	if self._left[client.player] or client.player.Parent ~= Players then
 		Expect.fail(`client {client.index} ({client.player.Name}) has left the test`)
@@ -214,7 +259,13 @@ function Session._send(
 	self._nextId += 1
 	local entry: { done: boolean, reply: Protocol.Reply? } = { done = false, reply = nil }
 	self._pending[id] = entry
-	local command: Protocol.Command = { kind = "command", id = id, name = name, args = args }
+	local command: Protocol.Command = {
+		kind = "command",
+		id = id,
+		name = name,
+		args = args,
+		trace = traced ~= nil and not Trace.WITHOUT_SCREEN[name],
+	}
 	self._channel:FireClient(client.player, command)
 	local deadline = os.clock() + (timeout or self._actionTimeout) + REPLY_MARGIN
 	while not entry.done and os.clock() < deadline do
@@ -226,6 +277,9 @@ function Session._send(
 	end
 	self._pending[id] = nil
 	local reply = entry.reply
+	if reply and traced then
+		traced.screen = Trace.screen(reply.screen)
+	end
 	if not reply then
 		return Expect.fail(`client {client.index} did not answer {name} in time`)
 	end
@@ -233,7 +287,8 @@ function Session._send(
 		Expect.fail(`client {client.index}: {reply.error}`, reply.snapshot)
 	end
 	if name == "assert" and not reply.value.pass then
-		local captured, outline = pcall(client.snapshot, client)
+		-- Not through _send: this screen is for the failure message, not a command of the test.
+		local captured, outline = pcall(self._exchange, self, client, "snapshot", {}, nil, nil)
 		Expect.fail(`client {client.index}: {reply.value.message}`, if captured then outline else nil)
 	end
 	return reply.value

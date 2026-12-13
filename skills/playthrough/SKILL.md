@@ -80,6 +80,8 @@ before changing anything:
 - The element is in the screen under another name or role: fix the locator.
 - It is missing: the game never showed it. Check the server state and the game errors listed.
 - "covered by": something sits on top (a popup, a loading screen). Close it or wait for it.
+- Unsure what led there: run again with `--trace` and read `.playthrough/trace.html`, every
+  command of the failed test with the screen after each.
 - "did not run": the spec failed to load or Studio quit. Run again with `--keep` and read
   `.playthrough/` for the boot script and Studio's log.
 

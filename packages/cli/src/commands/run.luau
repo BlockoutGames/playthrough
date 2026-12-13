@@ -17,6 +17,7 @@ local place = require("../project/place")
 local prepare = require("../coverage/prepare")
 local studio = require("../studio/studio")
 local terminal = require("../report/terminal")
+local traceReport = require("../report/trace")
 
 return {
 	name = "run",
@@ -34,6 +35,7 @@ return {
 		"config",
 		"keep",
 		"coverage",
+		"trace",
 	},
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
@@ -87,7 +89,13 @@ return {
 			local logFile = paths.join(place.WORK, `log-{name}.txt`)
 			fs.writeFile(
 				bootFile,
-				boot.script({ file = spec.file, path = spec.path, grep = grep, coverage = measuring })
+				boot.script({
+					file = spec.file,
+					path = spec.path,
+					grep = grep,
+					coverage = measuring,
+					trace = parsed.flags.trace == true,
+				})
 			)
 			local fileStarted = os.clock()
 			local outcome = studio.run(executable, placeFile, bootFile, logFile, timeout)
@@ -147,6 +155,12 @@ return {
 		end
 
 		local code = outputs.finish(results, parsed, os.clock() - started, "end-to-end")
+		-- Traces come from --trace or a spec's own trace option, so look for them either way.
+		local page = traceReport.html(results)
+		if page then
+			fs.writeFile(traceReport.FILE, page)
+			print(`\n  Trace of each failed test: {traceReport.FILE}`)
+		end
 		if measuring then
 			if not coverageReport.write(prepared, hits, settings) and code == 0 then
 				code = 1

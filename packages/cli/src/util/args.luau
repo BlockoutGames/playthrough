@@ -37,6 +37,7 @@ args.OPTIONS = {
 	{ name = "studio", value = "path", description = "Use this RobloxStudioBeta executable" },
 	{ name = "config", value = "file", description = "Read this file instead of playthrough.toml" },
 	{ name = "coverage", description = "Measure line coverage; write lcov.info and index.html" },
+	{ name = "trace", description = "Keep each failed test's commands and screens; write .playthrough/trace.html" },
 	{ name = "keep", description = "Keep each spec's Studio log in .playthrough/" },
 	{ name = "help", description = "Show the help" },
 	{ name = "version", description = "Print the version" },

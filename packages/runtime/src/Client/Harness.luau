@@ -55,6 +55,10 @@ function Harness.start(folder: Instance)
 			local reply: Protocol.Reply = { kind = "reply", id = message.id, ok = ok, value = nil }
 			if ok then
 				reply.value = value
+				if message.trace then
+					local captured, screen = pcall(Snapshot.capture)
+					reply.screen = if captured then screen else nil
+				end
 			else
 				reply.error = if type(value) == "string" then value else tostring(value)
 				local captured, screen = pcall(Snapshot.capture)

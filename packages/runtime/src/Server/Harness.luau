@@ -101,6 +101,8 @@ function Harness.run(folder: Instance)
 		session:startRecording()
 	end
 
+	-- A spec's own trace option, or --trace on the command line for every spec.
+	local tracing = options.trace == true or args.trace == true
 	local logsBefore = 0
 	result.tests = Runner.run(collected, {
 		scheduler = scheduler,
@@ -112,6 +114,9 @@ function Harness.run(folder: Instance)
 			session._steps = test.steps
 			session._testStarted = workspace:GetServerTimeNow()
 			session._handedOut = {}
+			session._trace = if tracing then {} else nil
+			session._traceDropped = 0
+			session._traceStarted = os.clock()
 			logsBefore = #logs.entries
 		end,
 		onTestEnd = function(_, test)
@@ -123,6 +128,12 @@ function Harness.run(folder: Instance)
 				test.status = "failed"
 				test.error = `the game logged an error ({gameError.source}): {gameError.message}`
 			end
+			-- Kept only for a failure: a passing test's trace would only make the result large.
+			if session._trace and test.status == "failed" then
+				test.trace = session._trace
+				test.traceDropped = if session._traceDropped > 0 then session._traceDropped else nil
+			end
+			session._trace = nil
 		end,
 	})
 	if args.coverage then

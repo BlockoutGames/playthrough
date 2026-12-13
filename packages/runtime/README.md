@@ -20,6 +20,7 @@ src/
 | `Shared/Expect.luau`   | Matchers; locator matchers are forwarded to the client                      |
 | `Shared/Locator.luau`  | Locators: recipes for elements, sent to a client to resolve                 |
 | `Shared/Protocol.luau` | The names, messages and result shapes the pieces agree on                   |
+| `Shared/Trace.luau`    | Traces: commands written as the test wrote them, screens kept short         |
 | `Shared/Values.luau`   | Formatting, deep comparison and text matching                               |
 | `Roblox/Network.luau`  | Recording remote events, and finding a remote a test names                  |
 | `Server/Harness.luau`  | Entry: loads the spec, waits for players, runs it, ends the test            |

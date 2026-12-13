@@ -18,6 +18,7 @@ so the design leaves room for them, not as promises.
 - `playthrough test`: unit specs in Lune with the same API and scheduler as end-to-end specs.
 - A self-test game, and unit specs that test Playthrough with its own `playthrough test`.
 - Line coverage on both commands: terminal table, lcov, HTML report, threshold.
+- Traces: a failed test's commands with the screen after each, as an HTML page.
 - The world: walking, `ProximityPrompt`s, clicking parts.
 - Remote events: what clients sent and what the server sent back; firing remotes as a modified client.
 - CI: a GitHub Action, failures annotated on their line, a job summary, `--shard` and `--retries`
@@ -90,8 +91,7 @@ is:
 - **Devices**: run a spec as a phone, a tablet or a console, with touch and gamepad input
   (research: what `VirtualInput` and Studio's device emulator allow from a script).
 - **Screenshots and visual comparison** (research: capturing and reading pixels in a test session).
-- **Traces**: a timeline of every action with the screen before and after, viewable after a
-  failure, like Playwright's trace viewer.
+- **Visual traces**: pictures of the screen in traces (they ship today as text outlines).
 - **World interfaces**: locators for `SurfaceGui`s and `BillboardGui`s (walking, prompts and
   clicking parts ship today).
 - **Network conditions**: run a spec with lag and packet loss to test what players on a poor

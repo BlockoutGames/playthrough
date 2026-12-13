@@ -14,6 +14,7 @@ export type Options = {
 	failOnErrors: boolean?, -- fail a test when the game logs an error during it (default false)
 	showChat: boolean?, -- keep Roblox's chat window and bar on screen (default false: hidden)
 	recordRemotes: boolean?, -- record remote events for session:remoteEvents (default true)
+	trace: boolean?, -- keep a failed test's commands and the screen after each (default false)
 }
 
 export type TestOptions = { timeout: number?, skip: boolean?, only: boolean? }

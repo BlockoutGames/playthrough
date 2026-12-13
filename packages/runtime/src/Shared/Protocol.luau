@@ -26,10 +26,18 @@ Protocol.TEST_ID = "TestId"
 -- Client to server.
 export type Ready = { kind: "ready" }
 export type Log = { kind: "log", level: "error" | "warning", message: string }
-export type Reply = { kind: "reply", id: number, ok: boolean, value: any, error: string?, snapshot: string? }
+export type Reply = {
+	kind: "reply",
+	id: number,
+	ok: boolean,
+	value: any,
+	error: string?,
+	snapshot: string?, -- the screen, when the command was refused
+	screen: string?, -- the screen after a traced command
+}
 
 -- Server to client.
-export type Command = { kind: "command", id: number, name: string, args: { [string]: any } }
+export type Command = { kind: "command", id: number, name: string, args: { [string]: any }, trace: boolean? }
 
 -- One line the game printed as an error or a warning, and where.
 export type LogEntry = { source: string, level: string, message: string, at: number }
@@ -37,6 +45,18 @@ export type LogEntry = { source: string, level: string, message: string, at: num
 export type StepTiming = { name: string, seconds: number }
 
 export type TestStatus = "passed" | "failed" | "skipped"
+
+-- One command of a traced test: what was asked of which client, when, and the screen after.
+export type TraceEntry = {
+	client: number,
+	command: string,
+	detail: string, -- as the test wrote it: getByText("Buy").click()
+	at: number, -- seconds into the test
+	seconds: number,
+	ok: boolean,
+	error: string?,
+	screen: string?,
+}
 
 export type TestResult = {
 	name: string, -- with its describe blocks: "shop › buying › takes the coins"
@@ -48,6 +68,8 @@ export type TestResult = {
 	steps: { StepTiming },
 	logs: { LogEntry },
 	flaky: boolean?, -- set by the CLI: passed only after a retry
+	trace: { TraceEntry }?, -- a failed test's commands, when tracing
+	traceDropped: number?, -- commands past Trace.MAX_ENTRIES, counted but not kept
 }
 
 export type FileResult = {

@@ -38,6 +38,9 @@ element. Tests cannot click Roblox's interface. Move the element, or keep it cle
 disabled. If it should be ready by now, the game may be slower than `actionTimeout`: raise it, or
 pass `{ timeout = 15 }` to the one action.
 
+**Not sure what happened before the failure?** Run with `--trace` and open
+`.playthrough/trace.html`: every command of the failed test with the screen after each.
+
 ## A test passes alone but fails in the suite
 
 Tests in a file share one session. An earlier test left the screen or the server in a different
