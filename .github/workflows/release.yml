@@ -6,8 +6,8 @@
 #   3. attaches the VS Code extension (.vsix) and pushes the container image ghcr.io/blockoutgames/playthrough;
 #   4. publishes the extension to the Visual Studio Marketplace and Open VSX by trusted publishing (no
 #      token: each store's trusted publisher names this repository and release.yml);
-#   5. publishes the runtime to Wally, when the WALLY_AUTH_TOKEN secret is set.
-# The tag must match the version in packages/runtime/wally.toml and packages/vscode/package.json.
+# The tag must match Playthrough.version in packages/runtime/src/init.luau and the version in
+# packages/vscode/package.json.
 name: release
 
 on:
@@ -39,12 +39,12 @@ jobs:
           "$HOME/.rokit/bin/rokit" install --no-trust-check
           "$HOME/.rokit/bin/lune" setup
 
-      - name: The tag matches the Wally manifest and the extension
+      - name: The tag matches the runtime and the extension
         id: version
         run: |
-          version=$(grep -m1 '^version' packages/runtime/wally.toml | sed -E 's/version = "(.*)"/\1/')
+          version=$(sed -nE 's/^Playthrough\.version = "(.*)"/\1/p' packages/runtime/src/init.luau)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match packages/runtime/wally.toml version $version"
+            echo "::error::tag $GITHUB_REF_NAME does not match Playthrough.version $version in packages/runtime/src/init.luau"
             exit 1
           fi
           extension=$(jq -r .version packages/vscode/package.json)
@@ -139,14 +139,6 @@ jobs:
           name: vsix
           path: dist/*.vsix
 
-      - name: Publish to Wally
-        # The package is packages/runtime, with its copy of the repository's licence.
-        env:
-          WALLY_AUTH_TOKEN: ${{ secrets.WALLY_AUTH_TOKEN }}
-        run: |
-          if [ -z "$WALLY_AUTH_TOKEN" ]; then echo "::warning::No WALLY_AUTH_TOKEN secret: Wally skipped."; exit 0; fi
-          wally login --token "$WALLY_AUTH_TOKEN"
-          wally publish --project-path packages/runtime
 
   # Trusted publishing: vsce and ovsx trade this job's OIDC token for a short-lived store token.
   # Only this job may ask for one, and it installs nothing but the two pinned publishing tools.

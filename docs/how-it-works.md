@@ -6,11 +6,11 @@ What happens between `playthrough run` and the report, and why each part is the 
 
 | Piece      | Where             | Ships as                                    | Runs in                         |
 | ---------- | ----------------- | ------------------------------------------- | ------------------------------- |
-| Runtime    | `packages/runtime/` | The Wally package `blockoutgames/playthrough` | Roblox: the server and each client |
+| Runtime    | `packages/runtime/` | Inside the CLI, which `init` copies into the project | Roblox: the server and each client |
 | CLI        | `packages/cli/`     | The `playthrough` executable (Rokit)        | Lune, on the developer's machine |
 
-The CLI carries a copy of the runtime's sources, so a project without Wally still works. The
-version a project installs with Wally wins when both are there.
+The CLI carries a copy of the runtime's sources, so a project needs nothing else. A runtime of
+the project's own at that path, one `init` did not write, wins when both are there.
 
 The runtime's `Shared/` half is pure and runs in both places. `Spec` collects a file's tests and
 `describe` blocks; `Runner` decides which run (only, skip, grep), runs each block's hooks around
@@ -25,7 +25,7 @@ and the result's shape.
 then builds a second, tiny Rojo project that mounts the spec folder and the runtime at their
 project paths, and puts the result in `ReplicatedStorage.Playthrough.Root`. Because the
 relative paths are the same, `require("../../DevPackages/Playthrough")` in a spec resolves in
-Roblox exactly as it does on disk. The runtime mounted is the project's Wally install when it
+Roblox exactly as it does on disk. The runtime mounted is the project's own copy when it
 has one, otherwise the copy built into the CLI (also in place of the copy `playthrough init`
 wrote for the editor).
 

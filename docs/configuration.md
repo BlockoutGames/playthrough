@@ -53,6 +53,7 @@ any number of folders, and a pattern with no `/` matches a file name anywhere.
 ## Every setting
 
 <!-- settings:start -->
+
 ### Top level
 
 The project.
@@ -61,7 +62,7 @@ The project.
 | --- | --- | --- |
 | `project` | `"default.project.json"` | The Rojo project the test place is built from. Environment: `PLAYTHROUGH_PROJECT`. |
 | `builder` | `"rojo"` | What builds the place from `project`. Both read the same project files. One of: rojo, argon. Environment: `PLAYTHROUGH_BUILDER`. |
-| `runtime` | `"DevPackages/Playthrough"` | Where specs require Playthrough from, as a path in the project: a Wally install, or the copy `playthrough init` writes when nothing is there. Environment: `PLAYTHROUGH_RUNTIME`. |
+| `runtime` | `"DevPackages/Playthrough"` | Where specs require Playthrough from, as a path in the project: the copy `playthrough init` writes, or a copy of the project's own. Environment: `PLAYTHROUGH_RUNTIME`. |
 
 ### `[run]`
 
@@ -204,9 +205,9 @@ Jest-Lua's `*.spec.lua`, `*.test.luau` and `*.test.lua`. A Jest-Lua project with
 
 ### `runtime`
 
-The path specs require Playthrough from, relative to the project. When the folder exists (a Wally
-install), it is mounted beside the specs. When it does not, the copy of the runtime built into the
-`playthrough` executable is mounted there instead, so a project without Wally works too. Keep the
+The path specs require Playthrough from, relative to the project. When the folder holds a runtime of
+the project's own, it is mounted beside the specs. Otherwise, the copy of the runtime built into
+the `playthrough` executable is mounted there, in place of the one `playthrough init` wrote. Keep the
 spec folder and the runtime apart: neither may sit inside the other.
 
 ### `[coverage]`

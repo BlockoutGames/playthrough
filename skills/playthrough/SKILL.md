@@ -14,8 +14,7 @@ Each level's folder is its `specs` in `playthrough.toml`.
 
 Specs require the runtime by relative path from their folder:
 `require("../../DevPackages/Playthrough")` from `tests/e2e/`. If that folder is missing, run
-`playthrough init`: it writes the runtime there (and never overwrites the project's files). No
-Wally install is needed.
+`playthrough init`: it writes the runtime there (and never overwrites the project's files).
 
 ## Commands
 

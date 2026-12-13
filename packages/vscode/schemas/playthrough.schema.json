@@ -280,7 +280,7 @@
 		},
 		"runtime": {
 			"default": "DevPackages/Playthrough",
-			"description": "Where specs require Playthrough from, as a path in the project: a Wally install, or the copy `playthrough init` writes when nothing is there.",
+			"description": "Where specs require Playthrough from, as a path in the project: the copy `playthrough init` writes, or a copy of the project's own.",
 			"type": "string"
 		},
 		"serve": {

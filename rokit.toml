@@ -7,5 +7,4 @@ rojo = "rojo-rbx/rojo@7.7.1"            # builds the self-test place
 stylua = "JohnnyMorganz/StyLua@2.5.2"   # formatter
 selene = "Kampfkarren/selene@0.32.0"    # linter
 luau-lsp = "JohnnyMorganz/luau-lsp@1.70.1" # strict type checking
-wally = "UpliftGames/wally@0.3.2"       # publishes the runtime package
 actionlint = "rhysd/actionlint@1.7.12"  # lints the GitHub workflows

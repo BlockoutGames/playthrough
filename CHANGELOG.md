@@ -6,6 +6,12 @@ Every notable change to Playthrough. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- The Wally package. The runtime ships inside the `playthrough` command, which `playthrough init`
+  copies into the project, so there is one way to install Playthrough. Its version is now
+  `Playthrough.version` in the runtime.
+
 ## [0.1.1] - 2026-12-13
 
 The first release on every channel. 0.1.0 reached only GitHub Releases (and so Rokit): its

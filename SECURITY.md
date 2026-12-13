@@ -24,8 +24,8 @@ Playthrough runs on developers' machines and CI runners, so these matter most:
 - The `playthrough` command doing anything outside the project folder and `.playthrough/`,
   other than starting Roblox Studio and Rojo.
 - The runtime, which is meant only for Studio test sessions, doing anything in a live game.
-- The release pipeline: anything that could change the executables or the Wally package we
-  publish.
+- The release pipeline: anything that could change the executables, the extension or the
+  container image we publish.
 
 Running a spec runs its code with Studio's permissions, just as running any script in Studio
 does. Only run specs you trust, and never let pull requests from forks run on a self-hosted

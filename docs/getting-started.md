@@ -1,8 +1,7 @@
 # Getting started
 
 This guide takes a project from nothing to passing tests at all three levels: unit, integration
-and end-to-end. It takes about ten minutes, most of it Studio starting. You install one command;
-Wally is optional.
+and end-to-end. It takes about ten minutes, most of it Studio starting. You install one command.
 
 ## What you need
 
@@ -55,16 +54,6 @@ What it writes:
 
 `init` never overwrites a file of yours (only its own copy of the runtime): run it again at any
 time, and it says what it left as it was.
-
-**With Wally.** If you would rather have the runtime as a package, add it as a dev dependency
-and `wally install`; specs require it from the same path, and `init` leaves a Wally install
-alone:
-
-```toml
-# wally.toml
-[dev-dependencies]
-Playthrough = "blockoutgames/playthrough@0.1.1"
-```
 
 Then check that everything a run needs is there:
 
