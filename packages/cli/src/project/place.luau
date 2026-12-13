@@ -6,7 +6,7 @@
 --                                        Roblox exactly as it does on disk;
 --   ServerScriptService.PlaythroughServer and StarterPlayerScripts.PlaythroughClient
 --                                        two lines each, starting the runtime's harness.
--- The game's files are never changed: everything is written under .playthrough/.
+-- The game's files are never changed: everything is written under .playthrough/work/.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -17,7 +17,7 @@ local paths = require("../util/paths")
 
 local place = {}
 
-place.WORK = ".playthrough"
+place.WORK = ".playthrough/work"
 
 type Mount = { segments: { string }, source: string }
 
@@ -77,8 +77,8 @@ local function mountProject(mounts: { Mount }): string
 				if node[name] ~= nil then
 					error(`{table.concat(mount.segments, "/")} is mounted twice; keep specs and runtime apart`, 0)
 				end
-				-- Paths in a project file are relative to it; it lives in .playthrough/.
-				node[name] = { ["$path"] = paths.join("..", mount.source) }
+				-- Paths in a project file are relative to it; it lives in .playthrough/work/.
+				node[name] = { ["$path"] = paths.relative(place.WORK, mount.source) }
 			else
 				node[name] = node[name] or { ["$className"] = "Folder" }
 				node = node[name]

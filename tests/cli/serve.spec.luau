@@ -136,7 +136,7 @@ return Playthrough.spec(function()
 	end)
 
 	test("the watcher numbers each change and hands back what changed since", function()
-		local folder = ".playthrough/test-watch"
+		local folder = ".playthrough/work/test-watch"
 		if fs.isDir(folder) then
 			fs.removeDir(folder)
 		end

@@ -256,7 +256,9 @@ function header(state, run) {
   if (run.coverage) views.push(["coverage", "Coverage"]);
   views.push(["insights", "Insights"]);
   var nav = '<nav class="views" aria-label="Views">' + views.map(function (v) {
-    return '<a href="' + link({ view: v[0], test: null, file: null }) + '"' + (state.view === v[0] ? ' aria-current="page"' : "") + ">" + v[1] + "</a>";
+    // A run with a coverage report opens it: its pages are beside this one.
+    var href = v[0] === "coverage" && run.coverageSite ? esc(run.coverageSite) : link({ view: v[0], test: null, file: null });
+    return '<a href="' + href + '"' + (state.view === v[0] ? ' aria-current="page"' : "") + ">" + v[1] + "</a>";
   }).join("") + "</nav>";
   var verdict = t.failed + t.broken > 0 ? '<span class="status failed">' + (t.failed + t.broken) + " failed</span>" : '<span class="status passed">All passed</span>';
   var icon = document.querySelector('link[rel="icon"]');

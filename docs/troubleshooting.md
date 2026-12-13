@@ -1,7 +1,7 @@
 # Troubleshooting
 
 Start with `playthrough doctor`: most problems show up there. Run with `--keep` to keep each spec
-file's boot script and Studio log in `.playthrough/`.
+file's boot script and Studio log in `.playthrough/work/`.
 
 ## A spec file "did not run"
 

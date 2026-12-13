@@ -12,8 +12,8 @@
 --   retries = 0                        # times a failed spec file runs again
 --   coverage = ["src"]                 # what --coverage measures
 --   coverageThreshold = 0              # --coverage fails the run below this percentage
---   coverageDir = "coverage"           # where lcov.info and index.html are written
---   report = "playthrough-report"      # where the HTML report is written
+--   coverageDir = "coverage"           # where the coverage report goes (default: coverage in the report)
+--   report = ".playthrough"            # where the HTML report is written
 
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
@@ -32,7 +32,7 @@ export type Config = {
 	studio: string?,
 	coverage: { string },
 	coverageThreshold: number,
-	coverageDir: string,
+	coverageDir: string?, -- nil: the coverage folder inside the report
 	report: string,
 }
 
@@ -50,8 +50,8 @@ local DEFAULTS: Config = {
 	studio = nil,
 	coverage = { "src" },
 	coverageThreshold = 0,
-	coverageDir = "coverage",
-	report = "playthrough-report",
+	coverageDir = nil,
+	report = ".playthrough",
 }
 
 local KINDS: { [string]: string } = {

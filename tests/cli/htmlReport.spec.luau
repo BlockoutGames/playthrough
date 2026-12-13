@@ -8,7 +8,7 @@ local page = require("../../packages/cli/src/report/page")
 local site = require("../../packages/cli/src/report/site")
 local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough.describe
 
-local FOLDER = ".playthrough/test-report"
+local FOLDER = ".playthrough/work/test-report"
 
 local function result(file: string, statuses: { string }, extra: any?): any
 	local tests = {}

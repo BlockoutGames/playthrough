@@ -64,8 +64,11 @@ return {
 		local elapsed = os.clock() - started
 		local code = outputs.finish(results, parsed, elapsed, "unit")
 		local hits: Protocol.Coverage = globals[Protocol.COVERAGE_GLOBAL] or {}
+		local coverageIndex: string? = nil
 		if measuring then
-			if not coverageReport.write(prepared, hits, settings) and code == 0 then
+			local met, index = coverageReport.write(prepared, hits, settings, reportFolder, "unit")
+			coverageIndex = index
+			if not met and code == 0 then
 				code = 1
 			end
 		end
@@ -77,6 +80,7 @@ return {
 			hits,
 			settings.coverageThreshold
 		)
+		doc.coverageSite = coverageIndex
 		local index = site.write(reportFolder, doc)
 		print(`\n  Report: {index} (open it with playthrough show-report)`)
 		return code

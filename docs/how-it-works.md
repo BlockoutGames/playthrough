@@ -21,7 +21,7 @@ and the result's shape.
 
 ## 1. Building the test place
 
-`place.luau` builds the game with the project's own Rojo project into `.playthrough/game.rbxl`,
+`place.luau` builds the game with the project's own Rojo project into `.playthrough/work/game.rbxl`,
 then builds a second, tiny Rojo project that mounts the spec folder and the runtime at their
 project paths, and puts the result in `ReplicatedStorage.Playthrough.Root`. Because the
 relative paths are the same, `require("../DevPackages/Playthrough")` in a spec resolves in
@@ -30,7 +30,7 @@ Roblox exactly as it does on disk.
 It adds two short scripts: `PlaythroughServer` in `ServerScriptService` and
 `PlaythroughClient` in `StarterPlayerScripts`. Each requires the runtime and calls `runServer`
 or `runClient`. A module, `ReplicatedStorage.Playthrough.DataStores`, hands the game the
-session's in-memory DataStores ([Saves](api.md#saves)). The result is `.playthrough/test.rbxl`, and each worker gets its own copy,
+session's in-memory DataStores ([Saves](api.md#saves)). The result is `.playthrough/work/test.rbxl`, and each worker gets its own copy,
 because Studio locks a place file it has open.
 
 ## 2. Starting Studio

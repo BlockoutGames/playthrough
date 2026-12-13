@@ -203,8 +203,11 @@ return {
 			fs.writeFile(traceReport.FILE, page)
 			print(`\n  Trace of each failed test: {traceReport.FILE}`)
 		end
+		local coverageIndex: string? = nil
 		if measuring then
-			if not coverageReport.write(prepared, hits, settings) and code == 0 then
+			local met, index = coverageReport.write(prepared, hits, settings, reportFolder, "end-to-end")
+			coverageIndex = index
+			if not met and code == 0 then
 				code = 1
 			end
 		end
@@ -216,6 +219,7 @@ return {
 			hits,
 			settings.coverageThreshold
 		)
+		doc.coverageSite = coverageIndex
 		local index = site.write(reportFolder, doc)
 		print(`\n  Report: {index} (open it with playthrough show-report)`)
 		return code

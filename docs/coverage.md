@@ -21,12 +21,22 @@ Coverage
   All files                     90.1%      15/17      19/25  164/182 lines
 ```
 
-and writes two files to `coverage/`:
+and writes the coverage report to `.playthrough/coverage/`, the Coverage tab of the
+[HTML report](report.md):
 
-| File          | For                                                                              |
-| ------------- | -------------------------------------------------------------------------------- |
-| `lcov.info`   | The standard format: Codecov, Coveralls, SonarQube, and editor gutters such as VS Code's **Coverage Gutters** read it. |
-| `index.html`  | A page to read in a browser: files worst first, each file's source with the lines that ran in green and those that did not in red, and how many times each ran. |
+| File                    | For                                                                    |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `index.html`            | The overview: lines, functions and branches with their change since the last run, the trend over the last 30 runs, a comparison with any earlier run (the files that went up, down, appeared or went away), how files spread across coverage, the biggest gaps, and the folders. |
+| `files.html`            | Every file in one table, sortable by any column and filtered as you type. |
+| `<folder>/index.html`   | Each folder: its totals and change, and what is in it.                |
+| `<folder>/<file>.html`  | Each file: its functions and how often each was called, and its highlighted source with every line marked run, not run, or run with a branch arm never taken, how many times it ran, and each `if`'s arms. `n` and `p` step through the lines not run. |
+| `lcov.info`             | The standard format: Codecov, Coveralls, SonarQube, and editor gutters read it. |
+| `cobertura.xml`         | Cobertura: GitLab, Azure DevOps and Jenkins coverage views read it.     |
+| `coverage-summary.json` | Istanbul's summary: totals per file, for badges and bots.             |
+| `summary.md`            | The totals and what changed since the last run, in Markdown, for a pull request comment. |
+
+The pages open straight from disk. `_playthrough/` beside them holds their style, script and the
+run history; keep the folder between runs for the trend and the comparison to grow.
 
 ## What is measured
 
@@ -49,7 +59,7 @@ reads `-`. The two sides of `and`/`or` and of an if-expression are not counted y
 ```toml
 coverage = ["src/shared", "src/server"]
 coverageThreshold = 80     # a run with --coverage below 80% exits with 1
-coverageDir = "coverage"
+coverageDir = "coverage"   # optional: the report somewhere other than .playthrough/coverage
 ```
 
 The threshold applies to the total. The test results still decide the exit code first: a
@@ -57,8 +67,8 @@ failing test exits with 1 whatever the coverage.
 
 ## In CI
 
-Upload `coverage/lcov.info` to your coverage service, or keep `coverage/` as an artifact so the
-HTML page is a click away from the run:
+Upload `.playthrough/coverage/lcov.info` to your coverage service, or keep `.playthrough/` as an
+artifact so the report is a click away from the run:
 
 ```yaml
 - run: playthrough test --coverage --junit unit.xml
@@ -77,7 +87,7 @@ string interpolation included) and puts a counter before it **on the same line**
 numbers in errors and failure reports do not move. Your files are never changed:
 
 - `playthrough test` loads the instrumented copy in place of the file.
-- `playthrough run` swaps the source of each script in the test place (`.playthrough/test.rbxl`),
+- `playthrough run` swaps the source of each script in the test place (`.playthrough/work/test.rbxl`),
   using Rojo's sourcemap to find which script came from which file. At the end of each spec
   file the server collects its own counters and asks every player still in the test for theirs.
 

@@ -16,8 +16,8 @@ workers = 1                         # Studio instances run side by side
 retries = 0                         # times a failed spec file runs again (0 to 5)
 coverage = ["src"]                  # what --coverage measures
 coverageThreshold = 0               # --coverage fails the run below this percentage
-coverageDir = "coverage"            # where lcov.info and index.html are written
-report = "playthrough-report"       # where the HTML report is written
+# coverageDir = "coverage"          # the coverage report elsewhere than .playthrough/coverage
+report = ".playthrough"             # where the HTML report is written
 # studio = "C:/path/to/RobloxStudioBeta.exe"   # only to pin a Studio build
 ```
 
@@ -51,12 +51,14 @@ spec folder and the runtime apart: neither may sit inside the other.
 ### `coverage`, `coverageThreshold`, `coverageDir`
 
 What `--coverage` measures, the total below which it fails the run, and where it writes its
-reports. See [Coverage](coverage.md).
+report: by default `coverage/` inside the report folder, where the HTML report's Coverage tab
+opens it. See [Coverage](coverage.md).
 
 ### `report`
 
-The folder for the [HTML report](report.md) and its history. Keep it between runs for the
-trend to grow. `--report <folder>` overrides it for one run.
+The folder for the [HTML report](report.md), its history and the coverage report (default
+`.playthrough`, which also holds Playthrough's working files in `work/`). Keep it between runs for
+the trend to grow. `--report <folder>` overrides it for one run.
 
 ## Spec options
 
@@ -66,7 +68,7 @@ Each spec file sets its own options in `Playthrough.spec(options, body)`: `clien
 
 ## What the runner adds to the test place
 
-Only in `.playthrough/test.rbxl`, never in your project:
+Only in `.playthrough/work/test.rbxl`, never in your project:
 
 | Instance                                      | Is                                                    |
 | --------------------------------------------- | ----------------------------------------------------- |

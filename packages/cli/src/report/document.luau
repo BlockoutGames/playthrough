@@ -29,6 +29,7 @@ export type Document = {
 	shards: number, -- how many runs were merged into this one
 	results: { Protocol.FileResult },
 	coverage: Coverage?,
+	coverageSite: string?, -- the coverage report's index, relative to the report folder
 }
 
 -- The results without their raw coverage, which the document keeps once for the whole run.
@@ -101,6 +102,7 @@ function document.merge(documents: { Document }): Document
 		shards = 0,
 		results = {},
 		coverage = nil,
+		coverageSite = first.coverageSite,
 	}
 	local hits: Protocol.Coverage = {}
 	for _, each in documents do

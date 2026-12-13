@@ -18,7 +18,7 @@ playthrough test                     # unit specs, seconds; run these first
 playthrough run                      # every e2e spec, one Studio session per file
 playthrough run shop --grep "buys"   # files whose path contains "shop", tests whose name contains "buys"
 playthrough run --json results.json  # every result, with each failure's screen, as JSON
-playthrough test --coverage          # also: coverage table, coverage/lcov.info, coverage/index.html
+playthrough test --coverage          # also: coverage table, .playthrough/coverage/ (lcov.info, index.html)
 playthrough doctor                   # what is missing (Studio, Rojo, project, runtime)
 ```
 
@@ -93,8 +93,8 @@ before changing anything:
 - Unsure what led there: run again with `--trace` and read `.playthrough/trace.html`, every
   command of the failed test with the screen after each.
 - "did not run": the spec failed to load or Studio quit. Run again with `--keep` and read
-  `.playthrough/` for the boot script and Studio's log.
-- A test that fails only sometimes: `playthrough-report/data/history.json` holds each test's
+  `.playthrough/work/` for the boot script and Studio's log.
+- A test that fails only sometimes: `.playthrough/data/history.json` holds each test's
   status in the last 30 runs. Point the person at `playthrough show-report` (Insights) to see it.
 
 Fix the game when the game is wrong; fix the test only when the test is wrong. Do not loosen an

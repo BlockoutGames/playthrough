@@ -49,6 +49,24 @@ function paths.segments(path: string): { string }
 	return list
 end
 
+-- The path from the folder `from` to `to`, as an href: paths.relative("a/b", "a/c.html") is
+-- "../c.html". shortcut: paths on two Windows drives have no relative path; this assumes one.
+function paths.relative(from: string, to: string): string
+	local a, b = paths.segments(paths.absolute(from)), paths.segments(paths.absolute(to))
+	local common = 0
+	while common < #a and common < #b and a[common + 1] == b[common + 1] do
+		common += 1
+	end
+	local out = {}
+	for _ = common + 1, #a do
+		table.insert(out, "..")
+	end
+	for index = common + 1, #b do
+		table.insert(out, b[index])
+	end
+	return table.concat(out, "/")
+end
+
 -- The name Rojo gives a file's instance: the file name without .luau / .lua.
 function paths.instanceName(fileName: string): string
 	return (string.gsub(fileName, "%.luau?$", ""))

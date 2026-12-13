@@ -133,7 +133,7 @@ fs.writeFile(touch, "saved")
 local changed = get(`/api/changes?since={before and before.version or 0}`)
 fs.removeFile(touch)
 local watched = changed ~= nil and table.find(changed.files, "src/plugincheck-touch.txt") ~= nil
-local reportData = `{DEMO}/playthrough-report/data/end-to-end.json`
+local reportData = `{DEMO}/.playthrough/data/end-to-end.json`
 -- serve wrote the report of the plugin's last run (the single test) while Studio ran.
 local reported = fs.isFile(reportData)
 	and (fs.metadata(reportData).modifiedAt :: any).unixTimestamp >= startedAt

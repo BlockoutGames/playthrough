@@ -39,7 +39,7 @@ playthrough init
 ```
 
 This writes `playthrough.toml` with the defaults written out, an example spec at
-`e2e/Example.e2e.luau`, and `.playthrough/` in `.gitignore` (the folder the runner builds in).
+`e2e/Example.e2e.luau`, and `.playthrough/` in `.gitignore` (the report, and the folder Playthrough builds in).
 Then check that everything a run needs is there:
 
 ```bash

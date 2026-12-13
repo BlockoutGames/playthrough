@@ -4,6 +4,7 @@
 -- data file; runs of the same kind are merged, and the result is written as a report of its own.
 
 local args = require("../util/args")
+local coverageReport = require("../coverage/report")
 local config = require("../project/config")
 local document = require("../report/document")
 local history = require("../report/history")
@@ -18,7 +19,8 @@ return {
 		if #parsed.positional == 0 then
 			error("name the reports to merge: playthrough merge-reports shard-1 shard-2", 0)
 		end
-		local folder = args.text(parsed, "report") or config.load(args.text(parsed, "config")).report
+		local settings = config.load(args.text(parsed, "config"))
+		local folder = args.text(parsed, "report") or settings.report
 		local byKind: { [string]: { document.Document } } = {}
 		local kinds = {}
 		for _, path in parsed.positional do
@@ -40,6 +42,23 @@ return {
 		local index = ""
 		for _, kind in kinds do
 			local merged = document.merge(byKind[kind])
+			-- The merged coverage gets a coverage report of its own, from the sources the runs kept.
+			local result = document.summary(merged)
+			if result and merged.coverage then
+				local sources = merged.coverage.sources
+				merged.coverageSite = coverageReport.files(
+					result,
+					settings,
+					folder,
+					kind,
+					merged.startedAt,
+					function(file)
+						return sources[file]
+					end
+				)
+			else
+				merged.coverageSite = nil
+			end
 			index = site.write(folder, merged)
 			local entry = history.entry(merged.startedAt, merged.seconds, merged.results)
 			print(

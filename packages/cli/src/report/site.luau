@@ -21,7 +21,8 @@ local function decode(file: string): (boolean, any)
 	return pcall(serde.decode, "json" :: "json", fs.readFile(file))
 end
 
-local function project(): string
+-- The project's name: its folder's.
+function site.project(): string
 	return string.match(process.cwd, "([^/\\]+)[/\\]*$") or "Playthrough"
 end
 
@@ -59,7 +60,7 @@ end
 -- Writes index.html from what the folder holds; returns its path.
 function site.render(folder: string): string
 	local index = paths.join(folder, "index.html")
-	fs.writeFile(index, page.html(project(), site.runs(folder), site.history(folder)))
+	fs.writeFile(index, page.html(site.project(), site.runs(folder), site.history(folder)))
 	return index
 end
 

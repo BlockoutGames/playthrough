@@ -1,14 +1,15 @@
 # The HTML report
 
 Every `playthrough run` and `playthrough test` writes an HTML report of the run to
-`playthrough-report/`. Open it with:
+`.playthrough/`, with `index.html` at the top. Open it with:
 
 ```bash
 playthrough show-report
 ```
 
-The report is one self-contained page. It works offline and opens straight from disk, with no
-server, so you can attach it to a CI run or send it to someone as a single file.
+The report page is self-contained: it works offline and opens straight from disk, with no server,
+so you can attach it to a CI run or send it to someone as a single file. A run with `--coverage`
+adds the [coverage report](coverage.md) beside it, opened from the Coverage tab.
 
 ## What it shows
 
@@ -52,15 +53,18 @@ left it.
 report shows both, with a switch at the top. Each keeps its own history.
 
 ```text
-playthrough-report/
+.playthrough/
   index.html            the report
+  coverage/             the coverage report of the last run with --coverage
+  trace.html            each failed test's commands and screens, with --trace
   data/end-to-end.json  the latest playthrough run
   data/unit.json        the latest playthrough test
   data/history.json     the last 30 runs of each
+  work/                 what Playthrough builds and runs from: test places, boot scripts, logs
 ```
 
-The history is kept for as long as the folder is, so keep `playthrough-report/` between runs for
-the trend to grow. `playthrough init` adds the folder to `.gitignore`.
+The history is kept for as long as the folder is, so keep `.playthrough/` between runs for the
+trend to grow. `playthrough init` adds the folder to `.gitignore`.
 
 To write the report somewhere else, use `report = "folder"` in `playthrough.toml`, or `--report
 <folder>` on `run`, `test` and `merge-reports`.

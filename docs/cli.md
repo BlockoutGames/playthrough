@@ -45,8 +45,8 @@ playthrough run --junit results.xml --json results.json
 | `--studio <path>`  | the newest installed Studio   | Use this Studio executable.                                 |
 | `--config <file>`  | `playthrough.toml`            | Read this config file.                                      |
 | `--trace`          |                               | Trace every spec: a failed test's commands and screens, in the [report](report.md) and `.playthrough/trace.html`. |
-| `--report <folder>` | `report` in the config, or `playthrough-report` | Where the [HTML report](report.md) is written. |
-| `--keep`           |                               | Keep each spec's boot script and Studio log in `.playthrough/`. |
+| `--report <folder>` | `report` in the config, or `.playthrough` | Where the [HTML report](report.md) is written. |
+| `--keep`           |                               | Keep each spec's boot script and Studio log in `.playthrough/work/`. |
 
 Each worker needs its own Studio window and memory (about 1 to 2 GB per session with its
 players). Two to four workers suit most machines.
@@ -82,7 +82,7 @@ and fixed instead of retried forever.
 
 Colour follows `NO_COLOR` and `FORCE_COLOR`.
 
-Every run also writes the [HTML report](report.md) to `playthrough-report/`, with each test's
+Every run also writes the [HTML report](report.md) to `.playthrough/`, with each test's
 error, screen, steps, trace and logs, the coverage, and the trend over recent runs. Open it with
 `playthrough show-report`.
 
@@ -151,14 +151,14 @@ bodies need the real game.
 
 ## `playthrough show-report`
 
-Opens the [HTML report](report.md) in the default browser: the report in `playthrough-report/`,
+Opens the [HTML report](report.md) in the default browser: the report in `.playthrough/`,
 or the folder you name (`playthrough show-report shards/merged`). The page needs no server.
 
 ## `playthrough merge-reports`
 
 Joins the reports of several runs, such as the shards of a CI job, into one: their results side
 by side and their coverage added up. Each path is a report folder, a folder holding report
-folders, or a `data/*.json` file. The result goes to `playthrough-report/`, or to `--report
+folders, or a `data/*.json` file. The result goes to `.playthrough/`, or to `--report
 <folder>`. It exits 0 even when a merged run failed, because each shard's own job reports its
 failures. See [Merging reports](report.md#shards-merging-reports).
 
@@ -176,7 +176,7 @@ It runs until stopped with Ctrl+C. Options: `--config`, `--port`.
 ## `playthrough init`
 
 Writes `playthrough.toml` (every default written out), `e2e/Example.e2e.luau`, adds
-`.playthrough/` and `coverage/` to `.gitignore`, and installs the agent skill in
+`.playthrough/` to `.gitignore`, and installs the agent skill in
 `.agents/skills/` and `.claude/skills/` when the project has those folders ([AI agents](ai.md)).
 Files that exist are left alone.
 

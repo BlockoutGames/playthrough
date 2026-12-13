@@ -37,7 +37,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: coverage
-          path: coverage/
+          path: .playthrough/coverage/
 
   selftest:
     # Set the repository variable STUDIO_RUNNER to "true" once a runner labelled "studio" is set up.
@@ -61,4 +61,5 @@ jobs:
           name: selftest
           path: |
             build/selftest.xml
-            fixtures/demo/coverage/
+            fixtures/demo/.playthrough/
+            !fixtures/demo/.playthrough/work/

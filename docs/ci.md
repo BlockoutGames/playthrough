@@ -28,8 +28,8 @@ jobs:
         with:
           name: unit-report
           path: |
-            playthrough-report/
-            coverage/
+            .playthrough/
+            !.playthrough/work/
 ```
 
 | Input               | Default  | Meaning                                                      |
@@ -50,7 +50,8 @@ Inside GitHub Actions, Playthrough adds two things by itself:
 - **A job summary.** The totals and a table of failures, and with `--coverage` the coverage
   total and the files below 100%, on the job's summary page.
 
-Upload `playthrough-report/` as an artifact to keep the [HTML report](report.md) of each run.
+Upload `.playthrough/` as an artifact to keep the [HTML report](report.md) of each run, without
+`.playthrough/work/` (the test places Playthrough built, which are large).
 Download it and open `index.html`, or run `playthrough show-report <folder>`. JUnit (`--junit`) and
 JSON (`--json`) files are still written for any other tool.
 
@@ -153,8 +154,8 @@ jobs:
           path: |
             playthrough.xml
             playthrough.json
-            playthrough-report/
-            coverage/
+            .playthrough/
+            !.playthrough/work/
 ```
 
 The JUnit file works with any test-report action that reads JUnit, if you want results shown on
@@ -191,7 +192,9 @@ adds up there too:
         if: always()
         with:
           name: report-${{ matrix.shard }}
-          path: playthrough-report/
+          path: |
+            .playthrough/
+            !.playthrough/work/
 
   report:
     needs: e2e
@@ -211,7 +214,7 @@ adds up there too:
           path: merged/
 ```
 
-To use Codecov or Coveralls instead, upload each shard's `coverage/lcov.info`. They merge the
+To use Codecov or Coveralls instead, upload each shard's `.playthrough/coverage/lcov.info`. They merge the
 uploads of one commit.
 
 ## Keep forks off your runner

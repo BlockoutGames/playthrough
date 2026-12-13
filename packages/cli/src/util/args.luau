@@ -45,7 +45,7 @@ args.OPTIONS = {
 		value = "folder",
 		description = "Write the HTML report here (default playthrough-report, or report in playthrough.toml)",
 	},
-	{ name = "keep", description = "Keep each spec's Studio log in .playthrough/" },
+	{ name = "keep", description = "Keep each spec's Studio log in .playthrough/work/" },
 	{ name = "port", value = "n", description = "The port serve listens on, on localhost (default 34873)" },
 	{ name = "runner", description = "Also check this machine as a CI runner for Studio (doctor)" },
 	{ name = "help", description = "Show the help" },

@@ -9,9 +9,3 @@ sourcemap.json
 *.rbxm
 !fixtures/**/*.rbxm
 .env
-/coverage/
-/fixtures/demo/coverage/
-/fixtures/jest/coverage/
-/playthrough-report/
-/fixtures/demo/playthrough-report/
-/fixtures/jest/playthrough-report/

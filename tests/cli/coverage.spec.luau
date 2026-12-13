@@ -1,7 +1,6 @@
 --!strict
 local Playthrough = require("../../packages/runtime/src")
 local Protocol = require("../../packages/runtime/src/Shared/Protocol")
-local html = require("../../packages/cli/src/coverage/html")
 local instrument = require("../../packages/cli/src/coverage/instrument")
 local lcov = require("../../packages/cli/src/coverage/lcov")
 local lexer = require("../../packages/cli/src/coverage/lexer")
@@ -299,17 +298,6 @@ return Playthrough.spec(function()
 			expect(lcov.write(result)).toContain(
 				"BRDA:1,1,0,2\nBRDA:1,1,1,0\nBRDA:4,2,0,-\nBRDA:4,2,1,-\nBRF:4\nBRH:1\nDA:1,2"
 			)
-		end)
-
-		test("the HTML report escapes source and marks lines", function()
-			local page = html.write(built(), function(file)
-				return if file == "src/A.luau" then "local a = '<b>'\nx()\ny()\n\nz()" else nil
-			end)
-			expect(page).toContain("&lt;b&gt;")
-			expect(page).never.toContain("'<b>'")
-			expect(page).toContain('class="hit"')
-			expect(page).toContain('class="miss"')
-			expect(page).toContain("The source could not be read.")
 		end)
 
 		test("coverage survives the trip through Roblox's JSON and merges", function()
