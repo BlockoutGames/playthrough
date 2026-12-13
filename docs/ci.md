@@ -75,6 +75,25 @@ sleep and the screen saver's lock. `-DryRun` shows each step without changing an
 because it stores the password (Microsoft's
 [Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon) does it safely).
 
+On macOS, [`runner/setup.sh`](../runner/setup.sh) does the same. Install Roblox Studio in
+`/Applications` and sign in with the CI account. Then sign in to the Mac's desktop as the user
+the runner will run as, and run this from Terminal there (no sudo; it refuses to run as root):
+
+```bash
+bash runner/setup.sh --url https://github.com/you/your-game --token <registration token>
+```
+
+It checks that Studio is installed, installs Rokit if it is missing, downloads the runner to
+`~/actions-runner` (which must be yours, mode 700 and with no access control entries; it stops if
+an existing folder is not) and registers it with the label `studio`. It adds a LaunchAgent
+(`com.playthrough.runner`) that starts the runner in your desktop session at every login, under
+`caffeinate` so the Mac stays awake while it runs; a launch daemon would run outside the desktop,
+where Studio cannot open. It changes no power or lock settings: it prints the `pmset` commands
+and Lock Screen settings to change yourself. `--dry-run`, `--labels`, `--runner-folder` and
+`--task-name` work as on Windows. Automatic login (System Settings > Users & Groups, with
+FileVault off) stays a manual step. Watch the first job: if macOS asks to allow Roblox Studio
+anything, allow it, since nobody will be there to answer later.
+
 Then make `playthrough doctor --runner` the first step of the e2e job: it fails the job early,
 with the reason, when the runner has no desktop session or a tool is missing.
 

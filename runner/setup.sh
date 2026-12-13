@@ -1,0 +1,312 @@
+#!/usr/bin/env bash
+# Turns this Mac into a GitHub Actions runner for Playthrough's end-to-end specs.
+#
+# Run it once, signed in to this Mac's desktop as the user the runner will run as (the one
+# signed in to Roblox Studio), from Terminal in that session. It needs no admin rights and
+# never uses sudo. It:
+#
+#   1. checks that Roblox Studio is installed in /Applications (install it and sign in first);
+#   2. installs Rokit for this user when it is missing;
+#   3. downloads the GitHub Actions runner into --runner-folder and registers it with --url and
+#      --token, labelled --labels, NOT as a launch daemon: a daemon runs outside the desktop
+#      session, where Studio cannot open its windows;
+#   4. adds a LaunchAgent, --task-name, that starts the runner whenever this user logs in, under
+#      caffeinate so the Mac stays awake while it runs, and starts it now;
+#   5. prints the power and lock settings to change by hand: it does not change them itself.
+#
+# Automatic login after a restart stores the password, so it is left to you: see docs/ci.md.
+# --dry-run prints every step without changing anything.
+#
+# Options:
+#   --url <url>             The repository (or organization) the runner serves. Required.
+#   --token <token>         A registration token: the repository's Settings > Actions > Runners >
+#                           New self-hosted runner. Required.
+#   --labels <a,b>          Labels a workflow selects the runner by. Default: studio
+#   --runner-folder <path>  Where the runner goes. Default: ~/actions-runner
+#   --task-name <label>     The LaunchAgent's label. Default: com.playthrough.runner
+#   --dry-run               Print every step without changing anything.
+#
+# Examples:
+#   bash setup.sh --url https://github.com/you/your-game --token AAAA...
+#   bash setup.sh --url https://github.com/you/your-game --token AAAA... --labels studio,gpu --dry-run
+
+set -euo pipefail
+
+url=""
+token=""
+# Labels a workflow selects the runner by: runs-on: [self-hosted, studio]
+labels="studio"
+runner_folder="$HOME/actions-runner"
+task_name="com.playthrough.runner"
+dry_run=0
+
+fail() {
+	printf 'error: %s\n' "$*" >&2
+	exit 1
+}
+
+step() {
+	printf '==> %s\n' "$*"
+}
+
+note() {
+	printf '    %s\n' "$*"
+}
+
+# Runs the command after the description, or with --dry-run only says what it would do.
+change() {
+	local description=$1
+	shift
+	if [ "$dry_run" = 1 ]; then
+		note "would $description"
+	else
+		note "$description"
+		"$@"
+	fi
+}
+
+# The download URL of the newest release asset of a GitHub repository whose URL matches $2.
+latest_asset() {
+	local release found
+	release=$(curl -fsSL -H "User-Agent: playthrough-runner-setup" "https://api.github.com/repos/$1/releases/latest") ||
+		fail "could not read the latest release of $1 from GitHub"
+	found=$(printf '%s\n' "$release" | grep -o '"browser_download_url": *"[^"]*"' |
+		sed 's/^.*"\(https:[^"]*\)"$/\1/' | grep -E "$2" | head -n 1) || true
+	[ -n "$found" ] || fail "no release asset of $1 matches $2"
+	printf '%s\n' "$found"
+}
+
+while [ $# -gt 0 ]; do
+	case $1 in
+		--url | --token | --labels | --runner-folder | --task-name)
+			[ $# -ge 2 ] || fail "$1 needs a value"
+			case $1 in
+				--url) url=$2 ;;
+				--token) token=$2 ;;
+				--labels) labels=$2 ;;
+				--runner-folder) runner_folder=$2 ;;
+				--task-name) task_name=$2 ;;
+			esac
+			shift 2
+			;;
+		--dry-run)
+			dry_run=1
+			shift
+			;;
+		-h | --help)
+			sed -n '2,/^$/p' "$0" | sed 's/^#//; s/^ //'
+			exit 0
+			;;
+		*) fail "unknown option $1 (see --help)" ;;
+	esac
+done
+
+# Checked here, before anything changes, so a bad value never leaves a half-made runner.
+url_pattern='^https://[^/[:space:]]+/[^/[:space:]]+(/[^/[:space:]]+)?/?$'
+token_pattern='^[A-Za-z0-9_-]+$'
+labels_pattern='^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$'
+name_pattern='^[A-Za-z0-9._-]+$'
+[ -n "$url" ] || fail "--url is required: https://github.com/you/your-game"
+[ -n "$token" ] || fail "--token is required: the repository's Settings > Actions > Runners > New self-hosted runner"
+[[ $url =~ $url_pattern ]] || fail "--url must look like https://github.com/you/your-game, not $url"
+[[ $token =~ $token_pattern ]] || fail "--token must be letters and digits only, as GitHub gives it"
+[[ $labels =~ $labels_pattern ]] || fail "--labels must be names separated by commas, such as studio,gpu"
+[[ $task_name =~ $name_pattern ]] || fail "--task-name must be letters, digits, dots, dashes or underscores, such as com.playthrough.runner"
+while [ "$runner_folder" != "/" ] && [ "${runner_folder%/}" != "$runner_folder" ]; do
+	runner_folder=${runner_folder%/}
+done
+case $runner_folder in
+	/*) ;;
+	*) fail "--runner-folder must be a full path, such as $HOME/actions-runner" ;;
+esac
+# The folder goes into the LaunchAgent's XML as is.
+case $runner_folder in
+	*[\&\<]*) fail "--runner-folder must not contain & or <" ;;
+esac
+
+[ "$(uname -s)" = Darwin ] || fail "this script is for macOS; on Windows, run runner/setup.ps1"
+uid=$(id -u)
+user=$(id -un)
+[ "$uid" != 0 ] || fail "run this as the user the runner will run as, without sudo: a runner run as root has no desktop session"
+# Studio needs the desktop: the LaunchAgent can only load into the session of the user at the screen.
+console_user=$(stat -f %Su /dev/console)
+[ "$console_user" = "$user" ] ||
+	fail "$user is not signed in at this Mac's screen ($console_user is). Sign in to the desktop as $user and run this from Terminal there."
+
+# Apple silicon reports x86_64 under Rosetta, so ask the hardware, not uname -m.
+if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then
+	runner_arch=arm64
+	rokit_arch=aarch64
+else
+	runner_arch=x64
+	rokit_arch=x86_64
+fi
+runner_name=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
+plist="$HOME/Library/LaunchAgents/$task_name.plist"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+step "Roblox Studio for $user"
+studio=""
+for candidate in /Applications/RobloxStudio.app/Contents/MacOS/RobloxStudio /Applications/RobloxStudio.app/Contents/MacOS/RobloxStudioBeta; do
+	if [ -x "$candidate" ]; then
+		studio=$candidate
+		break
+	fi
+done
+[ -n "$studio" ] ||
+	fail "Roblox Studio is not installed in /Applications. Install it from https://create.roblox.com, sign in with the CI account, then run this again."
+note "found $studio"
+note "sign in to Studio with the CI account if you have not: Playthrough cannot check it"
+
+install_rokit() {
+	local asset
+	asset=$(latest_asset rojo-rbx/rokit "macos-$rokit_arch[.]zip\$")
+	curl -fsSL -o "$tmp/rokit.zip" "$asset"
+	unzip -q -o "$tmp/rokit.zip" -d "$tmp/rokit"
+	"$tmp/rokit/rokit" self-install
+}
+
+step "Rokit"
+if command -v rokit >/dev/null 2>&1 || [ -x "$HOME/.rokit/bin/rokit" ]; then
+	note "already installed"
+else
+	change "download Rokit's latest release and run rokit self-install" install_rokit
+fi
+# launchd starts the runner with a bare PATH. config.sh saves this PATH in the runner's .path,
+# which jobs get, so rokit and the tools it installs are found there.
+case ":$PATH:" in
+	*":$HOME/.rokit/bin:"*) ;;
+	*) PATH="$HOME/.rokit/bin:$PATH" ;;
+esac
+export PATH
+
+create_runner_folder() {
+	(umask 077 && mkdir -p -- "$runner_folder") ||
+		fail "could not create $runner_folder. Pass --runner-folder with a folder $user can create (the default is ~/actions-runner); this script does not use sudo."
+}
+
+# Only this user (and root) can have put anything inside a folder that passes, so nobody else
+# can change run.sh, which the LaunchAgent starts. The folder is never repaired: an open one is
+# refused, because someone may already have changed what is in it.
+check_runner_folder() {
+	local why="" owner mode
+	if [ -L "$runner_folder" ]; then
+		why="it is a symbolic link"
+	elif [ ! -d "$runner_folder" ]; then
+		why="it is not a folder"
+	else
+		owner=$(stat -f %u "$runner_folder")
+		mode=$(stat -f %Lp "$runner_folder")
+		if [ "$owner" != "$uid" ] && [ "$owner" != 0 ]; then
+			why="it belongs to $(stat -f %Su "$runner_folder"), not $user"
+		elif [ $((8#$mode & 8#077)) -ne 0 ]; then
+			why="its mode is $mode, so other accounts have access (it must be 700)"
+		elif [ -n "$(ls -led "$runner_folder" | tail -n +2)" ]; then
+			why="it has access control entries (ls -led shows them)"
+		fi
+	fi
+	[ -z "$why" ] ||
+		fail "$runner_folder cannot be used: $why. Delete it, or pass --runner-folder with a new folder, then run this again."
+	note "$runner_folder is open only to $user"
+}
+
+step "Runner folder $runner_folder"
+if [ -e "$runner_folder" ] || [ -L "$runner_folder" ]; then
+	check_runner_folder
+else
+	change "create $runner_folder, open only to $user (mode 700)" create_runner_folder
+	# Also catches another account making the folder first.
+	if [ "$dry_run" != 1 ]; then
+		check_runner_folder
+	fi
+fi
+
+install_runner() {
+	local asset
+	asset=$(latest_asset actions/runner "/actions-runner-osx-$runner_arch-[0-9.]+[.]tar[.]gz\$")
+	curl -fsSL -o "$tmp/actions-runner.tar.gz" "$asset"
+	tar -xzf "$tmp/actions-runner.tar.gz" -C "$runner_folder"
+}
+
+register_runner() {
+	(cd "$runner_folder" && ./config.sh --unattended --url "$url" --token "$token" --labels "$labels" \
+		--name "$runner_name" --work _work --replace) ||
+		fail "config.sh failed; its output above says why"
+}
+
+step "GitHub Actions runner in $runner_folder"
+if [ -f "$runner_folder/.runner" ]; then
+	note "already registered; to register again, run ./config.sh remove there first"
+else
+	change "download the latest runner for macOS $runner_arch" install_runner
+	# Not ./svc.sh install: the LaunchAgent below starts it, wrapped in caffeinate.
+	change "register it with $url as $runner_name, labelled $labels" register_runner
+fi
+
+# A LaunchAgent, not a LaunchDaemon: only an agent runs in the user's desktop (Aqua) session.
+# caffeinate keeps the Mac and its display awake for as long as the runner runs
+# (-s holds only on mains power). KeepAlive starts the runner again if it stops, once a minute.
+load_agent() {
+	local tries=0
+	mkdir -p "$HOME/Library/LaunchAgents"
+	cat >"$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>$task_name</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/caffeinate</string>
+		<string>-dis</string>
+		<string>$runner_folder/run.sh</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>$runner_folder</string>
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>60</integer>
+	<key>StandardOutPath</key>
+	<string>$runner_folder/launchd.log</string>
+	<key>StandardErrorPath</key>
+	<string>$runner_folder/launchd.log</string>
+</dict>
+</plist>
+EOF
+	plutil -lint -s "$plist" || fail "$plist is not a valid property list"
+	# Unload an older copy first; bootout returns before the job is gone, so wait for it.
+	launchctl bootout "gui/$uid/$task_name" 2>/dev/null || true
+	while launchctl print "gui/$uid/$task_name" >/dev/null 2>&1 && [ "$tries" -lt 10 ]; do
+		sleep 1
+		tries=$((tries + 1))
+	done
+	launchctl enable "gui/$uid/$task_name"
+	launchctl bootstrap "gui/$uid" "$plist" || fail "launchctl could not load $plist"
+}
+
+step "Start the runner at log in"
+change "add the LaunchAgent $task_name for $user ($plist), and start it" load_agent
+
+step "Keep the session open"
+note "the runner runs under caffeinate -dis: no idle sleep and no display sleep while it runs"
+note "this script does not change power or lock settings; set these yourself:"
+note "  sudo pmset -c sleep 0 displaysleep 0   (never sleep on mains power, even before the runner starts)"
+note "  sudo pmset -a autorestart 1            (start up again after a power failure)"
+note "  System Settings > Lock Screen: Start Screen Saver when inactive: Never"
+note "  System Settings > Lock Screen: Require password after screen saver begins or display is turned off: Never"
+
+printf '\n%s\n' "Done. Left to you:"
+printf '%s\n' "  - Automatic login, so the session (and the runner) comes back after a restart: docs/ci.md."
+printf '%s\n' "  - In the e2e workflow, a first step: playthrough doctor --runner"
+printf '%s\n' "  - Nobody uses this Mac's mouse or keyboard while jobs run: tests move the real pointer."
+printf '%s\n' "  - Watch the first job: if macOS asks to allow Roblox Studio anything, allow it, as nobody will be there to answer later."
+printf '%s\n' "  - The runner's output is in $runner_folder/launchd.log; to stop it: launchctl bootout gui/$uid/$task_name"

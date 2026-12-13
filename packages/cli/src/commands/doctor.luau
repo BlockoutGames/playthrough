@@ -56,9 +56,19 @@ return {
 			)
 		end
 		if parsed.flags.runner then
-			line(runner.session(process.os, process.env))
+			local manager: string? = nil
+			if process.os == "macos" then
+				local ok, result = pcall(process.exec, "launchctl", { "managername" })
+				manager = if ok and result.ok then (string.gsub(result.stdout, "%s+$", "")) else nil
+			end
+			line(runner.session(process.os, process.env, manager))
 			local rokit = pcall(process.exec, "rokit", { "--version" })
-			line(rokit, if rokit then "rokit" else "rokit is not installed (runner/setup.ps1 installs it)")
+			line(
+				rokit,
+				if rokit
+					then "rokit"
+					else `rokit is not installed (runner/{if process.os == "macos" then "setup.sh" else "setup.ps1"} installs it)`
+			)
 		end
 		print(if problems == 0 then "\nready to run" else `\n{problems} problem(s)`)
 		return if problems == 0 then 0 else 2
