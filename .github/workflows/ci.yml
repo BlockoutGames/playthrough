@@ -39,6 +39,23 @@ jobs:
           name: coverage
           path: .playthrough/coverage/
 
+  vscode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: packages/vscode/package-lock.json
+      - run: npm ci
+      - name: Types and tests
+        run: npm test
+
   selftest:
     # Set the repository variable STUDIO_RUNNER to "true" once a runner labelled "studio" is set up.
     if: vars.STUDIO_RUNNER == 'true' && github.event_name != 'pull_request'
