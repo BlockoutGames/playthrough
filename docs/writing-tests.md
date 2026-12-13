@@ -158,6 +158,13 @@ end)
 Arrange through the server, act and assert through the screen: tests stay fast, and still prove
 the path a player takes.
 
+## The world
+
+Players walk, use prompts and click things in the world, and so can a test:
+`client:moveTo(part)`, `client:triggerPrompt(prompt)` and `client:clickPart(part)`. Each fails with
+the reason a player could not do it (too far, off screen, behind a wall), so a failure points at
+the level, not at the test. See [The world](api.md#the-world).
+
 ## Running code on a client
 
 For something only a client knows, declare a client function at the top level of the spec file,

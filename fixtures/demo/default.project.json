@@ -3,14 +3,219 @@
 	"tree": {
 		"$className": "DataModel",
 		"TextChatService": {
-			"$properties": { "ChatVersion": "TextChatService" }
+			"$properties": {
+				"ChatVersion": "TextChatService"
+			}
+		},
+		"Workspace": {
+			"Baseplate": {
+				"$className": "Part",
+				"$properties": {
+					"Anchored": true,
+					"Size": [
+						256,
+						2,
+						256
+					],
+					"CFrame": {
+						"CFrame": {
+							"position": [
+								0,
+								-1,
+								0
+							],
+							"orientation": [
+								[
+									1,
+									0,
+									0
+								],
+								[
+									0,
+									1,
+									0
+								],
+								[
+									0,
+									0,
+									1
+								]
+							]
+						}
+					}
+				}
+			},
+			"Spawn": {
+				"$className": "SpawnLocation",
+				"$properties": {
+					"Anchored": true,
+					"Neutral": true,
+					"Size": [
+						6,
+						1,
+						6
+					],
+					"CFrame": {
+						"CFrame": {
+							"position": [
+								0,
+								0.5,
+								0
+							],
+							"orientation": [
+								[
+									1,
+									0,
+									0
+								],
+								[
+									0,
+									1,
+									0
+								],
+								[
+									0,
+									0,
+									1
+								]
+							]
+						}
+					}
+				}
+			},
+			"Kiosk": {
+				"$className": "Part",
+				"$properties": {
+					"Anchored": true,
+					"Size": [
+						4,
+						4,
+						4
+					],
+					"CFrame": {
+						"CFrame": {
+							"position": [
+								24,
+								2,
+								-24
+							],
+							"orientation": [
+								[
+									1,
+									0,
+									0
+								],
+								[
+									0,
+									1,
+									0
+								],
+								[
+									0,
+									0,
+									1
+								]
+							]
+						}
+					}
+				},
+				"Prompt": {
+					"$className": "ProximityPrompt",
+					"$properties": {
+						"ActionText": "Open",
+						"ObjectText": "Kiosk",
+						"HoldDuration": 0.5
+					}
+				}
+			},
+			"Button": {
+				"$className": "Part",
+				"$properties": {
+					"Anchored": true,
+					"Size": [
+						6,
+						6,
+						1
+					],
+					"CFrame": {
+						"CFrame": {
+							"position": [
+								0,
+								4,
+								-20
+							],
+							"orientation": [
+								[
+									1,
+									0,
+									0
+								],
+								[
+									0,
+									1,
+									0
+								],
+								[
+									0,
+									0,
+									1
+								]
+							]
+						}
+					}
+				},
+				"Detector": {
+					"$className": "ClickDetector"
+				}
+			},
+			"Hidden": {
+				"$className": "Part",
+				"$properties": {
+					"Anchored": true,
+					"Size": [
+						2,
+						2,
+						1
+					],
+					"CFrame": {
+						"CFrame": {
+							"position": [
+								0,
+								4,
+								-24
+							],
+							"orientation": [
+								[
+									1,
+									0,
+									0
+								],
+								[
+									0,
+									1,
+									0
+								],
+								[
+									0,
+									0,
+									1
+								]
+							]
+						}
+					}
+				}
+			}
 		},
 		"ServerScriptService": {
-			"Demo": { "$path": "src/server/Demo.server.luau" }
+			"Demo": {
+				"$path": "src/server/Demo.server.luau"
+			}
 		},
 		"StarterPlayer": {
 			"StarterPlayerScripts": {
-				"Demo": { "$path": "src/client/Demo.client.luau" }
+				"Demo": {
+					"$path": "src/client/Demo.client.luau"
+				}
 			}
 		}
 	}

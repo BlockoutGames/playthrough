@@ -55,6 +55,8 @@ end)
   earlier test's state. Use `beforeEach` for shared setup.
 - Several players: `Playthrough.spec({ clients = 2 }, ...)`, `session:client(2)`;
   `session:addClients(n)` for late joiners; `client:leave()`.
+- The world: `client:moveTo(part)`, `client:triggerPrompt(prompt)`, `client:clickPart(part)`.
+  To skip a walk, move the character on the server: `client.player.Character:PivotTo(cframe)`.
 - Network: `session:waitForRemoteEvent("Buy")` returns what a client sent;
   `client:remoteEvents("Updated")` is what the server sent that player. Test the server's checks
   by playing a modified client: `client:fireServer("Buy", "sword", -1)`,

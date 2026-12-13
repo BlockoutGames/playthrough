@@ -1,6 +1,7 @@
 --!strict
 -- The demo game's server: a shared counter only the server changes, a message back to the player
--- who collected, and a remote function that answers a player's coin count.
+-- who collected, a remote function that answers a player's coin count, and a kiosk prompt and a
+-- button in the world.
 -- Small on purpose; it exists so Playthrough's own specs have a real game to drive.
 
 local Players = game:GetService("Players")
@@ -35,4 +36,15 @@ end)
 
 Players.PlayerAdded:Connect(function(player)
 	player:SetAttribute("Coins", 0)
+end)
+
+-- The world: a kiosk opened with its prompt, and a button pressed with a click.
+local kiosk = workspace:WaitForChild("Kiosk")
+local prompt = kiosk:WaitForChild("Prompt") :: ProximityPrompt
+prompt.Triggered:Connect(function(player: Player)
+	player:SetAttribute("Opened", true)
+end)
+local detector = workspace:WaitForChild("Button"):WaitForChild("Detector") :: ClickDetector
+detector.MouseClick:Connect(function(player: Player)
+	player:SetAttribute("Pressed", ((player:GetAttribute("Pressed") :: number?) or 0) + 1)
 end)

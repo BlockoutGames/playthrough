@@ -11,6 +11,7 @@ local Protocol = require("../Shared/Protocol")
 local Reads = require("./Reads")
 local Snapshot = require("./Snapshot")
 local Spec = require("../Shared/Spec")
+local World = require("./World")
 
 local Commands = {}
 
@@ -80,6 +81,18 @@ function Commands.new(root: Instance, state: State): { [string]: Handler }
 		end,
 		snapshot = function()
 			return Snapshot.capture()
+		end,
+		moveTo = function(args)
+			World.moveTo(args.target, args.timeout)
+			return nil
+		end,
+		triggerPrompt = function(args)
+			World.triggerPrompt(args.prompt, args.timeout)
+			return nil
+		end,
+		clickPart = function(args)
+			World.clickPart(args.part, args.button)
+			return nil
 		end,
 		call = function(args)
 			-- Loading the spec registers its client functions.

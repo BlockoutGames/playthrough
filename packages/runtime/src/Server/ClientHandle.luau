@@ -134,6 +134,29 @@ function ClientHandle.remoteEvents(self: ClientHandle, name: string?): { any }
 	return events
 end
 
+-- Seconds a walk may take before moveTo gives up, unless the call says otherwise.
+local WALK_TIMEOUT = 15
+
+-- Walks this player's character to a Vector3, a part, a model or an attachment, the way a player
+-- would (Humanoid:MoveTo on their client), and fails if it does not get there.
+function ClientHandle.moveTo(self: ClientHandle, target: Vector3 | Instance, options: { timeout: number? }?)
+	local timeout = (options and options.timeout) or WALK_TIMEOUT
+	self:_send("moveTo", { target = target, timeout = timeout }, timeout)
+end
+
+-- Triggers a ProximityPrompt as a player holding its key does: waits until the character is
+-- close enough and the prompt is enabled, holds it for its HoldDuration, and waits for Triggered.
+function ClientHandle.triggerPrompt(self: ClientHandle, prompt: ProximityPrompt, options: { timeout: number? }?)
+	local timeout = (options and options.timeout) or self:_actionTimeout()
+	self:_send("triggerPrompt", { prompt = prompt, timeout = timeout }, timeout + prompt.HoldDuration + 1)
+end
+
+-- Clicks a part where this player's camera shows it (a ClickDetector, or anything that reads the
+-- mouse); fails when the part is off screen or behind something.
+function ClientHandle.clickPart(self: ClientHandle, part: BasePart, options: { button: string? }?)
+	self:_send("clickPart", { part = part, button = options and options.button })
+end
+
 -- Disconnects this player from the test and waits until the server sees them leave.
 function ClientHandle.leave(self: ClientHandle)
 	self:_send("leave", {})

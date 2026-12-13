@@ -27,6 +27,8 @@ Every notable change to Playthrough. The format follows
 - Argon as well as Rojo builds the test place: `builder = "argon"` in `playthrough.toml`.
 - An agent skill (`skills/playthrough/SKILL.md`) that `init` installs for Claude Code, Codex and
   other agents ([AI agents](docs/ai.md)).
+- The world: `client:moveTo`, `triggerPrompt` for `ProximityPrompt`s and `clickPart` for parts and
+  `ClickDetector`s, with real input.
 - Remote events: `session:remoteEvents` and `waitForRemoteEvent` for what clients sent,
   `client:remoteEvents` for what the server sent a player, and `client:fireServer` and
   `invokeServer` to play a modified client.

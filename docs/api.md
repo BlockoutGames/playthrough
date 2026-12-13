@@ -106,6 +106,9 @@ the answer.
 | `client:mouseMove(point)`                         | Moves the pointer to a `Vector2` in GUI coordinates (`AbsolutePosition`'s). |
 | `client:mouseClick(point, { button?, count? })`   | Clicks at a point.                                              |
 | `client:wheel(point, delta)`                      | Turns the mouse wheel at a point.                               |
+| `client:moveTo(target, { timeout? })`             | Walks the character to a `Vector3`, part, model or attachment ([The world](#the-world)). |
+| `client:triggerPrompt(prompt, { timeout? })`      | Holds a `ProximityPrompt` as its key would, once the character is in reach. |
+| `client:clickPart(part, { button? })`             | Clicks a part where the camera shows it, as the mouse would.    |
 | `client:snapshot()`                               | The screen as text, as shown in failure reports.                |
 | `client:call(clientFunction, ...)`                | Runs a client function on this player and returns its results.  |
 | `client:leave()`                                  | Disconnects the player and waits until the server sees it.      |
@@ -116,6 +119,32 @@ the answer.
 Key names are `Enum.KeyCode` names (`"Return"`, `"LeftShift"`, `"F"`), single characters, or the
 aliases `ctrl`, `control`, `shift`, `alt`, `enter`, `space` and `esc`. Roblox does not let tests
 press keys bound to its own menus.
+
+## The world
+
+Three actions play the game outside its interface, with real input on the player's client. Each
+refuses with the reason a player could not do it either.
+
+| Action          | Does                                                                         | Refuses when                                          |
+| --------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `moveTo`        | `Humanoid:MoveTo` on the client until the character is within 2 studs (of a part's or model's box, since a solid part stops it at its side). Default timeout 15 s. | It has not arrived in time: says how far it got.      |
+| `triggerPrompt` | Waits until the prompt is enabled and in `MaxActivationDistance`, holds it for its `HoldDuration`, then waits for `Triggered`. | Out of reach (says how far), disabled, or it did not trigger. |
+| `clickPart`     | A mouse click at the part's centre on screen: `ClickDetector`s and anything reading the mouse respond. | The part is off screen, or behind another part.       |
+
+```luau
+local kiosk = workspace.Shop.Kiosk
+
+test("a player opens the shop at its kiosk", function(session)
+	local player = session:client(1)
+	player:moveTo(kiosk)
+	player:triggerPrompt(kiosk.Prompt)
+	expect(player:getByText("Shop")).toBeVisible()
+end)
+```
+
+Parts and prompts are passed from the server, so they must replicate to the client (anything in
+`Workspace` does, unless streaming has not sent it yet). To teleport instead of walk, move the
+character on the server: `player.player.Character:PivotTo(cframe)`.
 
 ## Remote events
 
