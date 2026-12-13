@@ -32,7 +32,7 @@ playthrough init
 wrote playthrough.toml
 wrote default.project.json
   (an empty game: map your game's folders into it, see https://rojo.space/docs)
-wrote DevPackages/Playthrough (the runtime, playthrough 0.1.0)
+wrote DevPackages/Playthrough (the runtime, playthrough 0.1.1)
 wrote tests/unit/Example.spec.luau
 wrote tests/integration/Example.spec.luau
 wrote tests/e2e/Example.spec.luau
@@ -63,7 +63,7 @@ alone:
 ```toml
 # wally.toml
 [dev-dependencies]
-Playthrough = "blockoutgames/playthrough@0.1.0"
+Playthrough = "blockoutgames/playthrough@0.1.1"
 ```
 
 Then check that everything a run needs is there:
@@ -80,7 +80,7 @@ playthrough doctor
   ok    1 unit spec file(s)
   ok    1 integration spec file(s)
   ok    1 e2e spec file(s)
-  ok    runtime built into playthrough 0.1.0 (editor types from DevPackages/Playthrough)
+  ok    runtime built into playthrough 0.1.1 (editor types from DevPackages/Playthrough)
 
 ready to run
 ```
