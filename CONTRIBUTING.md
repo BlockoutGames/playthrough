@@ -41,6 +41,7 @@ packages/plugin/   The Studio plugin: a panel that runs specs through `playthrou
 tests/             Unit specs for both, run by the CLI's own `test` command (lune run test)
 fixtures/demo/     A small game and its specs: the end-to-end self-test
 fixtures/jest/     A project written for Jest-Lua, run unchanged by `playthrough test`
+fixtures/testez/   A project written for TestEZ, run unchanged by `playthrough test`
 docs/              The documentation the README links to
 skills/            The agent skill, built into the executable for `init` (docs/ai.md)
 .lune/             check, test, bundle, selftest, plugincheck, and corpus (the instrumenter against

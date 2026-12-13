@@ -1,0 +1,13 @@
+{
+  "name": "testez-fixture",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/Shared" },
+      "DevPackages": {
+        "$className": "Folder",
+        "TestEZ": { "$path": "vendor/TestEZ.lua" }
+      }
+    }
+  }
+}

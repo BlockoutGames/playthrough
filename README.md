@@ -76,6 +76,7 @@ Running 2 spec files with 2 Studio instances
 | 🧭 **VS Code extension**               | Spec files and tests in VS Code's Testing view: run a file, a test or the failures, see each error at its line and the coverage in the editor. |
 | 🧩 **Studio plugin**                   | `playthrough serve` and the Playthrough panel run specs in the Studio you have open, against the game as it is, and show each result there. |
 | 🃏 **Jest-Lua suites**                 | Existing Jest-Lua specs run unchanged under `playthrough test`, `require(script.Parent...)` included. |
+| 🧷 **TestEZ suites**                   | Existing TestEZ specs run unchanged under `playthrough test`: `describe`, `it`, FOCUS/SKIP, hooks and `expect(x).to.equal(y)`. |
 | ⚡ **Parallel**                        | `--workers 4` runs spec files in four Studio instances side by side.                                                                                     |
 | 🤖 **Built for CI**                    | JUnit and JSON reports, exit codes, a GitHub Action, and a guide to running Studio on a self-hosted runner.                                              |
 

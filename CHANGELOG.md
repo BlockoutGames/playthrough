@@ -26,11 +26,14 @@ Every notable change to Playthrough. The format follows
   the history of the last 30 runs (tests per run, time per run, the flakiest and the slowest
   tests) and the coverage with each file's source. `playthrough merge-reports` joins the reports of CI shards,
   coverage included.
-- The coverage report as pages in `.playthrough/coverage/`, opened from the report's Coverage
-  tab: an overview with each total's change, the trend, a comparison with any earlier run, the
-  spread of files and the biggest gaps; a page per folder and per file, with highlighted source,
-  branch arms and keys to step through the lines not run; and `cobertura.xml`,
-  `coverage-summary.json` and `summary.md` beside `lcov.info`.
+- Coverage on the report's Coverage tab, in the same `index.html`: an overview with each total,
+  its change and meter, the minimums met or missed, the trend, a comparison with any earlier run,
+  the spread of files and the biggest gaps; a folder tree and a sortable, filterable table of
+  every file, coloured by `[coverage] watermarks`; and each file's highlighted source with branch
+  arms and keys to step through the lines not run, beside the table from 1600px wide. Coverage
+  history is kept with the test history. `cobertura.xml`, `coverage-summary.json` and
+  `summary.md` sit beside `lcov.info` in `.playthrough/coverage/`, and a run removes the pages
+  the earlier separate coverage site left there.
 - Branch coverage of `and`, `or` and if-expressions, beside `if` statements.
 - The HTML report shows what changed since the last run (new failures, still failing, fixed),
   failures grouped by error, pass-rate, test and duration trends, flaky and slowest tests, each
@@ -84,6 +87,11 @@ Every notable change to Playthrough. The format follows
   `it.each`, `it.todo`, `xit`/`fit`), and gives every file a `script` and `game` from the
   project's sourcemap so `require(script.Parent.Module)` works in Lune. Mocks (`jest.fn`,
   `jest.spyOn`) and Jest's matchers and asymmetric matchers are in `expect` for every spec.
+- TestEZ compatibility: `playthrough test` runs TestEZ specs unchanged (a `.spec` file that
+  returns a function): `describe`, `it`, the FOCUS/SKIP/FIXME variants, `FOCUS()`, `SKIP()`,
+  `fail()`, the four hooks with TestEZ's context, and `expect(x).to.equal(y)` with `never`, `ok`,
+  `a`, `near`, `throw` and `expect.extend`, failing with TestEZ's messages. A require of `TestEZ`
+  gets the adapter, and `[ci] forbidOnly` sees `FOCUS` (docs/testez.md).
 - Seeded saves: a spec's `dataStores` option starts players from given saves in an in-memory
   DataStoreService (`ReplicatedStorage.Playthrough.DataStores` in the test build), and
   `session:dataStore(name)` reads what the game saved.

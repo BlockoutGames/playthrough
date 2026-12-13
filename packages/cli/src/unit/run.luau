@@ -4,7 +4,8 @@
 -- unit spec as in an end-to-end one. The tests receive no session.
 --
 -- A file that returns nothing is a Jest-Lua spec: it registers its tests as it loads, with
--- Jest's globals (Shared/Spec/Jest.luau) in scope, so it is loaded inside a collection.
+-- Jest's globals (Shared/Spec/Jest.luau) in scope, so it is loaded inside a collection. A file
+-- that returns a function is a TestEZ spec: Shared/Spec/TestEZ.luau runs it with TestEZ's globals.
 
 local task = require("@lune/task")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
@@ -48,7 +49,7 @@ local scheduler: Runner.Scheduler = {
 	clock = os.clock,
 }
 
-type Environment = { modules: loader.Loader, runner: any, spec: any, jestGlobals: any }
+type Environment = { modules: loader.Loader, runner: any, spec: any, jestGlobals: any, testEZ: any }
 
 -- One loader for the whole run, so modules load once, and the runtime's own Runner and Spec.
 local function environment(options: Options): Environment
@@ -67,6 +68,9 @@ local function environment(options: Options): Environment
 		jest = function()
 			return modules.require(`{options.runtime}/Shared/Spec/Jest.luau`)
 		end,
+		testEZ = function()
+			return modules.require(`{options.runtime}/Shared/Spec/TestEZ.luau`)
+		end,
 		timers = function()
 			return fromRuntime("Shared/Doubles/Timers.luau", nil)
 		end,
@@ -79,6 +83,7 @@ local function environment(options: Options): Environment
 		runner = fromRuntime("Shared/Spec/Runner.luau", Runner),
 		spec = fromRuntime("Shared/Spec/Spec.luau", Spec),
 		jestGlobals = fromRuntime("Shared/Spec/Jest.luau", nil),
+		testEZ = fromRuntime("Shared/Spec/TestEZ.luau", nil),
 	}
 end
 
@@ -98,6 +103,17 @@ local function collect(env: Environment, file: discover.SpecFile): (any, number?
 			return nil, nil, `the spec body failed: {tests}`
 		end
 		return tests, definition.options.timeout, nil
+	elseif type(definition) == "function" and env.testEZ then
+		-- Its describe is the file's name without .spec, as TestEZ names it.
+		local name = string.gsub(string.match(file.file, "([^/]+)%.luau?$") or file.file, "%.spec$", "")
+		local testEZFile = env.spec.define(function()
+			env.testEZ.load(name, definition)
+		end)
+		local collected, tests = pcall(testEZFile.collect, testEZFile)
+		if not collected then
+			return nil, nil, `the spec body failed: {tests}`
+		end
+		return tests, nil, nil
 	elseif definition ~= nil then
 		return nil, nil, "the spec module does not return Playthrough.spec(...)"
 	end

@@ -29,6 +29,33 @@ so the design leaves room for them, not as promises.
   with flaky tests reported.
 - Rojo or Argon; an agent skill for Claude Code, Codex and other agents.
 
+## 0.1.0: one framework for every level
+
+Install Playthrough and nothing else, and test a game at three levels with one API, one
+command and one report. Specs already written for another framework keep working.
+
+| Level | Where it runs | What it is for | Speed |
+| ----- | ------------- | -------------- | ----- |
+| **Unit** | Lune, with Roblox stand-ins | pure modules: maths, inventories, state machines | milliseconds per file |
+| **Integration** | one real Roblox server in Studio, no players; every integration file shares the session | modules with real services: DataStores, physics, remotes, the game's own scripts | one Studio start per worker, not per file |
+| **End-to-end** | Studio sessions with 1 to 8 players | what a player does and sees | one session per file |
+
+- **One command.** `playthrough test` runs every level that has specs; `--unit`,
+  `--integration` and `--e2e` pick levels. `playthrough run` stays, as the end-to-end level.
+- **One API.** `describe`, `test`, hooks, fixtures, `expect`, mocks, fake timers and snapshots
+  behave the same at every level, so a unit spec that outgrows the stand-ins moves to the
+  integration folder unchanged.
+- **No other install.** `playthrough init` scaffolds `tests/unit`, `tests/integration` and
+  `tests/e2e`, and specs reach the runtime without Wally (the Wally package stays for projects
+  that want it). Type definitions keep strict mode and luau-lsp happy.
+- **Other frameworks.**
+  - **Jest-Lua** specs run unchanged at the unit level (today) and the integration level.
+  - **TestEZ** specs (`return function() describe … it … expect(x).to.equal(y) end`) run
+    unchanged at both levels.
+  - **Any other tool** declared in `playthrough.toml` with the JUnit XML (and lcov) it writes is
+    run by `playthrough test`, and its results and coverage join the one report and the exit code.
+  - Playthrough writes JUnit, JSON, lcov, Cobertura and Istanbul for tools that read results.
+
 ## 0.1.0: what each part adds
 
 Playthrough ships as four things and a command: the **runtime** (the Wally package specs

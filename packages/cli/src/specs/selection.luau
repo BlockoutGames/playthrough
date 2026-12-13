@@ -95,13 +95,14 @@ function selection.order(specs: { discover.SpecFile }, order: string, seed: numb
 	return shuffled, used
 end
 
--- The spec files that focus on some tests with .only (test.only, describe.only, it.only), read
--- from their text: [ci] forbidOnly fails a CI run that has one.
+-- The spec files that focus on some tests with .only (test.only, describe.only, it.only) or
+-- TestEZ's FOCUS (itFOCUS, describeFOCUS, FOCUS()), read from their text: [ci] forbidOnly fails
+-- a CI run that has one.
 function selection.focused(specs: { discover.SpecFile }): { string }
 	local found = {}
 	for _, spec in specs do
 		local ok, text = pcall(fs.readFile, spec.file)
-		if ok and string.find(text, "[%w_]%.only%s*[%(\"']") then
+		if ok and (string.find(text, "[%w_]%.only%s*[%(\"']") or string.find(text, "FOCUS%s*[%(\"']")) then
 			table.insert(found, spec.file)
 		end
 	end

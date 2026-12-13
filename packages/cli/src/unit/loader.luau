@@ -9,7 +9,7 @@
 -- Code written for Roblox requires instances instead: with the project's sourcemap (`tree`),
 -- each module gets `script` and `game`, and `require(script.Parent.Module)` loads the file the
 -- instance was built from. A require of JestGlobals, by instance or by path, gets `jest()`:
--- Jest-Lua's globals on Playthrough's runner. Every module also gets Roblox's datatypes
+-- Jest-Lua's globals on Playthrough's runner; one of TestEZ gets `testEZ()`. Every module also gets Roblox's datatypes
 -- (engine.luau), and `task` and `os` from the runtime's Timers, so a spec's fake timers reach
 -- the code it requires; the runtime's own modules keep the real ones.
 --
@@ -34,6 +34,7 @@ export type Options = {
 	tree: instances.Tree?, -- the project's instances, for `script`, `game` and requires by instance
 	treeProblem: string?, -- why there is no tree, for the error of a spec that needs one
 	jest: (() -> any)?, -- the JestGlobals stand-in
+	testEZ: (() -> any)?, -- the TestEZ stand-in
 	timers: (() -> any)?, -- the runtime's Timers, whose task and os stand in for the real ones
 }
 
@@ -132,6 +133,8 @@ function loader.new(options: Options): Loader
 			if type(path) ~= "string" then
 				if tree and tree.nameOf(path) == "JestGlobals" and options.jest then
 					return options.jest()
+				elseif tree and tree.nameOf(path) == "TestEZ" and options.testEZ then
+					return options.testEZ()
 				end
 				local target = if tree then tree.fileOf(path) else nil
 				local source = if target then read(target) else nil
@@ -143,6 +146,8 @@ function loader.new(options: Options): Loader
 			local segments = string.split(path, "/")
 			if segments[#segments] == "JestGlobals" and options.jest then
 				return options.jest()
+			elseif segments[#segments] == "TestEZ" and options.testEZ then
+				return options.testEZ()
 			end
 			if string.sub(path, 1, 6) == "@lune/" then
 				return require(path) :: any

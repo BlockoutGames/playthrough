@@ -112,6 +112,11 @@ local function current(): Collecting
 	return collecting
 end
 
+-- The describe block a body is registering into, for TestEZ's FOCUS() and SKIP().
+function Spec.scope(): Scope
+	return current().scope
+end
+
 -- The scopes from the root down to `scope`.
 function Spec.chain(scope: Scope): { Scope }
 	local list = {}
@@ -190,7 +195,7 @@ local function fullName(scope: Scope, title: string): string
 end
 
 -- The line in the spec file that called test(): the first frame outside the runtime's own
--- registering modules (this one, and Jest's it/test).
+-- registering modules (this one, Jest's it/test and TestEZ's it).
 local OWN_SOURCE = debug.info(1, "s")
 local function declaringLine(): number?
 	for level = 3, 12 do
@@ -198,7 +203,10 @@ local function declaringLine(): number?
 		if source == nil then
 			return nil
 		end
-		local inRuntime = source == OWN_SOURCE or source == "[C]" or string.match(source, "Spec[%./\\]Jest") ~= nil
+		local inRuntime = source == OWN_SOURCE
+			or source == "[C]"
+			or string.match(source, "Spec[%./\\]Jest") ~= nil
+			or string.match(source, "Spec[%./\\]TestEZ") ~= nil
 		if not inRuntime and line and line > 0 then
 			return line
 		end

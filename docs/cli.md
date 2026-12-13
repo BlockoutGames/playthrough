@@ -158,7 +158,7 @@ environment, a missing snapshot fails the test instead. `--update-snapshots` rew
 that no longer match and removes those of tests that are gone; snapshots of skipped and failed
 tests are kept.
 
-Specs written for Jest-Lua run unchanged ([Jest-Lua](jest.md)).
+Specs written for Jest-Lua or TestEZ run unchanged ([Jest-Lua](jest.md), [TestEZ](testez.md)).
 
 ## `playthrough list`
 
