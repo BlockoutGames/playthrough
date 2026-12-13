@@ -88,6 +88,22 @@ if (Get-Command rokit -ErrorAction SilentlyContinue) {
 	}
 }
 
+# Folders under C:\ inherit Modify for every signed-in user, who could then replace run.cmd.
+Invoke-Change "limit $RunnerFolder to $user, SYSTEM and Administrators" {
+	New-Item -ItemType Directory -Force -Path $RunnerFolder | Out-Null
+	icacls $RunnerFolder /inheritance:r /grant:r "${user}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" /C /Q | Out-Null
+	if ($LASTEXITCODE -ne 0) {
+		throw "icacls failed with exit code $LASTEXITCODE"
+	}
+	# Anything already inside takes only those three entries from the folder.
+	if (Get-ChildItem -Force $RunnerFolder) {
+		icacls (Join-Path $RunnerFolder "*") /reset /T /C /Q | Out-Null
+		if ($LASTEXITCODE -ne 0) {
+			throw "icacls failed with exit code $LASTEXITCODE"
+		}
+	}
+}
+
 Write-Step "GitHub Actions runner in $RunnerFolder"
 if (Test-Path (Join-Path $RunnerFolder ".runner")) {
 	Write-Host "    already registered; to register again, run config.cmd remove there first"
