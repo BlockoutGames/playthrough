@@ -1,0 +1,47 @@
+# Checks every push and pull request on GitHub's hosted runners: format, lint, strict types,
+# unit specs, and that the executable builds. The end-to-end self-test needs a signed-in Roblox
+# Studio, so it runs only on the project's own Studio runner, only for main and by hand: never
+# for pull requests, which may come from forks (docs/ci.md, "Keep forks off your runner").
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned tools
+        uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+      - name: Format, lint, types, unit specs
+        run: lune run check
+      - name: The executable builds
+        run: lune run bundle
+
+  selftest:
+    # Set the repository variable STUDIO_RUNNER to "true" once a runner labelled "studio" is set up.
+    if: vars.STUDIO_RUNNER == 'true' && github.event_name != 'pull_request'
+    needs: check
+    runs-on: [self-hosted, studio]
+    timeout-minutes: 30
+    concurrency: studio-selftest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned tools
+        run: rokit install
+      - name: End-to-end self-test
+        run: lune run selftest -- --workers 2 --junit ../../build/selftest.xml
+        env:
+          FORCE_COLOR: "1"

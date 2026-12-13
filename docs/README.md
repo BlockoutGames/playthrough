@@ -1,0 +1,15 @@
+# Playthrough documentation
+
+| Guide                                     | Read it to                                                |
+| ----------------------------------------- | --------------------------------------------------------- |
+| [Getting started](getting-started.md)     | Install, write a first test and run it                    |
+| [Writing tests](writing-tests.md)         | Use sessions, locators, actions and assertions well       |
+| [API reference](api.md)                   | Look up every function, option and matcher                |
+| [Command line](cli.md)                    | Know every command, option and exit code                  |
+| [Configuration](configuration.md)         | Set up `playthrough.toml`                                 |
+| [Continuous integration](ci.md)           | Run tests on every push with a self-hosted Studio runner  |
+| [How it works](how-it-works.md)           | Understand the build, the session and the protocol        |
+| [Troubleshooting](troubleshooting.md)     | Fix a test that will not start, click or pass             |
+| [Roadmap](roadmap.md)                     | See what is coming                                        |
+
+`assets/` holds the logo and the header image used by the README.

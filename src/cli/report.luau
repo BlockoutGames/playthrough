@@ -128,6 +128,13 @@ function report.summary(results: { FileResult }, elapsed: number): string
 				table.insert(out, "")
 				table.insert(out, paint("red", `  {number}) {where} › {test.name}`))
 				table.insert(out, indent(test.error or "failed", "     "))
+				if test.steps and #test.steps > 0 then
+					local names = {}
+					for _, step in test.steps do
+						table.insert(names, `{step.name} ({seconds(step.seconds)})`)
+					end
+					table.insert(out, dim(`     Steps: {table.concat(names, " › ")}`))
+				end
 				if test.snapshot then
 					table.insert(out, dim("     Screen:"))
 					table.insert(out, dim(indent(test.snapshot, "       ")))

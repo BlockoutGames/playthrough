@@ -1,0 +1,26 @@
+# Changelog
+
+Every notable change to Playthrough. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- The `playthrough` command: `run`, `init`, `doctor`, `help` and `--version`. `run` builds the
+  test place with Rojo, runs each spec file in its own Studio session (`--workers` side by side),
+  and reports to the terminal, JUnit XML (`--junit`) and JSON (`--json`).
+- The runtime: `Playthrough.spec`, `test` (with `skip`, `only` and the four hooks), `expect` with
+  value matchers, locator matchers that retry, and `expect.poll`.
+- Sessions with 1 to 8 players, `addClients` for late joiners, `leave`, `waitFor`, `step`, and
+  client functions that run on one player's client.
+- Locators: `getByText`, `getByRole`, `getByTestId`, `getByName`, Roblox selectors, `nth`,
+  `first`, `last` and `filter`.
+- Actions through `VirtualInput`: `click`, `dblclick`, `rightClick`, `hover`, `fill`, `clear`,
+  `type`, `press`, `focus`, `scrollIntoView` and `wheel`, each waiting until its element is
+  visible, enabled, still and not covered.
+- Failure reports with the spec line, the player's screen as text, and the game's errors.
+- Roblox's chat window and bar are hidden during tests unless a spec sets `showChat`.
+
+[Unreleased]: https://github.com/BlockoutGames/playthrough/commits/main

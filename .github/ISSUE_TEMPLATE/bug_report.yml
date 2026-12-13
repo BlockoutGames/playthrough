@@ -1,0 +1,33 @@
+name: Bug report
+description: Playthrough does something wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the report. The smallest spec that shows the problem helps most.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: spec
+    attributes:
+      label: A spec that shows it
+      description: The smallest spec file (and the interface it needs) that reproduces the problem.
+      render: luau
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: What `playthrough run` printed. With `--keep`, attach the Studio log from `.playthrough/`.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: "`playthrough --version`, the runtime's version, Studio's version, Windows or macOS."
+    validations:
+      required: true

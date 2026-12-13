@@ -1,0 +1,48 @@
+# Configuration
+
+## `playthrough.toml`
+
+In the project folder. Every key is optional, and a project that keeps every default needs no
+file at all. An unknown key is an error, so a typo never goes unnoticed.
+
+```toml
+project = "default.project.json"    # the Rojo project the test place is built from
+specs = "e2e"                       # the folder searched for *.e2e.luau files
+runtime = "DevPackages/Playthrough" # where specs require Playthrough from
+timeout = 300                       # seconds per spec file, Studio's start included
+workers = 1                         # Studio instances run side by side
+# studio = "C:/path/to/RobloxStudioBeta.exe"   # only to pin a Studio build
+```
+
+### `specs`
+
+Spec files are `*.e2e.luau` anywhere under this folder. In the test place, the folder is mounted
+under `ReplicatedStorage.Playthrough.Root` at the same relative path, so a spec's string requires
+work the same in Roblox as on disk.
+
+### `runtime`
+
+The path specs require Playthrough from, relative to the project. When the folder exists (a Wally
+install), it is mounted beside the specs. When it does not, the copy of the runtime built into the
+`playthrough` executable is mounted there instead, so a project without Wally works too. Keep the
+spec folder and the runtime apart: neither may sit inside the other.
+
+## Spec options
+
+Each spec file sets its own options in `Playthrough.spec(options, body)`: `clients`, `timeout`,
+`actionTimeout`, `failOnErrors` and `showChat`. They are listed in the
+[API reference](api.md#spec-options).
+
+## What the runner adds to the test place
+
+Only in `.playthrough/test.rbxl`, never in your project:
+
+| Instance                                      | Is                                                    |
+| --------------------------------------------- | ----------------------------------------------------- |
+| `ReplicatedStorage.Playthrough.Root`          | The spec folder and the runtime, at their project paths. |
+| `ReplicatedStorage.Playthrough.Channel`       | The `RemoteEvent` the server and clients talk through. |
+| `ServerScriptService.PlaythroughServer`       | Starts the server harness.                            |
+| `StarterPlayer.StarterPlayerScripts.PlaythroughClient` | Starts the client harness.                   |
+
+The harness does nothing unless Studio started the session for Playthrough, so a test place
+opened by hand plays normally.

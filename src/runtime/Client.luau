@@ -20,6 +20,8 @@ local Client = {}
 
 -- Seconds to wait for the top bar at the start of a session; a game without one goes on after.
 local SCREEN_TIMEOUT = 10
+-- Seconds to wait for the server's channel; a session Playthrough started has it well before this.
+local CHANNEL_TIMEOUT = 60
 
 type Step = Query.Step
 type Rect = Query.Rect
@@ -154,9 +156,14 @@ local actions: { [string]: (element: GuiObject, rect: Rect?, params: { [string]:
 		return nil
 	end,
 	type = function(element, rect, params)
-		if element:IsA("TextBox") and not element:IsFocused() then
-			Input.click(center(rect :: Rect))
-			waitFocused(element)
+		if element:IsA("TextBox") then
+			if not element:IsFocused() then
+				Input.click(center(rect :: Rect))
+				waitFocused(element)
+			end
+			-- A click puts the cursor where it landed; typing continues the text, as a player would.
+			element.SelectionStart = -1
+			element.CursorPosition = #element.Text + 1
 		end
 		Input.text(params.text)
 		return nil
@@ -488,8 +495,13 @@ function Client.start(folder: Instance)
 	if not game:IsLoaded() then
 		game.Loaded:Wait()
 	end
+	-- The server makes the channel only in a session Playthrough started; in a test place opened
+	-- by hand there is none, and the harness stays out of the game's way.
+	local channel = folder:WaitForChild("Channel", CHANNEL_TIMEOUT) :: RemoteEvent?
+	if channel == nil then
+		return
+	end
 	followChatOption(folder)
-	local channel = folder:WaitForChild("Channel") :: RemoteEvent
 	local handlers = commands(folder:WaitForChild("Root"))
 
 	LogService.MessageOut:Connect(function(message, kind)

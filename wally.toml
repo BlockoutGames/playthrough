@@ -8,7 +8,13 @@ realm = "shared"
 registry = "https://github.com/UpliftGames/wally-index"
 homepage = "https://github.com/BlockoutGames/playthrough"
 repository = "https://github.com/BlockoutGames/playthrough"
-# Only the runtime is published; the CLI ships as a Rokit tool from GitHub Releases.
-include = ["src/runtime", "src/runtime/**", "default.project.json", "wally.toml", "LICENSE.md", "README.md"]
+# Only the runtime is published (with its Rojo project, the licence and the readme); the CLI
+# ships as a Rokit tool from GitHub Releases. Wally 0.3.2 ignores `include`, so this excludes
+# everything else.
+exclude = [
+	".github", ".lune", ".playthrough", "build", "docs", "fixtures", "tests", "src/cli",
+	"Packages", "DevPackages", "sourcemap.json",
+	"CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "SECURITY.md", "rokit.toml", "selene.toml", "stylua.toml",
+]
 
 [dependencies]

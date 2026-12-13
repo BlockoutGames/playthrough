@@ -1,0 +1,160 @@
+<div align="center">
+
+<img src="docs/assets/logo.png" width="120" alt="">
+
+# Playthrough
+
+**End-to-end tests for Roblox games.**<br>
+Real players, real clicks, a real server, in Roblox Studio. Written like Playwright, run from one
+command.
+
+<br>
+
+[![CI](https://github.com/BlockoutGames/playthrough/actions/workflows/ci.yml/badge.svg)](https://github.com/BlockoutGames/playthrough/actions/workflows/ci.yml)
+[![Wally](https://img.shields.io/badge/wally-blockoutgames%2Fplaythrough-ad4646)](https://wally.run/package/blockoutgames/playthrough)
+[![Rokit](https://img.shields.io/badge/rokit-BlockoutGames%2Fplaythrough-ff6a00)](https://github.com/rojo-rbx/rokit)
+[![Luau](https://img.shields.io/badge/Luau-strict-00a2ff?logo=lua&logoColor=white)](https://luau.org)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE.md)
+
+</div>
+
+<br>
+
+Unit tests tell you a function returns the right number. They cannot tell you that the shop
+button opens the shop, that a coin collected by one player shows up on everyone's screen, or that
+the "Buy" button is hidden behind the chat window on a small screen. Playthrough can.
+
+A Playthrough spec starts a real Studio test session with a server and up to eight players. The
+test runs on the server, where it can read the game's real state, and drives each player's
+screen with real mouse and keyboard input. It finds elements the way a player does, by their text
+and role, waits for them to be ready, and checks what the player would see.
+
+```luau
+local Playthrough = require("../DevPackages/Playthrough")
+local test, expect = Playthrough.test, Playthrough.expect
+
+return Playthrough.spec({ clients = 2 }, function()
+	test("a coin collected by one player counts for everyone", function(session)
+		local alice, bob = session:client(1), session:client(2)
+
+		alice:getByRole("button", { name = "Collect" }):click()
+
+		expect(alice:getByTestId("coins")).toHaveText("Coins: 1")
+		expect(bob:getByTestId("total")).toHaveText("Total: 1")
+		expect(alice.player:GetAttribute("Coins")).toBe(1) -- the server agrees
+	end)
+end)
+```
+
+```text
+$ playthrough run
+Running 2 spec files with 2 Studio instances
+
+  ✓ e2e/Multiplayer.e2e.luau › a coin collected by one player counts for everyone (0.2s)
+  ✓ e2e/Shop.e2e.luau › the shop opens and closes (0.3s)
+  ✓ e2e/Shop.e2e.luau › an item below the fold is scrolled to and bought (0.1s)
+
+  3 passed (24.3s)
+```
+
+<br>
+
+## ✨ What it does
+
+|                                       |                                                                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🎮 **Real sessions**                   | Each spec file runs in its own Studio multiplayer test: a server and 1 to 8 clients, the same as pressing **Start** in the Test tab. Players can join late and leave. |
+| 🖱️ **Real input**                      | Clicks, typing, key presses, holds and the mouse wheel go through Roblox's `VirtualInput`, so they reach the game exactly as hardware input does.             |
+| 🔎 **Locators like a player**          | `getByText`, `getByRole`, `getByTestId`, `getByName` and Roblox's own selectors, chained and filtered. A locator is a recipe, re-resolved every time it is used. |
+| ⏳ **No sleeps**                       | Every action waits until its element is visible, enabled, still and not covered, scrolls it into view, then acts. Every assertion retries until it passes.   |
+| 🧠 **Server-side tests**               | Tests run on the server, so they read and change the real game state: attributes, services, DataStores in Studio. Code can also run on one client.          |
+| 🧾 **Failures you can read**           | The failing line, what was expected and found, the player's screen as text at that moment, and the errors the game logged during the test.                   |
+| ⚡ **Parallel**                        | `--workers 4` runs spec files in four Studio instances side by side.                                                                                     |
+| 🤖 **Built for CI**                    | JUnit and JSON reports, exit codes, a GitHub Action, and a guide to running Studio on a self-hosted runner.                                              |
+
+<br>
+
+## 🚀 Quick start
+
+Needs **[Rokit](https://github.com/rojo-rbx/rokit)**, **[Wally](https://wally.run)**, a
+**[Rojo](https://rojo.space)** project and **Roblox Studio**, installed and signed in (Windows or
+macOS).
+
+```bash
+rokit add BlockoutGames/playthrough   # the playthrough command
+```
+
+Add the runtime to `wally.toml`, then `wally install`:
+
+```toml
+[dev-dependencies]
+Playthrough = "blockoutgames/playthrough@0.1.0"
+```
+
+Then, from the folder with your `default.project.json`:
+
+```bash
+playthrough init      # playthrough.toml and an example spec in e2e/
+playthrough doctor    # checks Studio, Rojo, the config and the runtime
+playthrough run       # builds the test place and runs every e2e/*.e2e.luau
+```
+
+Studio's windows open while the tests run. Leave them alone until it finishes: a real mouse on a
+test window moves the same pointer the test uses.
+
+→ **[Getting started](docs/getting-started.md)** walks through a first test in ten minutes.
+
+<br>
+
+## 🗺️ How it fits together
+
+```text
+playthrough run
+  │  rojo build ───────────► your game, plus the specs and the runtime under ReplicatedStorage
+  │
+  └─ for each spec file ──► Roblox Studio (--task RunScript)
+                              └─ StudioTestService:ExecuteMultiplayerTestAsync(clients)
+                                   ├─ server: runs the tests ◄──────┐ commands, replies
+                                   └─ clients 1..8: find, wait, act ┘ and snapshots
+                              ◄─ the result, read from Studio's log
+```
+
+Your game's files are never changed: everything Playthrough builds goes in `.playthrough/`.
+→ [How it works](docs/how-it-works.md)
+
+<br>
+
+## 📚 Documentation
+
+|     | Read                                              | To                                                  |
+| --- | ------------------------------------------------- | --------------------------------------------------- |
+| 🌱  | [Getting started](docs/getting-started.md)        | Install, write a first test, run it                 |
+| ✍️  | [Writing tests](docs/writing-tests.md)            | Sessions, locators, actions, assertions, patterns   |
+| 📖  | [API reference](docs/api.md)                      | Every function, option and matcher                  |
+| ⌨️  | [Command line](docs/cli.md)                       | `run`, `init`, `doctor`, options and exit codes     |
+| ⚙️  | [Configuration](docs/configuration.md)            | `playthrough.toml` and spec options                 |
+| 🏗️  | [Continuous integration](docs/ci.md)              | GitHub Actions and a self-hosted Studio runner      |
+| 🔧  | [How it works](docs/how-it-works.md)              | The build, the session, the protocol, the limits    |
+| 🩺  | [Troubleshooting](docs/troubleshooting.md)        | When a test will not start, click or pass           |
+| 🧭  | [Roadmap](docs/roadmap.md)                        | Where Playthrough is going next                     |
+
+<br>
+
+## 🤝 Contributing
+
+Playthrough is free and open source, and built in the open. Bug reports, ideas and pull requests
+are welcome: read **[CONTRIBUTING.md](CONTRIBUTING.md)** first, and our
+**[Code of Conduct](CODE_OF_CONDUCT.md)**. Security problems go through
+**[SECURITY.md](SECURITY.md)**, never a public issue.
+
+```bash
+rokit install       # the pinned tools
+lune run check      # format, lint, strict types, unit specs
+lune run selftest   # the end-to-end self-test against fixtures/demo (needs Studio)
+```
+
+<br>
+
+## 📄 License
+
+[MIT](LICENSE.md) © Blockout Games. Not affiliated with or endorsed by Roblox Corporation.

@@ -1,0 +1,90 @@
+# How it works
+
+What happens between `playthrough run` and the report, and why each part is the way it is.
+
+## The pieces
+
+| Piece      | Where             | Ships as                                    | Runs in                         |
+| ---------- | ----------------- | ------------------------------------------- | ------------------------------- |
+| Runtime    | `src/runtime/`    | The Wally package `blockoutgames/playthrough` | Roblox: the server and each client |
+| CLI        | `src/cli/`        | The `playthrough` executable (Rokit)        | Lune, on the developer's machine |
+
+The CLI carries a copy of the runtime's sources, so a project without Wally still works. The
+version a project installs with Wally wins when both are there.
+
+## 1. Building the test place
+
+`place.luau` builds the game with the project's own Rojo project into `.playthrough/game.rbxl`,
+then builds a second, tiny Rojo project that mounts the spec folder and the runtime at their
+project paths, and puts the result in `ReplicatedStorage.Playthrough.Root`. Because the
+relative paths are the same, `require("../DevPackages/Playthrough")` in a spec resolves in
+Roblox exactly as it does on disk.
+
+It adds two short scripts: `PlaythroughServer` in `ServerScriptService` and
+`PlaythroughClient` in `StarterPlayerScripts`. Each requires the runtime and calls `runServer`
+or `runClient`. The result is `.playthrough/test.rbxl`, and each worker gets its own copy,
+because Studio locks a place file it has open.
+
+## 2. Starting Studio
+
+For each spec file, the CLI writes a boot script and starts Studio:
+
+```text
+RobloxStudioBeta --task RunScript --localPlaceFile worker-1.rbxl --runScriptFile boot.luau --quitAfterExecution
+```
+
+The boot script runs in Studio's edit session with plugin permissions. It requires the spec
+module to read `clients`, then calls
+`StudioTestService:ExecuteMultiplayerTestAsync(clients, args)`: the same multiplayer test as the
+**Test** tab, with a server and that many player windows. `args` tells the server harness which
+spec to run. The call returns when the server ends the test with `StudioTestService:EndTest(result)`.
+
+One spec file per Studio launch: a second multiplayer test from the same script does not start
+reliably, and a fresh session per file keeps files from affecting each other.
+
+## 3. The session
+
+The **server harness** (`Server.luau`) reads the test arguments (and does nothing in a session
+Playthrough did not start), creates the `Channel` remote, requires the spec, waits for every
+client to say it is ready, and runs the tests in order with their hooks and timeouts.
+
+The **client harness** (`Client.luau`) waits for the game to load and for Roblox's top bar to
+take its space (until then, positions are off by the inset), hides Roblox's chat unless the spec
+asks for it, forwards the client's errors and warnings to the server, and answers commands.
+
+A test runs on the server. When it calls `player:getByText("Buy"):click()`, the server sends a
+command over the channel; the client finds the element, waits until it can be acted on, acts,
+and replies. A failure carries the client's screen as text (`Snapshot.luau`).
+
+## 4. Finding and waiting
+
+`Query.luau` resolves a locator's steps from `PlayerGui` down, every time. An action then waits,
+frame by frame, until its single element is visible, enabled, in the same place for two frames
+and the topmost element at its centre, scrolling `ScrollingFrame`s if they hide it.
+
+## 5. Input
+
+`Input.luau` drives `UserInputService:CreateVirtualInput()`. Roblox processes that input as it
+does hardware input, so `Activated`, `MouseButton1Click`, `FocusLost` and `InputBegan` fire as
+they would for a player. Positions from `AbsolutePosition` are below the top bar, and
+`VirtualInput` takes window positions, so the top-bar inset is added. Roblox refuses virtual
+input over its own interface (the top bar, chat, menus); Playthrough turns that refusal into a
+readable error.
+
+## 6. The result
+
+The boot script prints the result as JSON. Studio writes the edit session's output to its own
+log file (it accepts `--outputFile` but does not write it), and cuts lines at 1022 characters, so
+the result is printed in numbered chunks of 800 characters. The CLI finds the session's log by
+the boot file's path in its command line, puts the chunks back together, and drops a result with
+a missing chunk rather than misread it.
+
+## Limits
+
+- **Studio only.** `VirtualInput` and `StudioTestService` exist only in Studio, so tests do not
+  run in a live server.
+- **Windows and macOS.** Studio does not run on Linux.
+- **Windows on screen.** Studio opens visible windows for the server and each player, and real
+  input on them interferes with the test.
+- **Screen GUIs.** Locators search `PlayerGui`. Elements in `SurfaceGui`s and `BillboardGui`s
+  in the world are not supported yet; Roblox's own interface can be neither found nor clicked.

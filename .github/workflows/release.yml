@@ -1,0 +1,72 @@
+# Releases a version when a maintainer pushes a tag vX.Y.Z on main:
+#   1. builds the executable for each platform and attaches them to a GitHub Release, named so
+#      Rokit picks the right one (rokit add BlockoutGames/playthrough);
+#   2. publishes the runtime to Wally (needs the WALLY_AUTH_TOKEN secret).
+# The tag must match the version in wally.toml.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned tools
+        uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+
+      - name: The tag matches wally.toml
+        id: version
+        run: |
+          version=$(grep -m1 '^version' wally.toml | sed -E 's/version = "(.*)"/\1/')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match wally.toml version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check
+        run: lune run check
+
+      - name: Build every platform
+        run: >
+          lune run bundle --
+          --target windows-x86_64
+          --target macos-x86_64
+          --target macos-aarch64
+          --target linux-x86_64
+
+      - name: Package for Rokit
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          for target in windows-x86_64 macos-x86_64 macos-aarch64 linux-x86_64; do
+            folder="dist/$target"
+            mkdir -p "$folder"
+            if [ "$target" = "windows-x86_64" ]; then
+              cp "build/playthrough-$target.exe" "$folder/playthrough.exe"
+            else
+              cp "build/playthrough-$target" "$folder/playthrough"
+              chmod +x "$folder/playthrough"
+            fi
+            (cd "$folder" && zip -q "../playthrough-$VERSION-$target.zip" ./*)
+          done
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+
+      - name: Publish to Wally
+        env:
+          WALLY_AUTH_TOKEN: ${{ secrets.WALLY_AUTH_TOKEN }}
+        run: |
+          wally login --token "$WALLY_AUTH_TOKEN"
+          wally publish

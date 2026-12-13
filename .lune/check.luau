@@ -1,7 +1,7 @@
 --!strict
 -- lune run check
 --
--- Everything CI checks, in one command: formatting (StyLua), lint (Selene), strict types
+-- Everything CI checks, in one command: formatting (StyLua), lint (Selene, actionlint), strict types
 -- (luau-lsp: the runtime against the Roblox API, the CLI, tests and scripts against Lune's),
 -- and the unit specs. Stops at the first step that fails. The end-to-end self-test needs
 -- Roblox Studio, so it runs separately: lune run selftest.
@@ -39,6 +39,7 @@ local FOLDERS = { "src", "tests", ".lune", "fixtures" }
 
 step("format", "stylua", { "--check", table.unpack(FOLDERS) })
 step("lint", "selene", FOLDERS)
+step("workflows", "actionlint", {})
 step("sourcemap", "rojo", { "sourcemap", "default.project.json", "--output", "sourcemap.json" })
 step("types: runtime", "luau-lsp", {
 	"analyze",

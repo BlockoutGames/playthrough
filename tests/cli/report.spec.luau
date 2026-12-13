@@ -18,6 +18,7 @@ local RESULTS: { report.FileResult } = {
 				status = "failed",
 				seconds = 2,
 				line = 14,
+				steps = { { name = "open the shop", seconds = 0.5 }, { name = "buy", seconds = 1 } },
 				error = "expected 1 to be 2",
 				snapshot = '- TextButton "Buy"',
 				logs = { { source = "server", level = "error", message = "Script error", at = 1 } },
@@ -39,6 +40,7 @@ return Playthrough.spec(function()
 		expect(text).toContain("expected 1 to be 2")
 		expect(text).toContain('- TextButton "Buy"')
 		expect(text).toContain("Script error")
+		expect(text).toContain("Steps: open the shop (0.5s) › buy (1.0s)")
 		expect(text).toContain("the spec failed to load")
 	end)
 
