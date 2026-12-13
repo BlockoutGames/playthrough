@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BlockoutGames/playthrough/main/docs/assets/header.png">
-  <img src="https://raw.githubusercontent.com/BlockoutGames/playthrough/main/docs/assets/header-light.png" width="520" alt="Playthrough">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/header.png">
+  <img src="docs/assets/header-light.png" width="520" alt="Playthrough">
 </picture>
 
 **End-to-end tests for Roblox games.**<br>

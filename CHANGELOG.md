@@ -30,18 +30,19 @@ Every notable change to Playthrough. The format follows
   spread of files and the biggest gaps; a page per folder and per file, with highlighted source,
   branch arms and keys to step through the lines not run; and `cobertura.xml`,
   `coverage-summary.json` and `summary.md` beside `lcov.info`.
+- Branch coverage of `and`, `or` and if-expressions, beside `if` statements.
 - `playthrough list` (every spec file and test with its line, as JSON), `--test` (one test by
   its full name) and `--last-failed`.
 - The VS Code extension (`packages/vscode`): spec files and tests in the Testing view, runs of a
   file, a test or the failures, errors at their line, coverage in the editor, a schema for
   `playthrough.toml`, and snippets.
-- `runner/setup.sh`: the runner kit for macOS; `doctor --runner` checks a Mac's desktop session.
+- `packages/runner/setup.sh`: the runner kit for macOS; `doctor --runner` checks a Mac's desktop session.
 - GitHub Actions: failures annotated on their spec line, a job summary with results and
   coverage, and a composite action (`BlockoutGames/playthrough@v0`) that installs and runs the
   executable.
 - `--shard i/n` to split spec files across machines, and `--retries n` (or `retries` in
   `playthrough.toml`) to run a failed file again and report tests that then pass as flaky.
-- A runner kit for CI: `runner/setup.ps1` turns a Windows machine into a self-hosted Studio
+- A runner kit for CI: `packages/runner/setup.ps1` turns a Windows machine into a self-hosted Studio
   runner (Rokit, the GitHub runner in the user's session at log on, no sleep or lock), and
   `playthrough doctor --runner` checks a runner from inside a job.
 - The Studio plugin and `playthrough serve`: a Playthrough panel that runs spec files in the

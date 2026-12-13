@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/BlockoutGames/playthrough/main/docs/assets/icon-128.png" width="32" align="top" alt=""> packages/cli
+# <img src="../../docs/assets/icon-128.png" width="32" align="top" alt=""> packages/cli
 
 The `playthrough` command: a Lune program that `lune run bundle` turns into one executable
 (Rokit installs it from GitHub Releases).
