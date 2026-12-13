@@ -20,15 +20,17 @@
 # Options:
 #   --url <url>             The repository (or organization) the runner serves. Required.
 #   --token <token>         A registration token: the repository's Settings > Actions > Runners >
-#                           New self-hosted runner. Required.
+#                           New self-hosted runner. Better left out: the script then reads it from
+#                           PLAYTHROUGH_RUNNER_TOKEN, or asks for it without echoing, so it stays
+#                           out of your shell history.
 #   --labels <a,b>          Labels a workflow selects the runner by. Default: studio
 #   --runner-folder <path>  Where the runner goes. Default: ~/actions-runner
 #   --task-name <label>     The LaunchAgent's label. Default: com.playthrough.runner
 #   --dry-run               Print every step without changing anything.
 #
 # Examples:
-#   bash setup.sh --url https://github.com/you/your-game --token AAAA...
-#   bash setup.sh --url https://github.com/you/your-game --token AAAA... --labels studio,gpu --dry-run
+#   bash setup.sh --url https://github.com/you/your-game
+#   bash setup.sh --url https://github.com/you/your-game --labels studio,gpu --dry-run
 
 set -euo pipefail
 
@@ -107,7 +109,12 @@ token_pattern='^[A-Za-z0-9_-]+$'
 labels_pattern='^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$'
 name_pattern='^[A-Za-z0-9._-]+$'
 [ -n "$url" ] || fail "--url is required: https://github.com/you/your-game"
-[ -n "$token" ] || fail "--token is required: the repository's Settings > Actions > Runners > New self-hosted runner"
+token=${token:-${PLAYTHROUGH_RUNNER_TOKEN:-}}
+if [ -z "$token" ] && [ -t 0 ]; then
+	read -rsp "Registration token (Settings > Actions > Runners > New self-hosted runner): " token
+	echo
+fi
+[ -n "$token" ] || fail "a registration token is required: set PLAYTHROUGH_RUNNER_TOKEN, or run this in a terminal to be asked for it"
 [[ $url =~ $url_pattern ]] || fail "--url must look like https://github.com/you/your-game, not $url"
 [[ $token =~ $token_pattern ]] || fail "--token must be letters and digits only, as GitHub gives it"
 [[ $labels =~ $labels_pattern ]] || fail "--labels must be names separated by commas, such as studio,gpu"
@@ -189,6 +196,32 @@ create_runner_folder() {
 # Only this user (and root) can have put anything inside a folder that passes, so nobody else
 # can change run.sh, which the LaunchAgent starts. The folder is never repaired: an open one is
 # refused, because someone may already have changed what is in it.
+# Each folder above it too: another account that can rename entries in a parent could swap the
+# runner folder for its own. A parent passes when it is owned by this user or root and nobody else
+# can write to it, or it is sticky (like /tmp, where only an entry's owner may rename it).
+check_parents() {
+	local dir parent_owner parent_mode
+	dir=$(dirname -- "$runner_folder")
+	while :; do
+		if [ -L "$dir" ]; then
+			echo "the folder above it, $dir, is a symbolic link"
+			return
+		fi
+		parent_owner=$(stat -f %u "$dir")
+		parent_mode=$(stat -f %Lp "$dir")
+		if [ "$parent_owner" != "$uid" ] && [ "$parent_owner" != 0 ]; then
+			echo "the folder above it, $dir, belongs to $(stat -f %Su "$dir")"
+			return
+		fi
+		if [ $((8#$parent_mode & 8#022)) -ne 0 ] && [ $((8#$parent_mode & 8#1000)) -eq 0 ]; then
+			echo "other accounts can write to the folder above it, $dir (mode $parent_mode)"
+			return
+		fi
+		[ "$dir" = / ] && return
+		dir=$(dirname -- "$dir")
+	done
+}
+
 check_runner_folder() {
 	local why="" owner mode
 	if [ -L "$runner_folder" ]; then
@@ -204,6 +237,8 @@ check_runner_folder() {
 			why="its mode is $mode, so other accounts have access (it must be 700)"
 		elif [ -n "$(ls -led "$runner_folder" | tail -n +2)" ]; then
 			why="it has access control entries (ls -led shows them)"
+		else
+			why=$(check_parents)
 		fi
 	fi
 	[ -z "$why" ] ||
@@ -230,8 +265,10 @@ install_runner() {
 }
 
 register_runner() {
-	(cd "$runner_folder" && ./config.sh --unattended --url "$url" --token "$token" --labels "$labels" \
-		--name "$runner_name" --work _work --replace) ||
+	# The token goes through the environment, which config.sh reads its options from too, so it
+	# never shows in the process list.
+	(cd "$runner_folder" && ACTIONS_RUNNER_INPUT_TOKEN="$token" ./config.sh --unattended --url "$url" \
+		--labels "$labels" --name "$runner_name" --work _work --replace) ||
 		fail "config.sh failed; its output above says why"
 }
 

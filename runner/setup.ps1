@@ -18,16 +18,17 @@ Automatic sign-in after a reboot stores the password, so it is left to you: see 
 -DryRun prints every step without changing anything.
 
 .EXAMPLE
-.\setup.ps1 -Url https://github.com/you/your-game -Token AAAA...
+.\setup.ps1 -Url https://github.com/you/your-game
 
 .EXAMPLE
-.\setup.ps1 -Url https://github.com/you/your-game -Token AAAA... -Labels studio,gpu -DryRun
+.\setup.ps1 -Url https://github.com/you/your-game -Labels studio,gpu -DryRun
 #>
 param(
 	# The repository (or organization) the runner serves: https://github.com/you/your-game
 	[Parameter(Mandatory = $true)] [string] $Url,
 	# A registration token: the repository's Settings > Actions > Runners > New self-hosted runner.
-	[Parameter(Mandatory = $true)] [string] $Token,
+	# Better left out: the script then asks for it without echoing, so it stays out of the history.
+	[string] $Token = "",
 	# Labels a workflow selects the runner by: runs-on: [self-hosted, studio]
 	[string] $Labels = "studio",
 	[string] $RunnerFolder = "C:\actions-runner",
@@ -37,6 +38,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
+
+if (-not $Token) {
+	$secure = Read-Host -AsSecureString "Registration token (Settings > Actions > Runners > New self-hosted runner)"
+	$Token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+}
+if ($Token -notmatch '^[A-Za-z0-9_-]+$') {
+	throw "A registration token is required: letters and digits, as GitHub gives it"
+}
 
 function Write-Step([string] $Text) {
 	Write-Host "==> $Text" -ForegroundColor Cyan
@@ -134,7 +143,14 @@ if (Test-Path (Join-Path $RunnerFolder ".runner")) {
 	Invoke-Change "register it with $Url, labelled $Labels" {
 		Push-Location $RunnerFolder
 		try {
-			& .\config.cmd --unattended --url $Url --token $Token --labels $Labels --name $env:COMPUTERNAME --work _work --replace
+			# The token goes through the environment, which config.cmd reads its options from too, so
+			# it never shows in the process list.
+			$env:ACTIONS_RUNNER_INPUT_TOKEN = $Token
+			try {
+				& .\config.cmd --unattended --url $Url --labels $Labels --name $env:COMPUTERNAME --work _work --replace
+			} finally {
+				Remove-Item Env:ACTIONS_RUNNER_INPUT_TOKEN -ErrorAction SilentlyContinue
+			}
 			if ($LASTEXITCODE -ne 0) {
 				throw "config.cmd failed with exit code $LASTEXITCODE"
 			}

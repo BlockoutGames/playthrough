@@ -61,8 +61,8 @@ Roblox Studio and sign in with the CI account first, then, signed in as that Win
 PowerShell window opened with **Run as administrator**:
 
 ```powershell
-# The token: your repository's Settings > Actions > Runners > New self-hosted runner.
-.\setup.ps1 -Url https://github.com/you/your-game -Token <registration token>
+# It asks for the token: your repository's Settings > Actions > Runners > New self-hosted runner.
+.\setup.ps1 -Url https://github.com/you/your-game
 ```
 
 It checks that Studio is installed, installs Rokit if it is missing, downloads the GitHub
@@ -80,12 +80,13 @@ On macOS, [`runner/setup.sh`](../runner/setup.sh) does the same. Install Roblox 
 the runner will run as, and run this from Terminal there (no sudo; it refuses to run as root):
 
 ```bash
-bash runner/setup.sh --url https://github.com/you/your-game --token <registration token>
+bash runner/setup.sh --url https://github.com/you/your-game   # asks for the token
 ```
 
 It checks that Studio is installed, installs Rokit if it is missing, downloads the runner to
 `~/actions-runner` (which must be yours, mode 700 and with no access control entries; it stops if
-an existing folder is not) and registers it with the label `studio`. It adds a LaunchAgent
+an existing folder is not, or if another account could swap it through a folder above it) and
+registers it with the label `studio`. It adds a LaunchAgent
 (`com.playthrough.runner`) that starts the runner in your desktop session at every login, under
 `caffeinate` so the Mac stays awake while it runs; a launch daemon would run outside the desktop,
 where Studio cannot open. It changes no power or lock settings: it prints the `pmset` commands
