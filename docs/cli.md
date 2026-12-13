@@ -298,7 +298,7 @@ feature folder each; `--dry-run` says what it would write.
 | ------------------------------------------------------ | ----------- | -------------------------------------------------------------------------- |
 | `generated/smoke/Smoke.integration.luau`               | integration | Every server-side ModuleScript requires without an error; the server's output has no error from the game. |
 | `generated/datastores/DataStores.integration.luau`     | integration | A value saved in each store is read back, updated and removed (the in-memory DataStores). |
-| `generated/remotes/Remotes.e2e.luau`                   | end-to-end  | A player sends every remote nil, wrong types, huge numbers, NaN, long strings and deep tables: the game logs no error, RemoteFunctions answer instead of throwing, the server gets every event. |
+| `generated/remotes/Remotes.e2e.luau`                   | end-to-end  | A player sends every remote nil, wrong types, huge numbers, NaN, long strings, deep tables and the other player: the game logs no error, no RemoteEvent changes the sender's leaderstats or attributes (`client:fuzzServer`), and RemoteFunctions answer instead of throwing. |
 | `generated/join/Join.e2e.luau`                         | end-to-end  | The character spawns, the ScreenGuis seen on join appear, the client logs no error, and the first seconds stay within perf budgets. |
 | `generated/interface/Interface.e2e.luau`               | end-to-end  | Shown text fits and shown buttons are on screen; each button shown on join passes `toBeAccessible` and takes a click; each text box takes typing. |
 | `generated/world/Prompts.e2e.luau`                     | end-to-end  | The player walks to each ProximityPrompt and triggers it.                  |
