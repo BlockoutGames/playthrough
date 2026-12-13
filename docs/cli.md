@@ -6,6 +6,8 @@ playthrough run [filters...] [options]   Run the end-to-end specs in Roblox Stud
 playthrough list                         Every spec file and test with its line, as JSON
 playthrough inspect <module>             A module's functions, their types, and which are tested
 playthrough generate <module>            Write tests for a module's untested functions into its spec
+playthrough survey [--write]             What the game has, found by playing it; --write writes specs from it
+playthrough mcp                          Serve Playthrough's tools to AI agents (MCP over stdio)
 playthrough show-report [folder]         Open the HTML report of the last runs in the browser
 playthrough merge-reports <paths...>     Join the reports of several runs (CI shards) into one
 playthrough serve [--port n]             Let the Studio plugin run the specs in an open Studio
@@ -249,7 +251,74 @@ changed. `--member` keeps one function's tests, `--dry-run` prints the file inst
 it, and `--json` prints what it wrote or would write, with each test's code and a VS Code
 snippet. See [Generating tests](generating-tests.md).
 
-`--json` takes a file name for `run` and `test`, and no value for `inspect` and `generate`.
+`--json` takes a file name for `run` and `test` (and `survey`, where `-` prints it), and no value for `inspect` and `generate`.
+
+## `playthrough survey`
+
+Plays the game once to see what it has: one Studio session (out of sight on Windows) with one
+player and no spec. The server lists what the place holds once its scripts have run, the
+player's client lists the ScreenGuis it has on join, and the game's scripts are read for the
+DataStores they open.
+
+```text
+$ playthrough survey
+Remotes (3): ReplicatedStorage.DemoRemotes.Collect (RemoteEvent), ReplicatedStorage.DemoRemotes.Collected (RemoteEvent), ReplicatedStorage.DemoRemotes.GetCoins (RemoteFunction)
+ProximityPrompts (1): Workspace.Kiosk.Prompt "Open Kiosk"
+ClickDetectors (1): Workspace.Button.Detector
+ScreenGui DemoGui: 3 button(s) shown (Shop, Collect, Save), 22 hidden; 1 text box(es) (Your name)
+DataStores (1): PlayerData
+ModuleScripts (0)
+Tools (0)
+Spawns (1): Workspace.Spawn
+```
+
+| Found              | How                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| Remotes            | RemoteEvents, UnreliableRemoteEvents and RemoteFunctions with their paths; a [Remo](https://github.com/littensy/remo) remote by its dotted name. A package's own remotes are left out. |
+| World              | ProximityPrompts (action, object, hold time, distance), ClickDetectors, Tools, SpawnLocations. |
+| Screen on join     | Each ScreenGui in the player's PlayerGui, with its buttons and text boxes: name, text, test id, and whether it shows. Roblox's own (Freecam) are left out. |
+| DataStores         | Names given as a literal to `GetDataStore("...")` or `GetOrderedDataStore("...")` in the game's scripts. |
+| ModuleScripts      | The game's own, from its Rojo build (not Roblox's PlayerModule, not Wally packages).     |
+
+Everything goes to `.playthrough/survey.json`. `--json <file>` writes it elsewhere too, and
+`--json -` prints only the JSON (the rest goes to stderr). `--cached` reuses the saved survey
+instead of starting Studio. Options: `--studio`, `--headed`, `--keep`, `--config`.
+
+### Specs from the survey
+
+`--write` writes specs from the survey into each level's specs folder, under `generated/`, one
+feature folder each; `--dry-run` says what it would write.
+
+| File                                                   | Level       | Pass means                                                                 |
+| ------------------------------------------------------ | ----------- | -------------------------------------------------------------------------- |
+| `generated/smoke/Smoke.integration.luau`               | integration | Every server-side ModuleScript requires without an error; the server's output has no error from the game. |
+| `generated/datastores/DataStores.integration.luau`     | integration | A value saved in each store is read back, updated and removed (the in-memory DataStores). |
+| `generated/remotes/Remotes.e2e.luau`                   | end-to-end  | A player sends every remote nil, wrong types, huge numbers, NaN, long strings and deep tables: the game logs no error, RemoteFunctions answer instead of throwing, the server gets every event. |
+| `generated/join/Join.e2e.luau`                         | end-to-end  | The character spawns, the ScreenGuis seen on join appear, the client logs no error, and the first seconds stay within perf budgets. |
+| `generated/interface/Interface.e2e.luau`               | end-to-end  | Shown text fits and shown buttons are on screen; each button shown on join passes `toBeAccessible` and takes a click; each text box takes typing. |
+| `generated/world/Prompts.e2e.luau`                     | end-to-end  | The player walks to each ProximityPrompt and triggers it.                  |
+
+The remotes check is end-to-end because Roblox runs a remote's server handler only for a
+message from a player, and an integration session has none. A spec with nothing to test (no
+remotes, no prompts) is not written.
+
+Each file is plain Luau to read and edit, and says at its top what passing means. Its first line
+holds a hash of what was written: `--write` replaces a file only while the hash still matches,
+so a file you edited (or wrote yourself) is left alone and listed as `skipped`. Delete a file to
+have it written again.
+
+```bash
+playthrough survey --write            # survey, then write the specs
+playthrough survey --cached --dry-run # what the last survey would write
+playthrough test generated            # run them
+```
+
+## `playthrough mcp`
+
+An [MCP](https://modelcontextprotocol.io) server on stdin and stdout, so an AI agent can run
+tests and read results through tools that answer in a few lines ([AI agents](ai.md#mcp-server)).
+Logs go to stderr. Option: `--config`. Tools that run something start `playthrough` again as a
+child process; `PLAYTHROUGH_MCP_CLI` names another command line for it.
 
 ## `playthrough show-report`
 
@@ -324,5 +393,6 @@ Prints a script that completes the commands and each command's options in your s
 | Variable             | Meaning                                                  |
 | -------------------- | -------------------------------------------------------- |
 | `PLAYTHROUGH_STUDIO` | The Studio executable, when `--studio` and the config do not name one. |
+| `PLAYTHROUGH_MCP_CLI` | The command line `playthrough mcp` runs tests with (default `playthrough`). |
 | `NO_COLOR`           | No colour in the output.                                 |
 | `FORCE_COLOR`        | Colour even when the output is not a terminal (CI logs). |
