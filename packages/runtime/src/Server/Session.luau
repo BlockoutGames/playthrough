@@ -31,6 +31,8 @@ export type Session = typeof(setmetatable(
 		_specPath: { string },
 		_steps: { Protocol.StepTiming },
 		_left: { [Player]: boolean },
+		_joinOrder: { [Player]: number },
+		_ordered: number, -- clients already numbered in join order
 		_network: Network.Recorder?,
 		_testStarted: number,
 		_handedOut: { [string]: number },
@@ -57,6 +59,8 @@ function Session.new(
 		_specPath = specPath,
 		_steps = {},
 		_left = {},
+		_joinOrder = {},
+		_ordered = 0,
 		_network = nil,
 		_testStarted = 0,
 		_handedOut = {},
@@ -88,6 +92,19 @@ function Session.new(
 	Players.PlayerRemoving:Connect(function(player)
 		self._left[player] = true
 	end)
+	-- client(n) is the nth player to join, not the nth whose harness was ready first: windows open
+	-- in any order, and a spec that seeds Player1's save must get Player1 as client(1).
+	local joined = 0
+	local function noteJoin(player: Player)
+		if not self._joinOrder[player] then
+			joined += 1
+			self._joinOrder[player] = joined
+		end
+	end
+	Players.PlayerAdded:Connect(noteJoin)
+	for _, player in Players:GetPlayers() do
+		noteJoin(player)
+	end
 	return self
 end
 
@@ -113,11 +130,21 @@ end
 function Session.waitForClients(self: Session, count: number, timeout: number)
 	local deadline = os.clock() + timeout
 	while #self.clients < count and os.clock() < deadline do
-		task.wait(0.1)
+		task.wait()
 	end
 	if #self.clients < count then
 		error(`only {#self.clients} of {count} clients joined within {timeout}s`, 0)
 	end
+	-- The clients that just became ready, numbered in the order their players joined.
+	local fresh = { table.unpack(self.clients, self._ordered + 1, #self.clients) }
+	table.sort(fresh, function(a, b)
+		return (self._joinOrder[a.player] or math.huge) < (self._joinOrder[b.player] or math.huge)
+	end)
+	for offset, handle in fresh do
+		handle.index = self._ordered + offset
+		self.clients[handle.index] = handle
+	end
+	self._ordered = #self.clients
 end
 
 -- Adds players to the running session and returns their handles once their harness is ready.

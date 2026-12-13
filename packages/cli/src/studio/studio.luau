@@ -121,9 +121,20 @@ function studio.sessionLog(bootFile: string, since: number): string?
 	return nil
 end
 
--- Runs Studio on `placeFile` with `bootFile`, writing its log to `logFile`. Yields until Studio
--- quits or `timeout` seconds pass.
-function studio.run(executable: string, placeFile: string, bootFile: string, logFile: string, timeout: number): Run
+-- A Studio started with studio.launch: `finished` turns true when it quits.
+export type Launched = {
+	finished: boolean,
+	code: number,
+	launchedAt: number,
+	launched: number, -- Unix seconds, to find its session log
+	placeFile: string,
+	bootFile: string,
+	logFile: string,
+	child: any,
+}
+
+-- Starts Studio on `placeFile` with `bootFile`, writing its log to `logFile`, without waiting.
+function studio.launch(executable: string, placeFile: string, bootFile: string, logFile: string): Launched
 	if fs.isFile(logFile) then
 		fs.removeFile(logFile)
 	end
@@ -139,29 +150,61 @@ function studio.run(executable: string, placeFile: string, bootFile: string, log
 		paths.native(logFile),
 		"--quitAfterExecution",
 	})
-	local finished = false
-	local code = 0
+	local launched: Launched = {
+		finished = false,
+		code = 0,
+		launchedAt = launchedAt,
+		launched = os.time(),
+		placeFile = placeFile,
+		bootFile = bootFile,
+		logFile = logFile,
+		child = child,
+	}
 	task.spawn(function()
-		code = child:status().code
-		finished = true
+		launched.code = child:status().code
+		launched.finished = true
 	end)
-	local launched = os.time()
+	return launched
+end
+
+-- Stops a launched Studio with its test clients and waits (a few seconds at most) for it to go.
+-- Run on one that has quit too: a session Studio ended early can leave its clients open.
+function studio.stop(launched: Launched)
+	stopTree(launched.placeFile)
+	pcall(launched.child.kill, launched.child)
+	local grace = os.clock() + 10
+	while not launched.finished and os.clock() < grace do
+		task.wait(0.1)
+	end
+end
+
+-- The log of a Studio that has quit.
+function studio.log(launched: Launched): string
+	local log = if fs.isFile(launched.logFile)
+		then fs.readFile(launched.logFile)
+		else studio.sessionLog(launched.bootFile, launched.launched)
+	return log or ""
+end
+
+-- Runs Studio on `placeFile` with `bootFile`, writing its log to `logFile`. Yields until Studio
+-- quits or `timeout` seconds pass.
+function studio.run(executable: string, placeFile: string, bootFile: string, logFile: string, timeout: number): Run
+	local launched = studio.launch(executable, placeFile, bootFile, logFile)
 	local deadline = os.clock() + timeout
-	while not finished and os.clock() < deadline do
-		task.wait(0.25)
+	while not launched.finished and os.clock() < deadline do
+		task.wait(0.1)
 	end
-	local timedOut = not finished
+	local timedOut = not launched.finished
 	if timedOut then
-		stopTree(placeFile)
-		pcall(child.kill, child)
-		local grace = os.clock() + 10
-		while not finished and os.clock() < grace do
-			task.wait(0.25)
-		end
+		studio.stop(launched)
 	end
-	local exitedAt = datetime.now().unixTimestampMillis
-	local log = if fs.isFile(logFile) then fs.readFile(logFile) else studio.sessionLog(bootFile, launched)
-	return { timedOut = timedOut, code = code, log = log or "", launchedAt = launchedAt, exitedAt = exitedAt }
+	return {
+		timedOut = timedOut,
+		code = launched.code,
+		log = studio.log(launched),
+		launchedAt = launched.launchedAt,
+		exitedAt = datetime.now().unixTimestampMillis,
+	}
 end
 
 return studio

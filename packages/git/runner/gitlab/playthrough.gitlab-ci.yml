@@ -6,7 +6,7 @@
 #   include:
 #     - remote: https://raw.githubusercontent.com/BlockoutGames/playthrough/v0.1.0/packages/git/runner/gitlab/playthrough.gitlab-ci.yml
 #       inputs:
-#         e2e-args: --workers 2
+#         e2e-args: --retries 1
 #
 # Or copy this file into your project and include it with local: instead of remote:.
 #
@@ -30,7 +30,7 @@ spec:
       description: More options for playthrough test, such as --shard 1/2.
     e2e-args:
       default: ""
-      description: More options for playthrough run, such as --workers 2 --retries 1.
+      description: More options for playthrough run, such as --retries 1 --coverage.
     e2e-tag:
       default: studio
       description: The tag of the runner with Roblox Studio.

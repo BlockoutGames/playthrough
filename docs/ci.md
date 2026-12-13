@@ -200,7 +200,7 @@ jobs:
       - name: End-to-end tests
         uses: BlockoutGames/playthrough@v0
         with:
-          args: run --workers 2 --coverage --junit playthrough.xml --json playthrough.json
+          args: run --coverage --junit playthrough.xml --json playthrough.json
       - name: Results
         if: always()
         uses: actions/upload-artifact@v4
@@ -226,7 +226,7 @@ has two jobs to include in your `.gitlab-ci.yml`. Pin a release tag in the URL:
 include:
   - remote: https://raw.githubusercontent.com/BlockoutGames/playthrough/v0.1.0/packages/git/runner/gitlab/playthrough.gitlab-ci.yml
     inputs:
-      e2e-args: --workers 2 # optional
+      e2e-args: --retries 1 # optional
 ```
 
 Or copy the file into your project and include it with `local:` in place of `remote:`.
@@ -371,6 +371,9 @@ in their files.
 
 ## How long a run takes
 
-Studio's start dominates: about 15 to 20 seconds per spec file, then the tests themselves. With
-`--workers`, spec files run in parallel, so a suite of eight files takes about as long as two or
-three on four workers. Each worker needs 1 to 2 GB of memory for Studio and its players.
+Studio launches once and stays open; each end-to-end spec file then takes about 10 to 20 seconds
+for its test session to start and its players to join, plus the tests themselves. End-to-end
+files run one at a time on a machine (when a multiplayer test ends, Studio ends the test running
+in every other Studio too), so spread a long suite over machines with `--shard`. Integration
+sessions do run side by side with `--workers`. Each Studio needs 1 to 2 GB of memory for itself
+and its players.

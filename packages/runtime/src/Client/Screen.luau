@@ -12,6 +12,8 @@ local Screen = {}
 
 -- Seconds to wait for the top bar; a game without one goes on after.
 local TOPBAR_TIMEOUT = 10
+-- Seconds to wait for the client's window to open.
+local WINDOW_TIMEOUT = 60
 -- Frames for layouts that follow the inset change.
 local SETTLE_FRAMES = 5
 
@@ -34,9 +36,18 @@ function Screen.followChatOption(folder: Instance)
 	folder:GetAttributeChangedSignal(Protocol.SHOW_CHAT):Connect(apply)
 end
 
--- Waits until Roblox's top bar has taken its space. Until then every ScreenGui sits higher than
+-- Waits until the client's window is open and Roblox's top bar has taken its space. Until the
+-- window opens the viewport is 1x1, and until the top bar is in every ScreenGui sits higher than
 -- the positions the engine reports (by the inset), so the first click of a session would miss.
+-- A window can take longer than TOPBAR_TIMEOUT to open when Studio is busy, so that is waited for
+-- on its own; the top bar comes with it.
 function Screen.waitForTopbar()
+	local camera = workspace.CurrentCamera
+	local windowDeadline = os.clock() + WINDOW_TIMEOUT
+	while (not camera or camera.ViewportSize.X <= 1) and os.clock() < windowDeadline do
+		RunService.RenderStepped:Wait()
+		camera = workspace.CurrentCamera
+	end
 	local deadline = os.clock() + TOPBAR_TIMEOUT
 	while GuiService.TopbarInset.Height == 0 and os.clock() < deadline do
 		RunService.RenderStepped:Wait()

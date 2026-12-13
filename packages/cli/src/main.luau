@@ -60,13 +60,49 @@ local function help(): string
 	)
 	table.insert(lines, "  playthrough help                        Show this")
 	table.insert(lines, "  playthrough --version                   Print the version")
+	-- Each option list once: commands with the same options share a heading, and a command that
+	-- takes all of an earlier one's options lists only its own.
+	local shown: { Command } = {}
 	for _, command in COMMANDS do
-		if #command.options > 0 then
-			table.insert(lines, "")
-			table.insert(lines, `Options for {command.name}`)
-			for _, line in optionLines(command.options) do
-				table.insert(lines, line)
+		if #command.options == 0 then
+			continue
+		end
+		local names, base = { command.name }, nil
+		for _, other in COMMANDS do
+			if other ~= command and table.concat(other.options, " ") == table.concat(command.options, " ") then
+				if table.find(shown, other) then
+					names = {}
+					break
+				end
+				table.insert(names, other.name)
 			end
+		end
+		if #names == 0 then
+			continue
+		end
+		local own = command.options
+		for _, earlier in shown do
+			local extra = {}
+			for _, name in command.options do
+				if not table.find(earlier.options, name) then
+					table.insert(extra, name)
+				end
+			end
+			if #extra < #command.options - 1 and #extra + #earlier.options == #command.options then
+				base, own = earlier, extra
+				break
+			end
+		end
+		table.insert(shown, command)
+		table.insert(lines, "")
+		table.insert(
+			lines,
+			if base
+				then `Options for {table.concat(names, ", ")}: every option of {base.name}, and`
+				else `Options for {table.concat(names, ", ")}`
+		)
+		for _, line in optionLines(own) do
+			table.insert(lines, line)
 		end
 	end
 	table.insert(lines, "")

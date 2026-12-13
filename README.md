@@ -77,7 +77,7 @@ Running 2 spec files with 2 Studio instances
 | 🧩 **Studio plugin**                   | `playthrough serve` and the Playthrough panel run specs in the Studio you have open, against the game as it is, and show each result there. |
 | 🃏 **Jest-Lua suites**                 | Existing Jest-Lua specs run unchanged under `playthrough test`, at the unit and integration levels, `require(script.Parent...)` included. |
 | 🧷 **TestEZ suites**                   | Existing TestEZ specs run unchanged under `playthrough test`: `describe`, `it`, FOCUS/SKIP, hooks and `expect(x).to.equal(y)`. |
-| ⚡ **Parallel**                        | `--workers 4` runs spec files in four Studio instances side by side.                                                                                     |
+| ⚡ **Parallel**                        | Studio stays open between end-to-end files; `--workers 4` runs integration sessions in four Studio instances, and `--shard` splits a suite over machines. |
 | 🤖 **Built for CI**                    | JUnit and JSON reports, exit codes, a GitHub Action, and a guide to running Studio on a self-hosted runner.                                              |
 
 <br>

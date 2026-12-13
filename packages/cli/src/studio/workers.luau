@@ -1,9 +1,8 @@
 --!strict
 -- Studio workers, for the levels that run in Studio: each worker owns a copy of the test place
 -- (Studio locks a place file while it has it open) and takes jobs off one shared queue until it
--- is empty. A job is one run of Studio on the worker's place: an end-to-end file, or an
--- integration session of many files. Both levels go through here, so a change to how a worker
--- holds Studio (keeping one open between jobs) reaches both.
+-- is empty. A job is an end-to-end file (run in the worker's Studio, kept open between files by
+-- studio/host.luau) or an integration session of many files (one Studio run).
 
 local fs = require("@lune/fs")
 local task = require("@lune/task")

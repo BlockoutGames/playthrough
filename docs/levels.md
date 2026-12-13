@@ -6,7 +6,7 @@ Playthrough tests a game at three levels, with one API, one command and one repo
 | ----- | ------------- | -------------- | ---- |
 | **Unit** | Lune, with Roblox stand-ins | pure modules: maths, inventories, state machines | milliseconds per file |
 | **Integration** | one real Roblox server in Studio, no players | modules with real services: DataStores, physics, remotes, what the game's server scripts build | one Studio start per worker (about 10 s), then milliseconds per file |
-| **End-to-end** | a Studio session with 0 to 8 players | what a player does and sees | one Studio session per file (tens of seconds) |
+| **End-to-end** | a Studio session with 0 to 8 players | what a player does and sees | one fresh test session per file, in a Studio each worker keeps open (10 to 20 s a file) |
 
 Write each test at the lowest level that can show the behaviour. A unit spec that outgrows the
 stand-ins moves to the integration folder unchanged: `describe`, `test`, hooks, fixtures,

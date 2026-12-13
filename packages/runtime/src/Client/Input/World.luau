@@ -14,6 +14,8 @@ local World = {}
 local REACHED = 2 -- studs on the ground plane that count as arrived
 local REISSUE = 1 -- seconds between MoveTo calls: Roblox drops a MoveTo after 8 seconds
 local CHARACTER_TIMEOUT = 10
+-- Seconds a held prompt has to fire Triggered: one second was not always enough on a busy machine.
+local TRIGGER_WAIT = 5
 
 local function character(): (Model, Humanoid)
 	local player = Players.LocalPlayer
@@ -160,7 +162,7 @@ function World.triggerPrompt(prompt: ProximityPrompt, timeout: number)
 		Input.frame()
 	end
 	prompt:InputHoldEnd()
-	local waitUntil = os.clock() + 1
+	local waitUntil = os.clock() + TRIGGER_WAIT
 	while not triggered and os.clock() < waitUntil do
 		Input.frame()
 	end

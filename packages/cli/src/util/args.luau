@@ -31,7 +31,7 @@ args.OPTIONS = {
 	{
 		name = "workers",
 		value = "n",
-		description = "Studio instances side by side (default [studio] workers, else 1)",
+		description = "Studio instances side by side for integration; e2e runs one at a time (default [studio] workers, else 1)",
 	},
 	{
 		name = "timeout",
@@ -64,7 +64,7 @@ args.OPTIONS = {
 		value = "folder",
 		description = "Write the report here (default .playthrough, or report in playthrough.toml)",
 	},
-	{ name = "keep", description = "Keep each spec's Studio log in .playthrough/work/" },
+	{ name = "keep", description = "Keep the Studio logs in .playthrough/work/" },
 	{ name = "port", value = "n", description = "The port serve listens on, on localhost (default 34873)" },
 	{ name = "runner", description = "Also check this machine as a CI runner for Studio (doctor)" },
 	{ name = "help", description = "Show the help" },

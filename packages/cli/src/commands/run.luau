@@ -1,6 +1,6 @@
 --!strict
 -- playthrough run: the end-to-end level alone (levels/e2e.luau): each *.e2e.luau file in its own
--- Studio session with its players. `playthrough test --e2e` runs the same.
+-- test session with its players. `playthrough test --e2e` runs the same.
 
 local args = require("../util/args")
 local common = require("../levels/common")

@@ -1,0 +1,14 @@
+--!strict
+-- Fails on purpose, like Failing.e2e.luau.example: rename to .e2e.luau to see a breach's message.
+-- No frame takes under a microsecond, so the frame-time budget is broken on every client.
+
+local Playthrough = require("../DevPackages/Playthrough")
+local test, expect = Playthrough.test, Playthrough.expect
+
+return Playthrough.spec({ clients = 1, budgets = { frameTime = 0.001 } }, function()
+	test("fails over budget: client 1: frame time ... is over the budget of 0.001 ms", function(session)
+		local player = session:client(1)
+		player:getByTestId("open-shop"):click()
+		expect(player:getByTestId("shop")).toBeVisible()
+	end)
+end)

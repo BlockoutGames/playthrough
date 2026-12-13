@@ -113,8 +113,9 @@ Roblox Studio, for the integration and end-to-end levels.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `path` | not set | The RobloxStudioBeta executable. Default: found where Roblox installs it. Environment: `PLAYTHROUGH_STUDIO_PATH`. |
-| `workers` | `1` | Studio instances run side by side. Environment: `PLAYTHROUGH_STUDIO_WORKERS`. |
-| `keepLogs` | `false` | Keep each session's Studio log in .playthrough/work/ (as --keep). Environment: `PLAYTHROUGH_STUDIO_KEEP_LOGS`. |
+| `workers` | `1` | Studio instances run side by side for integration sessions. End-to-end files run one at a time on a machine: Studio ends every Studio's multiplayer test when one ends. Environment: `PLAYTHROUGH_STUDIO_WORKERS`. |
+| `reuse` | `true` | Keep each worker's Studio open from one end-to-end spec file to the next (each file still gets a fresh test session). false: launch Studio for every file. Environment: `PLAYTHROUGH_STUDIO_REUSE`. |
+| `keepLogs` | `false` | Keep the Studio logs in .playthrough/work/ (as --keep). Environment: `PLAYTHROUGH_STUDIO_KEEP_LOGS`. |
 
 ### `[coverage]`
 

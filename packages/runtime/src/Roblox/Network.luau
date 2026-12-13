@@ -56,6 +56,9 @@ function Network.record(
 					return
 				end
 				local client, args = describe(...)
+				-- table.pack's count: `args` is only the arguments, so toEqual({ "sword" }) holds
+				local packed: any = args
+				packed.n = nil
 				table.insert(events, {
 					remote = remote.Name,
 					path = remote:GetFullName(),

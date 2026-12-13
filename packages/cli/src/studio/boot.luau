@@ -1,10 +1,11 @@
 --!strict
 -- The script Studio runs from the command line (`--task RunScript`). It is a plugin-level
 -- script in the edit DataModel: it reads the spec's options, starts a multiplayer test with
--- that many clients, and prints the result on one line the CLI picks out of Studio's log.
+-- that many clients, and prints the result in numbered chunks the CLI picks out of Studio's log.
 --
--- One spec file per Studio launch: Studio does not reliably start a second multiplayer test
--- from the same script once the first has ended.
+-- boot.script runs one spec file and quits. boot.loop keeps Studio open: it asks the CLI over
+-- localhost HTTP for one spec file after another (studio/host.luau), each in its own fresh
+-- test session, and posts each result back.
 
 local serde = require("@lune/serde")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
@@ -13,8 +14,18 @@ local boot = {}
 
 -- A boot script line printing a timing mark (Protocol.mark, which the boot script cannot require).
 local function mark(name: string): string
-	return `print({string.format("%q", Protocol.TIMING_MARKER .. name .. " ")} .. DateTime.now().UnixTimestampMillis)`
+	return `mark("{name}")`
 end
+
+-- The boot scripts' `mark(name)`: prints the mark for the log and keeps it in `marks`.
+local MARK_FUNCTION = table.concat({
+	"local marks = {}",
+	"local function mark(name)",
+	"	local now = DateTime.now().UnixTimestampMillis",
+	"	marks[name] = marks[name] or now",
+	`	print({string.format("%q", Protocol.TIMING_MARKER)} .. name .. " " .. now)`,
+	"end",
+}, "\n")
 
 boot.MARKER = Protocol.RESULT_MARKER
 -- Printed around a run with network conditions: the values before, and that they are back.
@@ -38,101 +49,190 @@ export type Request = {
 	snapshots: { saved: { [string]: string }, update: boolean?, ci: boolean? }?,
 }
 
+-- The boot scripts' `runOne(request, fresh)`: one spec file's test session, from the edit
+-- DataModel; returns its result, or a result with `error` when the session never gave one.
+-- `fresh` is true for the first session since Studio opened the place.
+local RUN_ONE = table.concat({
+	"local function runOne(request, fresh)",
+	"	local reset = false",
+	"	if request.restoreNetwork then",
+	"		local net = settings().Network",
+	"		for key, value in request.restoreNetwork do",
+	"			net[key] = value",
+	"		end",
+	"		reset = true",
+	`		print({string.format("%q", boot.NETWORK_RESET)})`,
+	"	end",
+	"	local function fail(message)",
+	"		return { file = request.file, tests = {}, logs = {}, seconds = 0, error = message, networkReset = reset }",
+	"	end",
+	'	local node = ReplicatedStorage:FindFirstChild("Playthrough")',
+	'	node = node and node:FindFirstChild("Root")',
+	"	for _, name in request.path do",
+	"		node = node and node:FindFirstChild(name)",
+	"	end",
+	"	if not node then",
+	'		return fail("the spec module is missing from the test place")',
+	"	end",
+	"	local loaded, spec = pcall(require, node)",
+	'	if not loaded or type(spec) ~= "table" or spec.kind ~= "PlaythroughSpec" then',
+	'		return fail(if loaded then "the spec module does not return Playthrough.spec(...)" else "the spec failed to load: " .. tostring(spec))',
+	"	end",
+	"	local clients = spec.options.clients or 1",
+	-- Studio keeps these settings across restarts: note the values before, put them back after.
+	"	local networkBefore = nil",
+	"	if spec.network then",
+	"		local net = settings().Network",
+	"		networkBefore = {}",
+	"		for key, value in spec.network do",
+	"			networkBefore[key] = net[key]",
+	"			net[key] = value",
+	"		end",
+	`		print({string.format("%q", boot.NETWORK_BEFORE)} .. HttpService:JSONEncode(networkBefore))`,
+	"	end",
+	"	local function restoreNetwork()",
+	"		if networkBefore then",
+	"			local net = settings().Network",
+	"			for key, value in networkBefore do",
+	"				net[key] = value",
+	"			end",
+	`			print({string.format("%q", boot.NETWORK_RESTORED)})`,
+	"		end",
+	"	end",
+	"	local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, names = request.names, coverage = request.coverage, trace = request.trace, snapshots = request.snapshots, dataStores = spec.options.dataStores }",
+	"	local function start()",
+	"		return pcall(function()",
+	-- No players: a Run session, the server alone, with no client windows to open.
+	"			if clients == 0 then",
+	"				return StudioTestService:ExecuteRunModeAsync(args)",
+	"			end",
+	"			return StudioTestService:ExecuteMultiplayerTestAsync(clients, args)",
+	"		end)",
+	"	end",
+	-- A Run session asked for before Studio's place is idle starts without its arguments and
+	-- never ends. Nothing tells a script when the place has just loaded and is idle:
+	-- StudioTestService.EditModeActive is already true then (tried: the Run still hung), so wait
+	-- out 3 s from the script's start, as a Run usually needs. Later sessions in a Studio kept
+	-- open wait for the last one to end (EditModeActive) instead.
+	-- shortcut: a fixed wait, measured on one machine; replace it if Studio exposes idleness.
+	"	if clients == 0 and fresh then",
+	"		task.wait(math.max(0, 3 - (os.clock() - booted)))",
+	"	end",
+	"	mark('start')",
+	"	local started = os.clock()",
+	"	local ok, result = start()",
+	-- Studio can end a test started from RunScript at once, before the place is idle
+	-- (devforum 4921336); one retry after it settles covers it.
+	"	if ok and result == nil and os.clock() - started < 3 then",
+	"		task.wait(3)",
+	"		ok, result = start()",
+	"	end",
+	"	mark('returned')",
+	"	restoreNetwork()",
+	"	if not ok then",
+	'		return fail("Studio could not start the test: " .. tostring(result))',
+	"	elseif result == nil then",
+	'		return fail("the test session ended without a result (the server stopped or crashed before the spec finished)")',
+	-- A server of an earlier session that Studio stopped early can still end the next one.
+	'	elseif type(result) ~= "table" or result.file ~= request.file then',
+	'		return fail("the test session ended without a result: it returned another session\'s")',
+	"	end",
+	"	result.networkReset = reset",
+	"	return result",
+	"end",
+}, "\n")
+
+local HEADER = table.concat({
+	"--!nocheck",
+	"-- Written by Playthrough for one run; safe to delete.",
+	'local HttpService = game:GetService("HttpService")',
+	'local StudioTestService = game:GetService("StudioTestService")',
+	'local ReplicatedStorage = game:GetService("ReplicatedStorage")',
+	"local booted = os.clock()",
+	MARK_FUNCTION,
+}, "\n")
+
+-- `emit(result)` prints a result into the log in numbered chunks, so no line is long enough to be cut.
+local EMIT = table.concat({
+	"local function emit(result)",
+	"	local text = HttpService:JSONEncode(result)",
+	`	local size = {boot.CHUNK}`,
+	"	local count = math.max(1, math.ceil(#text / size))",
+	"	for index = 1, count do",
+	`		print({string.format("%q", boot.MARKER)} .. index .. "/" .. count .. " " .. string.sub(text, (index - 1) * size + 1, index * size))`,
+	"	end",
+	"end",
+}, "\n")
+
 function boot.script(request: Request): string
 	local payload = serde.encode("json", request)
 	return table.concat({
-		"--!nocheck",
-		"-- Written by Playthrough for one run; safe to delete.",
-		'local HttpService = game:GetService("HttpService")',
-		'local StudioTestService = game:GetService("StudioTestService")',
-		'local ReplicatedStorage = game:GetService("ReplicatedStorage")',
+		HEADER,
 		mark("boot"),
+		RUN_ONE,
+		EMIT,
 		`local request = HttpService:JSONDecode([==[{payload}]==])`,
-		"if request.restoreNetwork then",
-		"	local net = settings().Network",
-		"	for key, value in request.restoreNetwork do",
-		"		net[key] = value",
+		"emit(runOne(request, true))",
+		"",
+	}, "\n")
+end
+
+-- Seconds the loop waits for the last session to end before it starts the next.
+boot.IDLE_TIMEOUT = 30
+
+-- The boot script that keeps Studio open: it asks `url` (the CLI's host, studio/host.luau) for a
+-- spec file, runs it in a fresh test session, posts the result, and asks again until the CLI says
+-- stop or cannot be reached. HTTP is on only while it talks to the CLI: each session starts with
+-- the game's own HttpEnabled, as a session started by boot.script does.
+function boot.loop(url: string): string
+	return table.concat({
+		HEADER,
+		mark("boot"),
+		RUN_ONE,
+		EMIT,
+		"local ownHttp = HttpService.HttpEnabled",
+		`local base = {string.format("%q", url)}`,
+		"local function call(method, path, body)",
+		"	HttpService.HttpEnabled = true",
+		"	local ok, response = pcall(HttpService.RequestAsync, HttpService, {",
+		"		Url = base .. path,",
+		"		Method = method,",
+		'		Headers = { ["Content-Type"] = "application/json" },',
+		"		Body = if body then HttpService:JSONEncode(body) else nil,",
+		"	})",
+		"	HttpService.HttpEnabled = ownHttp",
+		"	if not ok or not response.Success then",
+		"		return false, nil",
 		"	end",
-		`	print({string.format("%q", boot.NETWORK_RESET)})`,
+		'	return true, if response.Body ~= "" then HttpService:JSONDecode(response.Body) else nil',
 		"end",
-		-- In chunks of a few KB, numbered, so no log line is long enough to be cut.
-		"local function emit(result)",
-		"	local text = HttpService:JSONEncode(result)",
-		`	local size = {boot.CHUNK}`,
-		"	local count = math.max(1, math.ceil(#text / size))",
-		"	for index = 1, count do",
-		`		print({string.format("%q", boot.MARKER)} .. index .. "/" .. count .. " " .. string.sub(text, (index - 1) * size + 1, index * size))`,
+		"local fresh = true",
+		"while true do",
+		'	local reached, job = call("GET", "/next")',
+		"	if not reached or (job and job.stop) then",
+		"		break",
 		"	end",
-		"end",
-		"local function fail(message)",
-		"	emit({ file = request.file, tests = {}, logs = {}, seconds = 0, error = message })",
-		"end",
-		'local node = ReplicatedStorage:FindFirstChild("Playthrough")',
-		'node = node and node:FindFirstChild("Root")',
-		"for _, name in request.path do",
-		"	node = node and node:FindFirstChild(name)",
-		"end",
-		"if not node then",
-		'	return fail("the spec module is missing from the test place")',
-		"end",
-		"local loaded, spec = pcall(require, node)",
-		'if not loaded or type(spec) ~= "table" or spec.kind ~= "PlaythroughSpec" then',
-		'	return fail(if loaded then "the spec module does not return Playthrough.spec(...)" else "the spec failed to load: " .. tostring(spec))',
-		"end",
-		"local clients = spec.options.clients or 1",
-		-- Studio keeps these settings across restarts: note the values before, put them back after.
-		"local networkBefore = nil",
-		"if spec.network then",
-		"	local net = settings().Network",
-		"	networkBefore = {}",
-		"	for key, value in spec.network do",
-		"		networkBefore[key] = net[key]",
-		"		net[key] = value",
-		"	end",
-		`	print({string.format("%q", boot.NETWORK_BEFORE)} .. HttpService:JSONEncode(networkBefore))`,
-		"end",
-		"local function restoreNetwork()",
-		"	if networkBefore then",
-		"		local net = settings().Network",
-		"		for key, value in networkBefore do",
-		"			net[key] = value",
+		"	if job and job.request then",
+		"		if not fresh then",
+		"			marks = {}",
+		"			mark('boot')",
 		"		end",
-		`		print({string.format("%q", boot.NETWORK_RESTORED)})`,
-		"	end",
-		"end",
-		"local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, names = request.names, coverage = request.coverage, trace = request.trace, snapshots = request.snapshots, dataStores = spec.options.dataStores }",
-		"local function start()",
-		"	return pcall(function()",
-		-- No players: a Run session, the server alone, with no client windows to open.
-		"		if clients == 0 then",
-		"			return StudioTestService:ExecuteRunModeAsync(args)",
+		"		local deadline = os.clock() + " .. boot.IDLE_TIMEOUT,
+		"		while not StudioTestService.EditModeActive and os.clock() < deadline do",
+		"			task.wait(0.05)",
 		"		end",
-		"		return StudioTestService:ExecuteMultiplayerTestAsync(clients, args)",
-		"	end)",
-		"end",
-		-- A Run session asked for before Studio's place is idle starts without its arguments and
-		-- never ends; nothing tells a script when the place is idle, so wait as a Run usually needs.
-		-- shortcut: a fixed wait, measured on one machine; replace it if Studio exposes idleness.
-		"if clients == 0 then",
-		"	task.wait(3)",
-		"end",
-		mark("start"),
-		"local started = os.clock()",
-		"local ok, result = start()",
-		-- Studio can end a test started from RunScript at once, before the place is idle
-		-- (devforum 4921336); one retry after it settles covers it.
-		"if ok and result == nil and os.clock() - started < 3 then",
-		"	task.wait(3)",
-		"	ok, result = start()",
-		"end",
-		mark("returned"),
-		"restoreNetwork()",
-		"if not ok then",
-		'	fail("Studio could not start the test: " .. tostring(result))',
-		"elseif result == nil then",
-		'	fail("the test session ended without a result (the server stopped or crashed before the spec finished)")',
-		"else",
-		"	emit(result)",
+		"		local result = runOne(job.request, fresh)",
+		"		fresh = false",
+		"		result.marks = result.marks or {}",
+		"		for name, at in marks do",
+		"			result.marks[name] = result.marks[name] or at",
+		"		end",
+		'		if not call("POST", "/result", result) then',
+		-- Into the log instead, where the CLI looks once this Studio has quit.
+		"			emit(result)",
+		"			break",
+		"		end",
+		"	end",
 		"end",
 		"",
 	}, "\n")
@@ -154,24 +254,14 @@ export type SessionRequest = {
 function boot.session(request: SessionRequest): string
 	local payload = serde.encode("json", request)
 	return table.concat({
-		"--!nocheck",
-		"-- Written by Playthrough for one run; safe to delete.",
-		'local HttpService = game:GetService("HttpService")',
-		'local StudioTestService = game:GetService("StudioTestService")',
+		HEADER,
 		mark("boot"),
 		`local args = HttpService:JSONDecode([==[{payload}]==])`,
 		"args.playthrough = true",
 		"args.integration = true",
-		"local function emit(result)",
-		"	local text = HttpService:JSONEncode(result)",
-		`	local size = {boot.CHUNK}`,
-		"	local count = math.max(1, math.ceil(#text / size))",
-		"	for index = 1, count do",
-		`		print({string.format("%q", boot.MARKER)} .. index .. "/" .. count .. " " .. string.sub(text, (index - 1) * size + 1, index * size))`,
-		"	end",
-		"end",
+		EMIT,
 		-- See boot.script: a Run asked for before the place is idle never ends, and one can end at once.
-		"task.wait(3)",
+		"task.wait(math.max(0, 3 - (os.clock() - booted)))",
 		mark("start"),
 		"local started = os.clock()",
 		"local ok, result = pcall(StudioTestService.ExecuteRunModeAsync, StudioTestService, args)",

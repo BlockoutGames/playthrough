@@ -105,6 +105,7 @@ export type FileResult = {
 	timings: { [string]: number }?,
 	marks: { [string]: number }?, -- the server's Protocol.marks, read into timings by the command line
 	snapshots: { [string]: string }?, -- what the spec's snapshot file should hold for those its tests checked
+	networkReset: boolean?, -- set by the boot script: it put back the network values a stopped run left
 }
 
 -- Coverage: instrumented code counts its statements' lines in _G[COVERAGE_GLOBAL][file][line].

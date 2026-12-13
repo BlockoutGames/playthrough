@@ -35,20 +35,25 @@ because Studio locks a place file it has open.
 
 ## 2. Starting Studio
 
-For each spec file, the CLI writes a boot script and starts Studio:
+Each worker writes a boot script and starts Studio once:
 
 ```text
-RobloxStudioBeta --task RunScript --localPlaceFile worker-1.rbxl --runScriptFile boot.luau --quitAfterExecution
+RobloxStudioBeta --task RunScript --localPlaceFile worker-1.rbxl --runScriptFile loop.luau --quitAfterExecution
 ```
 
-The boot script runs in Studio's edit session with plugin permissions. It requires the spec
-module to read `clients`, then calls
-`StudioTestService:ExecuteMultiplayerTestAsync(clients, args)`: the same multiplayer test as the
-**Test** tab, with a server and that many player windows. `args` tells the server harness which
-spec to run. The call returns when the server ends the test with `StudioTestService:EndTest(result)`.
+The boot script runs in Studio's edit session with plugin permissions. It asks the CLI over
+localhost HTTP for a spec file (`studio/host.luau`), requires the spec module to read `clients`,
+then calls `StudioTestService:ExecuteMultiplayerTestAsync(clients, args)`: the same multiplayer
+test as the **Test** tab, with a server and that many player windows. `args` tells the server
+harness which spec to run. The call returns when the server ends the test with
+`StudioTestService:EndTest(result)`; the script posts the result back and asks for the next file.
 
-One spec file per Studio launch: a second multiplayer test from the same script does not start
-reliably, and a fresh session per file keeps files from affecting each other.
+Every file gets a fresh test session: a new server and new players, nothing carried over. Only
+the edit Studio is shared, which saves its launch and quit per file. HTTP is on only while the
+script talks to the CLI, so each session starts with the game's own `HttpEnabled`. A Studio that
+crashes or passes a file's timeout is stopped and the next file opens a new one; with
+`[studio] reuse = false`, or when a Studio cannot reach the CLI, each file gets its own launch
+with a boot script that runs that file and quits.
 
 ## 3. The session
 

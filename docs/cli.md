@@ -29,7 +29,7 @@ playthrough run shop inventory     # files whose path contains "shop" or "invent
 playthrough run --grep "buys"      # tests whose name contains "buys"
 playthrough run --test "shop › buys a sword"   # one test, by its full name
 playthrough run --last-failed      # only the tests that failed last time
-playthrough run --workers 4        # four Studio instances side by side
+playthrough test --integration --workers 4   # integration sessions in four Studio instances
 playthrough run --shard 2/4        # the second quarter of the files, on the second of four machines
 playthrough run --retries 1        # run a failed file once more; report tests that then pass as flaky
 playthrough run --junit results.xml --json results.json
@@ -52,11 +52,14 @@ playthrough run --junit results.xml --json results.json
 | `--trace`          |                               | Trace every spec: a failed test's commands and screens, in the [report](report.md) and `.playthrough/trace.html`. |
 | `--report <folder>` | `report` in the config, or `.playthrough` | Where the [HTML report](report.md) is written. |
 | `--coverage`, `--no-coverage` | `[coverage] enabled`, or off | Measure [coverage](coverage.md), or don't. |
-| `--keep`           |                               | Keep each spec's boot script and Studio log in `.playthrough/work/`. |
+| `--keep`           |                               | Keep the boot scripts and Studio logs in `.playthrough/work/`. |
 | `--update-snapshots` |                             | Rewrite snapshots that do not match, and remove those of tests that are gone ([Snapshots](#snapshots)). |
 
 Each worker needs its own Studio window and memory (about 1 to 2 GB per session with its
-players). Two to four workers suit most machines.
+players). End-to-end files run one worker at a time whatever `--workers` says: when a
+multiplayer test ends, Studio ends the test running in every other Studio on the machine too, so
+side-by-side sessions would stop each other. Spread end-to-end files over machines with
+`--shard` instead. For the same reason, don't play-test in your own Studio during a run.
 
 ### Exit codes
 
@@ -100,6 +103,14 @@ Each Studio run's phases are in the `--json` results, in seconds, under the file
 place), `wait` (a pause before the session starts), `start` (the session starting), `join` (the
 players joining), `tests` and `teardown` (the session ending and Studio quitting). The place
 build's seconds are `placeBuild` in the report's environment.
+
+End-to-end files keep each worker's Studio open from one file to the next (`[studio] reuse`, on
+by default): every file still gets its own fresh test session, with a new server and new
+players, but Studio launches and quits once per worker. A file's `launch` is then Studio's start
+for the worker's first file and Studio picking up the file for the rest, and `teardown` is the
+session ending until its result reached the command line. A Studio that crashes or passes a
+file's timeout is stopped and the next file opens a new one; a worker whose Studio cannot reach
+the command line over localhost goes back to a Studio per file by itself.
 
 ### Traces
 
