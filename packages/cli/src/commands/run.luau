@@ -248,30 +248,14 @@ return {
 			fs.writeFile(traceReport.FILE, page)
 			print(`\n  Trace of each failed test: {traceReport.FILE}`)
 		end
-		local coverageIndex: string? = nil
 		if measuring then
-			local met, index = coverageReport.write(
-				prepared,
-				hits,
-				settings.coverage,
-				reportFolder,
-				"end-to-end",
-				settings.report.title
-			)
-			coverageIndex = index
+			local met = coverageReport.write(prepared, hits, settings.coverage, reportFolder, "end-to-end")
 			if not met and code == 0 then
 				code = 1
 			end
 		end
-		local doc = document.new(
-			"end-to-end",
-			results,
-			elapsed,
-			if measuring then prepared else nil,
-			hits,
-			settings.coverage.lines
-		)
-		doc.coverageSite = coverageIndex
+		local doc =
+			document.new("end-to-end", results, elapsed, if measuring then prepared else nil, hits, settings.coverage)
 		if doc.environment then
 			doc.environment.workers = workers
 			doc.environment.retries = retries

@@ -122,6 +122,28 @@ return Playthrough.spec(function()
 			expect(all.unit[1].at).toBe(3)
 		end)
 
+		test(
+			"a run with coverage keeps its totals and each file's lines, for the last [coverage] history runs",
+			function()
+				local all: history.History = {}
+				local measured = document.summary(shard("unit", {}, "1:1,2:1"))
+				for index = 1, 4 do
+					history.add(all, "unit", history.entry(index, 1, {}, measured), 10, 2)
+				end
+				history.add(all, "unit", history.entry(5, 1, {}), 10, 2)
+				expect(all.unit[4].coverage).toEqual({
+					l = { 2, 3 },
+					f = { 0, 1 },
+					b = { 0, 0 },
+					files = { ["src/A.luau"] = { 2, 3 } },
+				})
+				expect(all.unit[2].coverage).toBeNil()
+				expect(all.unit[3].coverage).never.toBeNil()
+				expect((history.lastCoverage(all.unit) :: history.Coverage).l).toEqual({ 2, 3 })
+				expect(history.lastCoverage(nil)).toBeNil()
+			end
+		)
+
 		test("read drops what is not a run", function()
 			local mixed: { any } = { { at = 1, tests = {} }, { nonsense = true }, 4 }
 			local all = history.read({ unit = mixed })
@@ -150,9 +172,22 @@ return Playthrough.spec(function()
 			local data = serde.decode("json", (string.gsub(json, "\\u003c", "<")))
 			expect(data.project).toBe("Game")
 			expect(data.runs.unit.coverage.percent).toBeCloseTo(33.33, 1)
-			expect(data.runs.unit.coverage.files[1].counts).toEqual({ { 1, 1 }, { 2, 0 }, { 3, 0 } })
+			expect(data.runs.unit.coverage.files[1]).toMatchObject({
+				file = "src/A.luau",
+				covered = 1,
+				total = 3,
+				fc = 0,
+				ft = 1,
+			})
 			expect(data.runs["end-to-end"].coverage).toBeNil()
 			expect(#data.history.unit.runs).toBe(1)
+			-- Each file's counts and source wait in a block of their own, read when the file opens.
+			local block =
+				string.match(html, '<script id="playthrough%-coverage" type="application/json">(.-)</script>') :: string
+			local details = serde.decode("json", (string.gsub(block, "\\u003c", "<")))
+			expect(details.unit["src/A.luau"].c).toEqual({ 1, 1, 2, 0, 3, 0 })
+			expect(details.unit["src/A.luau"].s).toContain("function A.go()")
+			expect(details["end-to-end"]).toBeNil()
 		end)
 
 		test("the script has a page for each part of the run, and the layout is fluid", function()
@@ -186,7 +221,7 @@ return Playthrough.spec(function()
 		end)
 
 		test("write keeps each kind's last run and adds to the history", function()
-			site.write(FOLDER, shard("unit", { result("a", { "passed" }) }))
+			site.write(FOLDER, shard("unit", { result("a", { "passed" }) }, "1:1"))
 			site.write(FOLDER, shard("unit", { result("a", { "failed" }) }))
 			local index = site.write(FOLDER, shard("end-to-end", { result("b", { "passed" }) }))
 			expect(fs.isFile(index)).toBe(true)
@@ -196,6 +231,8 @@ return Playthrough.spec(function()
 			local past = site.history(FOLDER)
 			expect(#past.unit).toBe(2)
 			expect(#past["end-to-end"]).toBe(1)
+			expect((past.unit[1].coverage :: history.Coverage).l).toEqual({ 1, 3 })
+			expect(past.unit[2].coverage).toBeNil()
 		end)
 
 		test("find gathers the shards' reports and passes over other JSON", function()

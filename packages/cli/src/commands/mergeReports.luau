@@ -20,7 +20,7 @@ return {
 			error("name the reports to merge: playthrough merge-reports shard-1 shard-2", 0)
 		end
 		local settings = config.load(args.text(parsed, "config"))
-		site.configure(settings.report)
+		site.configure(settings.report, settings.coverage)
 		local folder = args.text(parsed, "report") or settings.report.folder
 		local byKind: { [string]: { document.Document } } = {}
 		local kinds = {}
@@ -43,23 +43,17 @@ return {
 		local index = ""
 		for _, kind in kinds do
 			local merged = document.merge(byKind[kind])
-			-- The merged coverage gets a coverage report of its own, from the sources the runs kept.
+			-- The merged coverage's files (lcov.info and the rest), compared with the last run of
+			-- this kind in the folder; the Coverage page reads the merged data itself.
 			local result = document.summary(merged)
-			if result and merged.coverage then
-				local sources = merged.coverage.sources
-				merged.coverageSite = coverageReport.files(
+			if result then
+				coverageReport.files(
 					result,
 					settings.coverage,
 					folder,
-					kind,
 					merged.startedAt,
-					function(file)
-						return sources[file]
-					end,
-					settings.report.title
+					history.lastCoverage(site.history(folder)[kind])
 				)
-			else
-				merged.coverageSite = nil
 			end
 			index = site.write(folder, merged)
 			local entry = history.entry(merged.startedAt, merged.seconds, merged.results)

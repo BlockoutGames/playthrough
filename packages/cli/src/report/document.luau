@@ -20,7 +20,11 @@ export type Coverage = {
 	branches: summary.Branches,
 	hits: Protocol.EncodedCoverage,
 	sources: { [string]: string },
-	threshold: number,
+	threshold: number, -- [coverage] lines
+	-- [coverage] functions, branches and perFile, and watermarks; nil in documents from before them.
+	minimums: { functions: number, branches: number, perFile: number }?,
+	watermarks: { number }?,
+	html: boolean?, -- whether [coverage] formats has "html", so the Coverage page lists the files; nil is yes
 }
 
 export type Document = {
@@ -31,7 +35,6 @@ export type Document = {
 	shards: number, -- how many runs were merged into this one
 	results: { Protocol.FileResult },
 	coverage: Coverage?,
-	coverageSite: string?, -- the coverage report's index, relative to the report folder
 	snippets: source.Snippets?, -- the source around each failure, read when the run ended
 	environment: environment.Environment?, -- where the run ran
 }
@@ -53,7 +56,14 @@ function document.new(
 	seconds: number,
 	prepared: prepare.Prepared?,
 	hits: Protocol.Coverage?,
-	threshold: number?
+	settings: {
+		lines: number,
+		functions: number,
+		branches: number,
+		perFile: number,
+		watermarks: { number },
+		formats: { string },
+	}?
 ): Document
 	local coverage: Coverage? = nil
 	if prepared then
@@ -67,7 +77,12 @@ function document.new(
 			branches = prepare.branches(prepared),
 			hits = Protocol.encodeCoverage(hits or {}),
 			sources = sources,
-			threshold = threshold or 0,
+			threshold = if settings then settings.lines else 0,
+			minimums = if settings
+				then { functions = settings.functions, branches = settings.branches, perFile = settings.perFile }
+				else nil,
+			watermarks = if settings then settings.watermarks else nil,
+			html = if settings then table.find(settings.formats, "html") ~= nil else nil,
 		}
 	end
 	return {
@@ -108,7 +123,6 @@ function document.merge(documents: { Document }): Document
 		shards = 0,
 		results = {},
 		coverage = nil,
-		coverageSite = first.coverageSite,
 		snippets = {},
 		environment = first.environment,
 	}
@@ -128,8 +142,19 @@ function document.merge(documents: { Document }): Document
 		end
 		local coverage = each.coverage
 		if coverage then
+			-- The first shard's settings stand for all: the shards of a run share one config.
 			local into: Coverage = merged.coverage
-				or { lines = {}, functions = {}, branches = {}, hits = {}, sources = {}, threshold = coverage.threshold }
+				or {
+					lines = {},
+					functions = {},
+					branches = {},
+					hits = {},
+					sources = {},
+					threshold = coverage.threshold,
+					minimums = coverage.minimums,
+					watermarks = coverage.watermarks,
+					html = coverage.html,
+				}
 			merged.coverage = into
 			for file, lines in coverage.lines do
 				into.lines[file] = lines

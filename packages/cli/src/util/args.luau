@@ -45,7 +45,10 @@ args.OPTIONS = {
 	{ name = "json", value = "file", description = "Also write the raw results as JSON" },
 	{ name = "studio", value = "path", description = "Use this RobloxStudioBeta executable" },
 	{ name = "config", value = "file", description = "Read this file instead of playthrough.toml" },
-	{ name = "coverage", description = "Measure line and branch coverage; write the coverage site and lcov.info" },
+	{
+		name = "coverage",
+		description = "Measure line, function and branch coverage, for the report's Coverage tab and lcov.info",
+	},
 	{ name = "trace", description = "Keep each failed test's commands and screens; write .playthrough/trace.html" },
 	{ name = "update-snapshots", description = "Rewrite snapshots that do not match, and remove obsolete ones" },
 	{

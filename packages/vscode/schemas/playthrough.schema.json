@@ -57,12 +57,12 @@
 					"type": "boolean"
 				},
 				"folder": {
-					"description": "Where the coverage files go. Default: coverage/ inside the report folder.",
+					"description": "Where lcov.info and the other coverage files go. Default: coverage/ inside the report folder.",
 					"type": "string"
 				},
 				"formats": {
 					"default": ["html", "lcov", "cobertura", "istanbul", "markdown"],
-					"description": "The files written: the html site, lcov.info, cobertura.xml, coverage-summary.json, summary.md.",
+					"description": "What is written: html, each file with its source on the report's Coverage page (without it the page shows the totals only); lcov.info, cobertura.xml, coverage-summary.json and summary.md in the coverage folder.",
 					"items": {
 						"enum": ["html", "lcov", "cobertura", "istanbul", "markdown"],
 						"type": "string"
@@ -78,7 +78,7 @@
 				},
 				"history": {
 					"default": 30,
-					"description": "Runs kept for the coverage site's trend and comparisons.",
+					"description": "Runs whose coverage the report keeps for the Coverage page's trend and comparisons, of the [report] history runs.",
 					"maximum": 500,
 					"minimum": 1,
 					"type": "integer"
@@ -107,7 +107,7 @@
 				},
 				"watermarks": {
 					"default": [50, 80],
-					"description": "Percentages where the site's colors change: below the first is poor, from the second on is good.",
+					"description": "Percentages where the Coverage page's colors change: below the first is poor, from the second on is good.",
 					"items": {
 						"type": "number"
 					},
@@ -129,7 +129,7 @@
 			"properties": {
 				"folder": {
 					"default": ".playthrough",
-					"description": "Where the report, the coverage site, the data and work files go.",
+					"description": "Where the report, the coverage files, the data and work files go.",
 					"type": "string"
 				},
 				"history": {
@@ -154,7 +154,7 @@
 					"type": "string"
 				},
 				"title": {
-					"description": "The name the report and coverage site show. Default: the project folder's name.",
+					"description": "The name the report shows. Default: the project folder's name.",
 					"type": "string"
 				}
 			},

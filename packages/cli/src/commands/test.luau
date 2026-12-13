@@ -106,18 +106,13 @@ return {
 			print(snapshotLine)
 		end
 		local hits: Protocol.Coverage = globals[Protocol.COVERAGE_GLOBAL] or {}
-		local coverageIndex: string? = nil
 		if measuring then
-			local met, index =
-				coverageReport.write(prepared, hits, settings.coverage, reportFolder, "unit", settings.report.title)
-			coverageIndex = index
+			local met = coverageReport.write(prepared, hits, settings.coverage, reportFolder, "unit")
 			if not met and code == 0 then
 				code = 1
 			end
 		end
-		local doc =
-			document.new("unit", results, elapsed, if measuring then prepared else nil, hits, settings.coverage.lines)
-		doc.coverageSite = coverageIndex
+		local doc = document.new("unit", results, elapsed, if measuring then prepared else nil, hits, settings.coverage)
 		if doc.environment then
 			doc.environment.retries = settings.unit.retries
 			doc.environment.filter =

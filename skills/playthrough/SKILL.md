@@ -18,7 +18,7 @@ playthrough test                     # unit specs, seconds; run these first
 playthrough run                      # every e2e spec, one Studio session per file
 playthrough run shop --grep "buys"   # files whose path contains "shop", tests whose name contains "buys"
 playthrough run --json results.json  # every result, with each failure's screen, as JSON
-playthrough test --coverage          # also: coverage table, .playthrough/coverage/ (lcov.info, index.html)
+playthrough test --coverage          # also: coverage table, the report's Coverage tab, .playthrough/coverage/lcov.info
 playthrough doctor                   # what is missing (Studio, Rojo, project, runtime)
 ```
 

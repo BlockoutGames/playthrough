@@ -1,6 +1,5 @@
 --!strict
--- The HTML report's stylesheet: SHARED is the base the coverage site uses too, REPORT the
--- report page's own.
+-- The HTML report's stylesheet: SHARED, the base, and REPORT, the cards and pages built on it.
 
 local style = {}
 
@@ -10,11 +9,15 @@ local LIGHT = [[
   --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --panel: #f6f8fa; --accent: #0969da;
   --good-text: #1a7f37; --flaky-text: #9a6700; --bad-text: #cf222e; --skip-text: #656d76;
   --good: #0aac23; --flaky: #fbb315; --bad: #dc3c3d; --skip: #b1b8c0; --series: #257de0;
-  --hit: #dafbe1; --miss: #ffebe9; --badbg: #ffebe9; --goodbg: #dafbe1; --surface: #ffffff; --page: #f6f8fa;]]
+  --hit: #dafbe1; --miss: #ffebe9; --badbg: #ffebe9; --goodbg: #dafbe1; --surface: #ffffff; --page: #f6f8fa;
+  --series-2: #f47230; --series-3: #00b894; --part: #fff8c5;
+  --t-kw: #cf222e; --t-str: #0a3069; --t-num: #0550ae; --t-cm: #6e7781; --t-fn: #8250df;]]
 local DARK = [[
   --bg: #0d1117; --fg: #e6edf3; --muted: #8d96a0; --line: #30363d; --panel: #161b22; --accent: #4493f8;
   --good-text: #3fb950; --flaky-text: #d29922; --bad-text: #f85149; --skip-text: #8d96a0;
-  --skip: #59636e; --series: #338ced; --hit: #12261e; --miss: #2d1214; --badbg: #2d1214; --goodbg: #12261e; --surface: #0d1117; --page: #010409;]]
+  --skip: #59636e; --series: #338ced; --hit: #12261e; --miss: #2d1214; --badbg: #2d1214; --goodbg: #12261e; --surface: #0d1117; --page: #010409;
+  --series-2: #e76624; --series-3: #00a888; --part: #2b2611;
+  --t-kw: #ff7b72; --t-str: #a5d6ff; --t-num: #79c0ff; --t-cm: #8b949e; --t-fn: #d2a8ff;]]
 
 style.SHARED = table.concat({
 	`:root \{ color-scheme: light dark; --gutter: clamp(16px, 2.4vw, 48px);{LIGHT} }`,
@@ -104,7 +107,7 @@ tr.hit { background: var(--hit); } tr.miss { background: var(--miss); }
 .back { display: inline-block; margin: 0 0 4px; }
 ]==]
 
--- What only the report page uses (the coverage site shares SHARED, not this).
+-- The report page's cards, pages and the rest built on SHARED.
 style.REPORT = [==[
 /* One spacing scale (4, 8, 12, 16, 24, 32) and one card: the page is cards on a slightly darker ground. */
 :root { --radius: 10px; --gap: 16px; }
@@ -323,6 +326,61 @@ tr.now td { background: var(--panel); }
 dl.env { display: grid; grid-template-columns: max-content 1fr; gap: 6px 24px; margin: 0; }
 dl.env dt { color: var(--muted); } dl.env dd { margin: 0; overflow-wrap: anywhere; }
 
+/* Coverage. The trend's three series are the palette's first three slots, checked for colour
+   blindness in both themes; each line is named at its end, and there is a table view. */
+.chart path.line.s2 { stroke: var(--series-2); } .chart path.line.s3 { stroke: var(--series-3); }
+.chart .dot.s2 { fill: var(--series-2); } .chart .dot.s3 { fill: var(--series-3); }
+.chart .bar { fill: var(--series); }
+nav.kinds.sub { margin: 0 0 var(--gap); }
+nav.kinds.sub a { display: inline-flex; align-items: center; gap: 6px; padding: 4px 14px; font-size: 13px; }
+nav.kinds.sub a[aria-current] .tab-n { background: var(--bg); color: var(--fg); }
+.meter.none { color: var(--skip); }
+.panel .meter, .kpi .meter { display: block; }
+.cell-meter .meter { display: inline-block; }
+.kpi .meter { width: 100%; max-width: 220px; margin: 6px 0 4px; }
+.kpis.cov-kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+/* A file's three numbers stay side by side, even on a phone. */
+.kpis.file-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; margin: 16px 0 0; }
+.kpis.file-kpis .value { font-size: 22px; }
+.kpis.cov-kpis .kpi.hero { grid-column: span 1; }
+.changes .chip { gap: 4px; }
+details.as-table { margin-top: 8px; font-size: 13px; }
+details.as-table > summary { cursor: pointer; color: var(--muted); }
+.panel.flush { padding: 0; overflow: hidden; }
+.panel.flush > .empty { padding: 16px 20px; }
+table.cov { margin: 0; }
+table.cov th, table.cov td { padding: 6px 12px; vertical-align: middle; }
+table.cov tbody tr:last-child td { border-bottom: 0; }
+table.cov th button { all: unset; cursor: pointer; border-radius: 4px; }
+table.cov th button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+table.cov th[aria-sort] { color: var(--fg); }
+table.cov th[aria-sort=ascending] button::after { content: " ▲"; font-size: 9px; }
+table.cov th[aria-sort=descending] button::after { content: " ▼"; font-size: 9px; }
+table.cov td .sub { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+table.cov td.name { min-width: 160px; }
+table.cov a.cov-file { font-weight: 600; overflow-wrap: anywhere; }
+table.cov tr:hover td { background: var(--panel); }
+table.cov tr[aria-current] td { background: var(--panel); }
+table.cov tr[aria-current] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.pv { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cell-meter { display: inline-flex; align-items: center; gap: 8px; } .cell-meter .meter { width: 56px; height: 6px; }
+.ranges { display: block; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.layout.three .col-ranges { display: none; }
+.layout.cov.three { grid-template-columns: 260px minmax(0, 1fr) minmax(0, 1.35fr); }
+.cov-key { display: inline-flex; gap: 10px; margin-left: auto; font-weight: 600; }
+.src-tools { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 8px; font-size: 13px; }
+.src-tools .legend { margin: 0 0 0 auto; }
+.src-tools .legend span::before { box-shadow: inset 0 0 0 1px var(--line); }
+details.fns { margin: 16px 0; }
+details.fns > summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; }
+details.fns > summary::before { content: "▸"; color: var(--muted); } details.fns[open] > summary::before { content: "▾"; }
+details.fns > summary h3 { margin: 0; display: inline; }
+table.code td.c b { font-weight: 600; }
+tr.part { background: var(--part); }
+tr.at td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.arm { white-space: nowrap; cursor: default; } .arm.ok { border-color: var(--good-text); color: var(--good-text); }
+.t-kw { color: var(--t-kw); } .t-str { color: var(--t-str); } .t-num { color: var(--t-num); } .t-cm { color: var(--t-cm); font-style: italic; } .t-fn { color: var(--t-fn); }
+
 /* The shortcuts. */
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px; }
 .overlay[hidden] { display: none; }
@@ -345,6 +403,9 @@ table.keys td:first-child { white-space: nowrap; width: 1%; }
   .panel { padding: 12px 14px; }
   .panel > table.list, .panel > .scroll-x { display: block; overflow-x: auto; }
   .cov-row { grid-template-columns: 72px minmax(40px, 1fr) 52px; } .cov-row .small { display: none; }
+  .col-ranges { display: none; }
+  .cov-key { margin-left: 0; }
+  .src-tools .legend { margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 @media print {

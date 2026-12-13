@@ -5,11 +5,12 @@
 -- expected and received diff and the source around the failing line), attempts, trace, steps,
 -- logs and history; on a wide screen the open test shows in a pane beside the list. Failures,
 -- grouped by error. Flaky tests. Performance: the slowest tests and files. History: the trends,
--- the kept runs and a comparison. Coverage, when no coverage site was written. Environment.
--- Everything that changes the view is kept in the address.
+-- the kept runs and a comparison. Coverage: the totals, trend, spread, gaps and a comparison,
+-- then every file in a folder tree and a table, each file's source marked line by line.
+-- Environment. Everything that changes the view is kept in the address.
 --
 -- Only what is on screen is built: a test's details when it is opened, a file's tests when its
--- group is opened, so a report of thousands of tests stays quick. All text from the data goes
+-- group is opened, a covered file's source when it is opened, so a big report stays quick. All text from the data goes
 -- through esc().
 
 return [==[
@@ -85,7 +86,7 @@ function delta(now, before, upIsGood, format) {
 }
 
 // ---------------------------------------------------------------- the address
-var KEYS = { kind: null, view: "dashboard", s: "all", q: "", cq: "", test: null, file: null, g: "file", o: "run", "in": "", cmp: "", lv: "all", ls: "", lq: "" };
+var KEYS = { kind: null, view: "dashboard", s: "all", q: "", test: null, g: "file", o: "run", "in": "", cmp: "", lv: "all", ls: "", lq: "", cv: "overview", file: null, cq: "", co: "lines", cin: "", ccmp: "" };
 var PAGES = [["dashboard", "Dashboard"], ["tests", "Tests"], ["failures", "Failures"], ["flaky", "Flaky"], ["performance", "Performance"], ["history", "History"], ["coverage", "Coverage"], ["environment", "Environment"]];
 function pagesOf(run) { return PAGES.filter(function (p) { return p[0] !== "coverage" || run.coverage; }); }
 function readState() {
@@ -242,8 +243,7 @@ function header(state, c) {
     coverage: run.coverage ? [pct(run.coverage.percent), ""] : null
   };
   var nav = '<nav class="views" aria-label="Pages">' + pagesOf(run).map(function (v) {
-    // A run with a coverage report opens it: its pages are beside this one.
-    var href = v[0] === "coverage" && run.coverageSite ? esc(run.coverageSite) : link({ view: v[0] });
+    var href = link({ view: v[0] });
     var n = counts[v[0]];
     return '<a href="' + href + '"' + (state.view === v[0] ? ' aria-current="page"' : "") + ">" + v[1] + (n ? ' <span class="tab-n ' + n[1] + '">' + n[0] + "</span>" : "") + "</a>";
   }).join("") + "</nav>";
@@ -289,7 +289,7 @@ function overview(state, c) {
     tile("Flaky", '<span class="' + (t.flaky ? "fair" : "") + '">' + t.flaky + "</span>", b ? delta(t.flaky, b.flaky || 0, false, String) : "") +
     tile("Skipped", t.skipped, b ? delta(t.skipped, b.skipped || 0, null, String) : "") +
     tile("Duration", dur(c.run.seconds), b ? delta(c.run.seconds, b.seconds, false, dur) : "") +
-    (cov ? tile("Line coverage", '<span class="' + grade(cov.percent) + '">' + pct(cov.percent) + "</span>", "", '<span class="muted">' + cov.covered + " of " + cov.total + " lines</span>") : "");
+    (cov ? tile("Line coverage", '<span class="' + cgrade(cov, cov.percent) + '">' + pct(cov.percent) + "</span>", "", '<span class="muted">' + cov.covered + " of " + cov.total + " lines</span>") : "");
   var changes = "";
   if (b) {
     var chip = function (key, label, cls) {
@@ -711,57 +711,389 @@ function testView(state, c, inPane) {
     stepsBlock(t) + logsBlock(state, t) + historyBlock(c, t);
 }
 
-// ---------------------------------------------------------------- coverage, when no site was written
-function coverageCards(c) {
-  var fn = c.functionsTotal ? c.functionsCovered / c.functionsTotal * 100 : 100;
-  var br = c.branchesTotal ? c.branchesCovered / c.branchesTotal * 100 : 100;
-  var card = function (label, p, detail) {
-    return '<div class="card"><div class="value ' + grade(p) + '">' + pct(p) + '</div><div class="label">' + label + " · " + detail + "</div></div>";
+// ---------------------------------------------------------------- coverage
+// Overview: the totals and their change, the minimums, the trend, the spread of files, the biggest
+// gaps and a comparison with an earlier run. Files: a folder tree, a sortable table and, opened
+// from it, a file's functions and source with every line marked; beside the table on a wide
+// screen, on its own page otherwise. A file's source is read from its own data block only when
+// the file is opened.
+function ratio(covered, total) { return total ? covered / total * 100 : null; }
+function cpct(p) { return p == null ? "–" : pct(p); }
+// [coverage] watermarks: below the first is poor, from the second on good.
+function cgrade(cov, p) {
+  var w = list(cov.watermarks), lo = w[0] == null ? 50 : w[0], hi = w[1] == null ? 80 : w[1];
+  return p == null ? "" : p >= hi ? "good" : p >= lo ? "fair" : "poor";
+}
+function meter(cov, p, label) {
+  var g = cgrade(cov, p);
+  return '<span class="meter ' + (g || "none") + '" role="img" aria-label="' + esc(cpct(p) + " " + label) + '"><span style="width:' + (p == null ? 0 : p).toFixed(1) + '%"></span></span>';
+}
+function pts(d) { return d.toFixed(1) + " pts"; }
+var COV_DETAILS = null;
+function covDetails(kind, file) {
+  if (COV_DETAILS === null) {
+    var node = document.getElementById("playthrough-coverage");
+    try { COV_DETAILS = node ? JSON.parse(node.textContent) : {}; } catch (err) { COV_DETAILS = {}; }
+  }
+  return (COV_DETAILS[kind] || {})[file];
+}
+// The run's coverage with what the views share: each file's numbers, the kept runs that measured
+// coverage (oldest first, ending with this one) and the one before this.
+function covCtx(c) {
+  if (c.cov) return c.cov;
+  var cov = c.run.coverage, files = list(cov.files), H = (DATA.history || {})[c.kind] || {}, names = list(H.files);
+  files.forEach(function (f) {
+    f.lp = ratio(f.covered, f.total); f.fp = ratio(f.fc, f.ft); f.bp = ratio(f.bc, f.bt);
+    f.full = f.covered === f.total && f.fc === f.ft && f.bc === f.bt;
+  });
+  var now = { at: c.run.startedAt, l: [cov.covered, cov.total], f: [cov.functionsCovered, cov.functionsTotal], b: [cov.branchesCovered, cov.branchesTotal], files: {}, now: true };
+  files.forEach(function (f) { now.files[f.file] = [f.covered, f.total]; });
+  var runs = [];
+  c.runs.forEach(function (r, i) {
+    if (!r.c || i === c.cur) return;
+    runs.push({ at: r.at, l: list(r.c.l), f: list(r.c.f), b: list(r.c.b), n: list(r.c.n), files: null });
+  });
+  runs.push(now);
+  var k = { c: c, cov: cov, files: files, runs: runs, names: names, before: runs.length > 1 ? runs[runs.length - 2] : null, now: now };
+  c.cov = k;
+  return k;
+}
+// An earlier run's files as file -> [covered, total], unpacked when first needed.
+function runFiles(k, r) {
+  if (r.files) return r.files;
+  r.files = {};
+  k.names.forEach(function (name, i) { if (r.n[i * 2] >= 0) r.files[name] = [r.n[i * 2], r.n[i * 2 + 1]]; });
+  return r.files;
+}
+function covMetric(r, key) { var pair = list(r[key]); return ratio(pair[0] || 0, pair[1] || 0); }
+// The file a minimum or the low watermark counts as below: [coverage] perFile, else lines, else the low watermark.
+function covFloor(cov) {
+  var m = cov.minimums || {};
+  if (m.perFile > 0) return [m.perFile, "perFile"];
+  if (cov.threshold > 0) return [cov.threshold, "lines"];
+  return [list(cov.watermarks)[0] == null ? 50 : list(cov.watermarks)[0], "watermark"];
+}
+
+// ---- overview
+function covKpis(k) {
+  var cov = k.cov, b = k.before;
+  var tile = function (label, key, covered, total, unit, hero) {
+    var p = ratio(covered, total), was = b ? covMetric(b, key) : null;
+    return '<div class="kpi' + (hero ? " hero" : "") + '"><div class="label">' + label + '</div><div class="value ' + cgrade(cov, p) + '">' + cpct(p) + "</div>" + meter(cov, p, unit) +
+      '<div class="sub">' + (p != null && was != null ? delta(p, was, true, pts) + " " : "") + '<span class="muted">' + (total ? covered + " of " + total + " " + unit : "none to measure") + "</span></div></div>";
   };
-  return '<div class="cards">' + card("Lines", c.percent, c.covered + " of " + c.total) +
-    card("Functions", fn, c.functionsCovered + " of " + c.functionsTotal) + card("Branches", br, c.branchesCovered + " of " + c.branchesTotal) + "</div>";
+  var floor = covFloor(cov), below = k.files.filter(function (f) { return f.lp != null && f.lp + 1e-9 < floor[0]; }).length;
+  var full = k.files.filter(function (f) { return f.full; }).length;
+  var filesTile = cov.html ? '<div class="kpi"><div class="label">Files</div><div class="value">' + k.files.length + '</div><div class="sub"><span class="muted">' + full + " fully covered</span></div>" +
+    '<div class="sub">' + (below ? '<a href="' + link({ cv: "files", co: "lines", cq: "", cin: "" }) + '">' + plural(below, "file") + " below " + floor[0] + "%</a>" : '<span class="muted">none below ' + floor[0] + "%</span>") + "</div></div>" : "";
+  return '<section class="panel c-12" aria-label="Coverage of this run"><div class="kpis cov-kpis">' +
+    tile("Lines", "l", cov.covered, cov.total, "lines run", true) + tile("Functions", "f", cov.functionsCovered, cov.functionsTotal, "functions called") +
+    tile("Branches", "b", cov.branchesCovered, cov.branchesTotal, "branch arms taken") + filesTile + "</div>" + covMinimums(k, below, floor) +
+    (b ? "" : '<p class="changes muted">The change since the last run shows from the next run with <code>--coverage</code>, as long as the report folder is kept.</p>') + "</section>";
 }
-function coverageView(state, run) {
-  var c = run.coverage;
-  if (state.file) return coverageFile(state, c);
-  var q = state.cq.toLowerCase();
-  var files = list(c.files).filter(function (f) { return !q || f.file.toLowerCase().indexOf(q) >= 0; });
-  files.sort(function (a, b) { return a.percent - b.percent || (a.file < b.file ? -1 : 1); });
-  var threshold = c.threshold > 0 ? '<p class="' + (c.percent + 1e-9 >= c.threshold ? "good" : "poor") + '">' + (c.percent + 1e-9 >= c.threshold ? "Meets" : "Below") +
-    " the threshold of " + c.threshold + "%.</p>" : "";
-  var rows = files.map(function (f) {
-    var g = grade(f.percent);
-    return "<tr><td><a href=\"" + link({ file: f.file }) + '">' + esc(f.file) + '</a></td><td class="num ' + g + '">' + pct(f.percent) +
-      '</td><td><div class="meter ' + g + '"><span style="width:' + f.percent.toFixed(1) + '%"></span></div></td><td class="num">' + f.covered + "/" + f.total +
-      '</td><td class="num">' + f.functionsCovered + "/" + list(f.functions).length + '</td><td class="num">' + f.branchesCovered + "/" + list(f.branches).length + "</td></tr>";
-  }).join("");
-  return coverageCards(c) + threshold + '<div class="toolbar"><input type="search" data-search="cq" placeholder="Filter files" aria-label="Filter files" value="' + esc(state.cq) + '"></div>' +
-    '<table class="list"><thead><tr><th>File</th><th class="num">Lines</th><th></th><th class="num">Lines run</th><th class="num">Functions</th><th class="num">Branches</th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="6" class="muted">No file matches.</td></tr>') + "</tbody></table>";
+// The [coverage] minimums and whether the run met each.
+function covMinimums(k, below, floor) {
+  var cov = k.cov, m = cov.minimums || {}, out = [];
+  var check = function (name, p, min, setting) {
+    if (!(min > 0)) return;
+    var ok = (p == null ? 100 : p) + 1e-9 >= min;
+    out.push('<span class="chip ' + (ok ? "passed" : "failed") + '"><span aria-hidden="true">' + (ok ? "✓" : "✗") + "</span> " + name + " " + cpct(p) + (ok ? " meets " : " is below ") + min + '% <span class="muted">' + setting + "</span></span>");
+  };
+  check("Lines", cov.percent, cov.threshold, "lines");
+  check("Functions", ratio(cov.functionsCovered, cov.functionsTotal), m.functions, "functions");
+  check("Branches", ratio(cov.branchesCovered, cov.branchesTotal), m.branches, "branches");
+  if (m.perFile > 0) {
+    out.push('<span class="chip ' + (below ? "failed" : "passed") + '"><span aria-hidden="true">' + (below ? "✗" : "✓") + "</span> " + (below ? plural(below, "file") + " below " : "Every file reaches ") + m.perFile + '% <span class="muted">perFile</span></span>');
+  }
+  if (!out.length) return '<p class="changes muted">No minimums are set, so coverage never fails the run. Set them under <code>[coverage]</code> in playthrough.toml.</p>';
+  var failed = out.some(function (h) { return h.indexOf("chip failed") >= 0; });
+  return '<div class="changes"><span class="status ' + (failed ? "failed" : "passed") + '"><span aria-hidden="true">' + (failed ? "✗" : "✓") + "</span> " + (failed ? "Below the minimums" : "Meets the minimums") + "</span>" + out.join("") + "</div>";
 }
-function coverageFile(state, c) {
-  var f = list(c.files).filter(function (x) { return x.file === state.file; })[0];
-  var back = '<a class="back" href="' + link({ file: null }) + '">← All files</a>';
-  if (!f) return back + empty("This file is not in the report.");
-  var counts = {};
-  list(f.counts).forEach(function (pair) { counts[pair[0]] = pair[1]; });
+var COV_SERIES = [{ k: "l", cls: "s1", name: "Lines" }, { k: "f", cls: "s2", name: "Functions" }, { k: "b", cls: "s3", name: "Branches" }];
+function covTrendCard(k, span) {
+  if (k.runs.length < 2) return card(span, "Trend", empty("The trend starts with the second run with <code>--coverage</code>. Keep the report folder between runs, in CI too; [coverage] history runs are kept."));
+  var points = k.runs.map(function (r) {
+    var p = { at: r.at };
+    COV_SERIES.forEach(function (s) { p[s.k] = covMetric(r, s.k); });
+    p.tip = when(r.at) + (r.now ? " (this run)" : "") + "\n" + COV_SERIES.map(function (s) { return s.name + ": " + cpct(p[s.k]) + " (" + list(r[s.k])[0] + "/" + list(r[s.k])[1] + ")"; }).join("\n");
+    return p;
+  });
+  var legend = '<div class="legend">' + COV_SERIES.map(function (s) { return '<span style="--swatch:var(--' + (s.cls === "s1" ? "series" : s.cls === "s2" ? "series-2" : "series-3") + ')">' + s.name + "</span>"; }).join("") + "</div>";
+  var table = '<details class="as-table"><summary>Show as a table</summary><div class="scroll-x"><table class="list"><thead><tr><th>Run</th>' + COV_SERIES.map(function (s) { return '<th class="num">' + s.name + "</th>"; }).join("") + "</tr></thead><tbody>" +
+    points.slice().reverse().map(function (p, i) { return "<tr" + (i === 0 ? ' class="now"' : "") + "><td>" + esc(when(p.at)) + "</td>" + COV_SERIES.map(function (s) { return '<td class="num">' + cpct(p[s.k]) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div></details>";
+  return card(span, "Trend", legend + chartBox(function (W) { return lineChart(W, points, 0, 100, function (v) { return Math.round(v) + "%"; }, "Coverage per run: lines, functions and branches", COV_SERIES); }, 200) + table,
+    '<span class="muted small">' + plural(k.runs.length, "run") + "</span>");
+}
+// How many files fall in each tenth of line coverage, each bar's files on hover.
+function covSpreadCard(k, span) {
+  var bins = [], names = [];
+  for (var i = 0; i < 10; i++) { bins.push(0); names.push([]); }
+  k.files.forEach(function (f) { if (f.lp == null) return; var at = Math.min(9, Math.floor(f.lp / 10)); bins[at]++; names[at].push(f.file); });
+  var most = Math.max.apply(null, bins.concat([1]));
+  most = Math.ceil(most / 2) * 2;
+  return card(span, "Files by line coverage", chartBox(function (W) {
+    var H = 200, L = 44, T = 8, B = 22, band = (W - L - 8) / 10, bw = Math.min(band - 2, 28);
+    var y = function (v) { return T + (H - T - B) * (1 - v / most); };
+    var out = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Files by line coverage, in tenths">' + frame(W, H, 0, most, function (v) { return String(Math.round(v)); });
+    bins.forEach(function (n, at) {
+      var x = L + band * at + (band - bw) / 2, label = at * 10 + "–" + (at === 9 ? 100 : at * 10 + 9) + "%";
+      if (n) out += '<path class="bar" d="' + topRounded(x, y(n), bw, H - B - y(n), 4) + '"></path>';
+      if (at % 2 === 0) out += '<text x="' + (L + band * at) + '" y="' + (H - 6) + '" text-anchor="middle">' + at * 10 + "%</text>";
+      var tipText = label + ": " + plural(n, "file") + (n ? "\n" + names[at].slice(0, 8).join("\n") + (n > 8 ? "\n… and " + (n - 8) + " more" : "") : "");
+      out += '<rect class="hit" tabindex="0" x="' + (L + band * at) + '" y="' + T + '" width="' + band + '" height="' + (H - T - B) + '" data-tip="' + esc(tipText) + '" aria-label="' + esc(label + ": " + plural(n, "file")) + '"></rect>';
+    });
+    return out + '<text x="' + (W - 8) + '" y="' + (H - 6) + '" text-anchor="end">100%</text></svg>';
+  }, 200));
+}
+function fileHref(file) { return link({ view: "coverage", cv: "files", file: file }); }
+function covGapsCard(k, span) {
+  var gaps = k.files.filter(function (f) { return f.unrun > 0; }).sort(function (a, b) { return b.unrun - a.unrun || (a.file < b.file ? -1 : 1); });
+  var body = rows(gaps.slice(0, 10), function (f) {
+    return '<li><span class="grow"><a href="' + fileHref(f.file) + '">' + esc(f.file) + '</a><span class="sub mono">' + esc(f.ranges) + '</span></span><span class="num">' + plural(f.unrun, "line") + ' <span class="' + cgrade(k.cov, f.lp) + '">' + cpct(f.lp) + "</span></span></li>";
+  }, '<span class="good">✓</span> Every measured line ran.');
+  return card(span, "Biggest gaps", body, gaps.length > 10 ? headLink(link({ cv: "files", co: "-unrun", cq: "", cin: "" }), "All " + gaps.length) : "");
+}
+function covCompareCard(state, k) {
+  var earlier = k.runs.slice(0, -1);
+  if (!earlier.length) return card("c-6", "Compare with an earlier run", empty("There is no earlier run with coverage to compare with yet."));
+  var then = earlier[earlier.length - 1];
+  earlier.forEach(function (r) { if (String(r.at) === state.ccmp) then = r; });
+  var select = '<label class="field">With <select data-set="ccmp" aria-label="The earlier run to compare with">' + earlier.slice().reverse().map(function (r) {
+    return '<option value="' + r.at + '"' + (r === then ? " selected" : "") + ">" + esc(short(r.at)) + " · lines " + cpct(covMetric(r, "l")) + "</option>";
+  }).join("") + "</select></label>";
+  var table = '<table class="list compare"><thead><tr><th></th><th class="num">Then</th><th class="num">Now</th><th class="num">Change</th></tr></thead><tbody>' + COV_SERIES.map(function (s) {
+    var a = covMetric(then, s.k), b = covMetric(k.now, s.k);
+    return "<tr><td>" + s.name + '</td><td class="num">' + cpct(a) + '</td><td class="num">' + cpct(b) + '</td><td class="num">' + (a != null && b != null ? delta(b, a, true, pts) : "") + "</td></tr>";
+  }).join("") + "</tbody></table>";
+  var old = runFiles(k, then), down = [], up = [], added = [], removed = [];
+  k.files.forEach(function (f) {
+    var was = old[f.file];
+    if (!was) { if (k.cov.html) added.push(f); return; }
+    var a = ratio(was[0], was[1]);
+    if (a != null && f.lp != null && Math.abs(f.lp - a) >= 0.05) (f.lp < a ? down : up).push({ f: f, a: a });
+  });
+  Object.keys(old).forEach(function (file) { if (!k.now.files[file] && k.cov.html) removed.push(file); });
+  down.sort(function (p, q) { return (p.f.lp - p.a) - (q.f.lp - q.a); });
+  up.sort(function (p, q) { return (q.f.lp - q.a) - (p.f.lp - p.a); });
+  var part = function (title, items, render) {
+    if (!items.length) return "";
+    return "<h4>" + title + ' <span class="muted">(' + items.length + ')</span></h4><ul class="rows">' + items.slice(0, 20).map(render).join("") +
+      (items.length > 20 ? '<li class="muted">… and ' + (items.length - 20) + " more</li>" : "") + "</ul>";
+  };
+  var moved = function (o) { return '<li><span class="grow"><a href="' + fileHref(o.f.file) + '">' + esc(o.f.file) + '</a></span><span class="num">' + cpct(o.a) + " → " + cpct(o.f.lp) + " " + delta(o.f.lp, o.a, true, pts) + "</span></li>"; };
+  var body = part("Went down", down, moved) + part("Went up", up, moved) +
+    part("New files", added, function (f) { return '<li><span class="grow"><a href="' + fileHref(f.file) + '">' + esc(f.file) + '</a></span><span class="num">' + cpct(f.lp) + "</span></li>"; }) +
+    part("No longer measured", removed, function (file) { return '<li><span class="grow muted">' + esc(file) + "</span></li>"; });
+  return card("c-6", "Compare with an earlier run", table + (body || '<p class="none">No file changed its line coverage.</p>'), select);
+}
+function covOverview(state, k) {
+  if (!k.cov.html) {
+    return grid(covKpis(k) + covTrendCard(k, "c-12") + card("c-12", "Files", '<p class="none">The files are not in this report: <code>formats</code> under <code>[coverage]</code> in playthrough.toml leaves out <code>"html"</code>. Add it to see each file, its source and its lines not run here.</p>'));
+  }
+  // Until there is a trend to draw, the spread and the gaps lead and the empty cards sit below.
+  if (k.runs.length < 2) return grid(covKpis(k) + covSpreadCard(k, "c-6") + covGapsCard(k, "c-6") + covTrendCard(k, "c-6") + covCompareCard(state, k));
+  return grid(covKpis(k) + covTrendCard(k, "c-8") + covSpreadCard(k, "c-4") + covGapsCard(k, "c-6") + covCompareCard(state, k));
+}
+
+// ---- files
+var COV_SORTS = { name: ["File", 1], lines: ["Lines", 1], functions: ["Functions", 1], branches: ["Branches", 1], unrun: ["Not run", -1] };
+function covOrdered(state, k) {
+  var q = state.cq.toLowerCase(), key = state.co.replace(/^-/, ""), dir = state.co.charAt(0) === "-" ? -1 : 1;
+  if (!COV_SORTS[key]) { key = "lines"; dir = 1; }
+  var value = { lines: "lp", functions: "fp", branches: "bp", unrun: "unrun" }[key];
+  return k.files.filter(function (f) { return (!q || f.file.toLowerCase().indexOf(q) >= 0) && inFolder({ "in": state.cin }, f.file); }).sort(function (a, b) {
+    // Files with nothing to measure sort after the rest either way.
+    var x = value ? a[value] : null, y = value ? b[value] : null;
+    if (value && (x == null) !== (y == null)) return x == null ? 1 : -1;
+    var order = value ? (x - y) * dir : 0;
+    return order || (value ? 0 : (a.file < b.file ? -dir : dir)) || (a.file < b.file ? -1 : 1);
+  });
+}
+function covTree(state, k) {
+  var root = { name: "", path: "", folders: {}, files: [], c: 0, t: 0 };
+  k.files.forEach(function (f) {
+    var segs = f.file.split("/"), node = root;
+    root.c += f.covered; root.t += f.total;
+    for (var i = 0; i < segs.length - 1; i++) {
+      node = node.folders[segs[i]] || (node.folders[segs[i]] = { name: segs[i], path: segs.slice(0, i + 1).join("/"), folders: {}, files: [], c: 0, t: 0 });
+      node.c += f.covered; node.t += f.total;
+    }
+    node.files.push({ name: segs[segs.length - 1], path: f.file, c: f.covered, t: f.total });
+  });
+  var out = [];
+  function item(node, depth, isFolder) {
+    var current = state.cin === node.path, p = ratio(node.c, node.t);
+    out.push('<li><a href="' + link({ cin: current && node.path ? "" : node.path, file: isFolder || !node.path ? state.file : node.path }) + '" style="--d:' + depth + '"' + (current ? ' aria-current="true"' : "") + (isFolder ? ' class="folder"' : "") + ">" +
+      '<span class="label" title="' + esc(node.path || "All files") + '">' + esc(node.name || "All files") + (isFolder && node.name ? "/" : "") + '</span><span class="n ' + cgrade(k.cov, p) + '">' + cpct(p) + "</span></a></li>");
+  }
+  function walk(node, depth) {
+    Object.keys(node.folders).sort().forEach(function (key) {
+      var child = node.folders[key], name = child.name;
+      while (!child.files.length && Object.keys(child.folders).length === 1) { child = child.folders[Object.keys(child.folders)[0]]; name += "/" + child.name; }
+      item({ name: name, path: child.path, c: child.c, t: child.t }, depth, true);
+      walk(child, depth + 1);
+    });
+    node.files.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (file) { item(file, depth, false); });
+  }
+  item(root, 0, true);
+  walk(root, 0);
+  return '<h2 class="aside-title">Folders</h2><ul class="tree-list">' + out.join("") + "</ul>";
+}
+function covCell(k, p, covered, total) {
+  return '<td class="num"><span class="pv ' + cgrade(k.cov, p) + '">' + cpct(p) + '</span><span class="sub">' + (total ? covered + "/" + total : "none") + "</span></td>";
+}
+function covTable(state, k, items) {
+  var key = state.co.replace(/^-/, ""), dir = state.co.charAt(0) === "-" ? "descending" : "ascending";
+  var head = function (name, cls) {
+    return '<th class="' + (cls || "") + '"' + (key === name ? ' aria-sort="' + dir + '"' : "") + '><button type="button" data-sort="' + name + '">' + COV_SORTS[name][0] + "</button></th>";
+  };
+  if (!items.length) return empty("No file matches " + (state.cq ? "“" + esc(state.cq) + "”" : "the filters") + '. <a href="' + link({ cq: "", cin: "" }) + '">Show every file</a>.');
+  return '<div class="scroll-x"><table class="list cov"><thead><tr>' + head("name") + head("lines", "num") + head("functions", "num") + head("branches", "num") + head("unrun", "num") + '<th class="col-ranges">Lines not run</th></tr></thead><tbody>' +
+    items.map(function (f) {
+      var at = f.file.lastIndexOf("/");
+      return '<tr data-file="' + esc(f.file) + '"' + (state.file === f.file ? ' aria-current="true"' : "") + '><td class="name"><a class="cov-file" href="' + fileHref(f.file) + '">' + esc(f.file.slice(at + 1)) + "</a>" +
+        (at > 0 ? '<span class="sub">' + esc(f.file.slice(0, at)) + "</span>" : "") + "</td>" +
+        '<td class="num"><span class="cell-meter">' + meter(k.cov, f.lp, "of lines run") + '<span class="pv ' + cgrade(k.cov, f.lp) + '">' + cpct(f.lp) + '</span></span><span class="sub">' + (f.total ? f.covered + "/" + f.total : "none") + "</span></td>" +
+        covCell(k, f.fp, f.fc, f.ft) + covCell(k, f.bp, f.bc, f.bt) + '<td class="num">' + (f.unrun ? f.unrun : '<span class="good" aria-label="none">✓</span>') + "</td>" +
+        '<td class="col-ranges"><span class="ranges mono" title="' + esc(f.ranges) + '">' + esc(f.ranges) + "</span></td></tr>";
+    }).join("") + "</tbody></table></div>";
+}
+function covListParts(state, k) {
+  var items = covOrdered(state, k), filtered = state.cq || state.cin;
+  return { items: items, count: filtered ? "Showing " + plural(items.length, "file") + " of " + k.files.length : plural(k.files.length, "file") + ", worst first" };
+}
+function covRefreshList(state, c, announce) {
+  var k = covCtx(c), parts = covListParts(state, k);
+  var count = app.querySelector('[data-part="cov-count"]'), holder = app.querySelector('[data-part="cov-list"]'), tree = app.querySelector('[data-part="cov-tree"]');
+  if (!holder) return;
+  count.textContent = state.co === "lines" ? parts.count : parts.count.replace(", worst first", "");
+  holder.innerHTML = covTable(state, k, parts.items);
+  tree.innerHTML = covTree(state, k);
+  if (announce) say(count.textContent);
+}
+function covFiles(state, k) {
+  var three = wide();
+  return '<div class="layout cov' + (three ? " three" : "") + '"><aside class="side" aria-label="Folders" data-part="cov-tree">' + covTree(state, k) + "</aside>" +
+    '<div class="content"><div class="toolbar"><input type="search" data-search="cq" placeholder="Filter files  ( / )" aria-label="Filter files by path" value="' + esc(state.cq) + '">' +
+    '<label class="field">Sort <select data-set="co">' + [["lines", "Lines, worst first"], ["-unrun", "Most lines not run"], ["functions", "Functions, worst first"], ["branches", "Branches, worst first"], ["name", "Name"]].map(function (o) {
+      return '<option value="' + o[0] + '"' + (state.co === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
+    }).join("") + (["lines", "-unrun", "functions", "branches", "name"].indexOf(state.co) < 0 ? '<option value="' + esc(state.co) + '" selected>By the table</option>' : "") + "</select></label>" + covKey(k) + "</div>" +
+    '<p class="count muted" data-part="cov-count"></p><div class="panel flush" data-part="cov-list"></div></div>' +
+    (three ? '<aside class="pane" aria-label="The open file" data-part="cov-detail" tabindex="-1"></aside>' : "") + "</div>";
+}
+// What the colours mean, from [coverage] watermarks.
+function covKey(k) {
+  var w = list(k.cov.watermarks), lo = w[0] == null ? 50 : w[0], hi = w[1] == null ? 80 : w[1];
+  return '<span class="cov-key small"><span class="poor">below ' + lo + '%</span> <span class="fair">' + lo + "–" + hi + '%</span> <span class="good">' + hi + "%+</span></span>";
+}
+function fillCovDetail(state, c, fresh) {
+  var pane = app.querySelector('[data-part="cov-detail"]');
+  if (!pane) return;
+  var top = pane.scrollTop, k = covCtx(c);
+  pane.innerHTML = state.file ? covFileView(state, k, true) : '<div class="pane-empty"><p><b>Pick a file</b> to see its source here, each line marked run or not run, with its functions and branches.</p>' +
+    '<p class="muted small">Use <kbd>j</kbd> and <kbd>k</kbd> to move through the list, and in a file <kbd>n</kbd> and <kbd>p</kbd> to step through the lines not run.</p></div>';
+  pane.scrollTop = fresh ? 0 : top;
+  app.querySelectorAll("table.cov tr[aria-current]").forEach(function (tr) { tr.removeAttribute("aria-current"); });
+  var row = state.file && app.querySelector('table.cov tr[data-file="' + (window.CSS && CSS.escape ? CSS.escape(state.file) : state.file) + '"]');
+  if (row) { row.setAttribute("aria-current", "true"); if (fresh) row.scrollIntoView({ block: "nearest" }); }
+  JUMP = -1;
+}
+
+// ---- one file
+var LUAU_KEYWORDS = /^(and|break|continue|do|else|elseif|end|export|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|type|typeof|until|while)$/;
+var LUAU_TOKEN = /(--\[(=*)\[[\s\S]*?\]\2\]|--[^\n]*)|(\[(=*)\[[\s\S]*?\]\4\]|"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'|`(?:[^`\\]|\\[\s\S])*`)|(\b0[xX][\dA-Fa-f_]+\b|\b0[bB][01_]+\b|(?:\b\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?\b)|([A-Za-z_]\w*)(?=(\s*\()?)/g;
+// Source as highlighted HTML, one string per line; a token that spans lines is closed and reopened.
+function highlight(source) {
+  var lines = [""], at = 0, m;
+  var put = function (text, cls) {
+    text.split("\n").forEach(function (piece, i) {
+      if (i > 0) lines.push("");
+      if (piece) lines[lines.length - 1] += cls ? '<span class="t-' + cls + '">' + esc(piece) + "</span>" : esc(piece);
+    });
+  };
+  LUAU_TOKEN.lastIndex = 0;
+  while ((m = LUAU_TOKEN.exec(source))) {
+    if (m.index > at) put(source.slice(at, m.index));
+    var cls = m[1] ? "cm" : m[3] ? "str" : m[5] ? "num" : LUAU_KEYWORDS.test(m[6]) ? "kw" : m[7] ? "fn" : "";
+    put(m[0], cls);
+    at = m.index + m[0].length;
+    if (!m[0].length) LUAU_TOKEN.lastIndex++;
+  }
+  put(source.slice(at));
+  return lines;
+}
+var JUMP = -1;
+function covFileView(state, k, inPane) {
+  var f = k.files.filter(function (x) { return x.file === state.file; })[0], d = f && covDetails(k.c.kind, f.file);
+  var back = inPane ? '<a class="small button" href="' + link({ file: null }) + '" aria-label="Close the file">✕ Close <kbd>Esc</kbd></a>' : '<a class="back" href="' + link({ file: null }) + '">← All files</a>';
+  if (!f || !d) return back + empty("This file is not in the report: the link may be from an older run. " + '<a href="' + link({ file: null }) + '">See every file</a>.');
+  var order = covOrdered(state, k), at = -1;
+  for (var i = 0; i < order.length; i++) if (order[i].file === f.file) { at = i; break; }
+  var prev = at > 0 ? order[at - 1] : null, next = at >= 0 && at < order.length - 1 ? order[at + 1] : null;
+  var pager = '<nav class="pager" aria-label="Other files">' + (prev ? '<a class="small button" href="' + link({ file: prev.file }) + '" data-prev>← Previous <kbd>k</kbd></a>' : "") +
+    (at >= 0 ? '<span class="muted">' + (at + 1) + " of " + order.length + "</span>" : "") + (next ? '<a class="small button" href="' + link({ file: next.file }) + '" data-next>Next <kbd>j</kbd> →</a>' : "") + "</nav>";
+  var slash = f.file.lastIndexOf("/");
+  var counts = {}, c = list(d.c);
+  for (var j = 0; j + 1 < c.length; j += 2) counts[c[j]] = c[j + 1];
   var arms = {};
-  list(f.branches).forEach(function (b) { (arms[b.line] = arms[b.line] || []).push(b); });
-  var functions = list(f.functions).slice().sort(function (a, b) { return (a.calls > 0) - (b.calls > 0) || a.line - b.line; });
-  var fnRows = functions.map(function (fn) {
-    return "<tr><td><a href=\"#L" + fn.line + '" data-line="' + fn.line + '">' + esc(fn.name) + '</a></td><td class="num">' + fn.line + '</td><td class="num ' + (fn.calls > 0 ? "good" : "poor") + '">' + fn.calls + "</td></tr>";
+  list(d.b).forEach(function (b) { (arms[b[0]] = arms[b[0]] || []).push(b); });
+  var source = String(d.s || "").replace(/\r\n/g, "\n"), lines = highlight(source);
+  // The ranges not run: a run of statement lines not run, or run with an arm never taken.
+  var ranges = [], open = null;
+  Object.keys(counts).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
+    var bad = counts[n] === 0 || list(arms[n]).some(function (b) { return b[2] === 0; });
+    if (bad && !open) { open = [n, n]; ranges.push(open); } else if (bad) open[1] = n; else open = null;
+  });
+  var tiles = '<div class="kpis file-kpis">' + [["Lines", f.lp, f.covered, f.total, "lines run"], ["Functions", f.fp, f.fc, f.ft, "functions called"], ["Branches", f.bp, f.bc, f.bt, "branch arms taken"]].map(function (t) {
+    return '<div class="kpi"><div class="label">' + t[0] + '</div><div class="value ' + cgrade(k.cov, t[1]) + '">' + cpct(t[1]) + "</div>" + meter(k.cov, t[1], t[4]) + '<div class="sub muted">' + (t[3] ? t[2] + " of " + t[3] : "none to measure") + "</div></div>";
+  }).join("") + "</div>";
+  var fns = list(d.f).slice().sort(function (a, b) { return (a.calls > 0) - (b.calls > 0) || a.line - b.line; });
+  var uncalled = fns.filter(function (fn) { return !fn.calls; }).length;
+  var functions = fns.length ? '<details class="block fns"' + (uncalled && fns.length <= 12 ? " open" : "") + '><summary><h3>Functions</h3> <span class="muted">' + (fns.length - uncalled) + " of " + fns.length + " called</span></summary>" +
+    '<table class="list"><thead><tr><th>Function</th><th class="num">Line</th><th class="num">Calls</th></tr></thead><tbody>' + fns.map(function (fn) {
+      return '<tr><td><a class="mono" href="#" data-line="' + fn.line + '">' + esc(fn.name) + '</a></td><td class="num">' + fn.line + '</td><td class="num">' + (fn.calls ? fn.calls + "×" : '<span class="poor">never called</span>') + "</td></tr>";
+    }).join("") + "</tbody></table></details>" : "";
+  var tools = '<div class="src-tools"><span class="muted">' + (f.unrun ? plural(f.unrun, "line") + " not run" : "Every line ran") + (ranges.length ? ", " + plural(ranges.length, "place") + " to look at" : "") + "</span>" +
+    (ranges.length ? '<button type="button" class="small" data-jump="-1" title="Previous lines not run (p)">↑ Previous <kbd>p</kbd></button><button type="button" class="small" data-jump="1" title="Next lines not run (n)">↓ Next <kbd>n</kbd></button>' : "") +
+    '<span class="legend"><span style="--swatch:var(--hit)">run</span><span style="--swatch:var(--miss)">not run</span><span style="--swatch:var(--part)">a branch arm never taken</span></span></div>';
+  var code = lines.map(function (html, i) {
+    var n = i + 1, has = Object.prototype.hasOwnProperty.call(counts, n), hits = counts[n], here = list(arms[n]);
+    var missed = here.filter(function (b) { return b[2] === 0; }).length;
+    var cls = !has ? "" : hits === 0 ? "miss" : missed ? "part" : "hit";
+    var mark = here.length ? '<span class="arm' + (missed ? "" : " ok") + '" tabindex="0" data-tip="' + esc(here.map(function (b) { return "arm " + b[1] + ": " + (b[2] ? "taken " + b[2] + "×" : "never taken"); }).join("\n")) + '">' + (here.length - missed) + "/" + here.length + "</span>" : "";
+    var count = !has ? "" : hits === 0 ? '<span class="sr-only">not run</span><b class="poor" aria-hidden="true">0×</b>' : hits + "×";
+    return '<tr id="L' + n + '"' + (cls ? ' class="' + cls + '"' : "") + '><td class="n">' + n + '</td><td class="c">' + count + '</td><td class="b">' + mark + "</td><td>" + html + "</td></tr>";
   }).join("");
-  var code = String(f.source).replace(/\r\n/g, "\n").split("\n").map(function (text, i) {
-    var n = i + 1, has = Object.prototype.hasOwnProperty.call(counts, n), hits = counts[n];
-    var here = arms[n] || [], missed = here.filter(function (b) { return b.taken === 0; });
-    var mark = missed.length ? '<span class="arm" title="' + esc(missed.length + " of " + here.length + " branches on this line never taken") + '">' + (here.length - missed.length) + "/" + here.length + " branches</span>" : "";
-    return '<tr id="L' + n + '" class="' + (has ? (hits > 0 ? "hit" : "miss") : "") + '"><td class="n">' + n + '</td><td class="c">' + (has ? hits + "×" : "") + '</td><td class="b">' + mark + "</td><td>" + esc(text) + "</td></tr>";
-  }).join("");
-  return back + "<h2>" + esc(f.file) + "</h2>" + coverageCards({
-    percent: f.percent, covered: f.covered, total: f.total, functionsCovered: f.functionsCovered, functionsTotal: list(f.functions).length,
-    branchesCovered: f.branchesCovered, branchesTotal: list(f.branches).length
-  }) + (fnRows ? section("Functions", '<table class="list"><thead><tr><th>Function</th><th class="num">Line</th><th class="num">Calls</th></tr></thead><tbody>' + fnRows + "</tbody></table>") : "") +
-    section("Source", '<table class="code"><tbody>' + code + "</tbody></table>");
+  RANGES = ranges;
+  return '<div class="detail-top">' + back + pager + "</div>" + (slash > 0 ? '<div class="crumbs muted">' + esc(f.file.slice(0, slash)) + "</div>" : "") +
+    '<h2 class="test-title">' + esc(f.file.slice(slash + 1)) + "</h2>" + '<div class="actions">' + editorLink(f.file, ranges.length ? ranges[0][0] : 1) + "</div>" + tiles + functions +
+    section("Source", tools + (source ? '<div class="code-wrap"><table class="code cov-code"><tbody>' + code + "</tbody></table></div>" : empty("The source of this file was not kept.")));
+}
+var RANGES = [];
+// Centres a source line: inside the pane when the file is open in one, so the page stays put.
+function reveal(row) {
+  var pane = row.closest(".pane");
+  if (pane) pane.scrollTop += row.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 2;
+  else row.scrollIntoView({ block: "center" });
+}
+// Steps to the next or previous range not run, from the one last reached.
+function jump(step) {
+  if (!RANGES.length) return;
+  JUMP = JUMP < 0 ? (step > 0 ? 0 : RANGES.length - 1) : (JUMP + step + RANGES.length) % RANGES.length;
+  var r = RANGES[JUMP], row = document.getElementById("L" + r[0]);
+  if (!row) return;
+  app.querySelectorAll("tr.at").forEach(function (tr) { tr.classList.remove("at"); });
+  for (var n = r[0]; n <= r[1]; n++) { var tr = document.getElementById("L" + n); if (tr) tr.classList.add("at"); }
+  reveal(row);
+  say("Not run " + (JUMP + 1) + " of " + RANGES.length + ": line" + (r[0] === r[1] ? " " + r[0] : "s " + r[0] + " to " + r[1]));
+}
+function coverageView(state, c) {
+  var k = covCtx(c), onFile = state.cv === "files" && state.file && !wide();
+  var tabs = k.cov.html ? '<nav class="kinds sub" aria-label="Coverage pages">' + [["overview", "Overview"], ["files", "Files <span class=\"tab-n\">" + k.files.length + "</span>"]].map(function (p) {
+    return '<a href="' + link({ cv: p[0] }) + '"' + (state.cv === p[0] ? ' aria-current="page"' : "") + ">" + p[1] + "</a>";
+  }).join("") + "</nav>" : "";
+  if (state.cv === "files" && k.cov.html) return tabs + (onFile ? '<div class="panel">' + covFileView(state, k, false) + "</div>" : covFiles(state, k));
+  return tabs + covOverview(state, k);
 }
 
 // ---------------------------------------------------------------- charts
@@ -819,10 +1151,14 @@ function barChart(W, runs, keys, colors, valueOf, max, format, tipOf, label, hei
   });
   return out + "</svg>";
 }
-// One series over the runs as a line, with a crosshair that snaps to the nearest run.
+// Series over the runs as lines, with a crosshair that snaps to the nearest run. `series` names
+// each point's key, class and label; by default one series under "v". Each line ends in its value,
+// named when there are several, nudged apart so the labels never overlap.
 var LINES = [];
-function lineChart(W, points, min, max, format, label) {
-  var H = 200, L = 44, R = 72, T = 8, B = 22, id = "line" + LINES.length;
+function lineChart(W, points, min, max, format, label, series) {
+  series = series || [{ k: "v", cls: "s1" }];
+  var many = series.length > 1;
+  var H = 200, L = 44, R = many ? 120 : 72, T = 8, B = 22, id = "line" + LINES.length;
   var x = function (i) { return L + (W - L - R) * (points.length === 1 ? 0.5 : i / (points.length - 1)); };
   var y = function (v) { return T + (H - T - B) * (1 - (v - min) / (max - min || 1)); };
   var out = '<svg class="chart" id="' + id + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(label) + '">';
@@ -830,11 +1166,23 @@ function lineChart(W, points, min, max, format, label) {
     var v = min + (max - min) * f;
     out += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"></line><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + esc(format(v)) + "</text>";
   });
-  var d = "", last = null;
-  points.forEach(function (p, i) { if (p.v == null) return; d += (d ? "L" : "M") + x(i).toFixed(1) + " " + y(p.v).toFixed(1); last = i; });
-  [0, points.length - 1].forEach(function (i) { out += '<text x="' + x(i) + '" y="' + (H - 6) + '" text-anchor="' + (i ? "end" : "start") + '">' + esc(short(points[i].at)) + "</text>"; });
-  if (d) out += '<path class="line s1" d="' + d + '"></path>';
-  if (last !== null) out += '<circle class="dot s1" cx="' + x(last) + '" cy="' + y(points[last].v) + '" r="4"></circle><text class="label" x="' + (x(last) + 8) + '" y="' + (y(points[last].v) + 4) + '">' + esc(format(points[last].v)) + "</text>";
+  // Narrow charts date their ends briefly, by the time when every run is on one day.
+  var tick = W - L - R >= 300 ? short : points.length && day(points[0].at) === day(points[points.length - 1].at) ? clock : day;
+  [0, points.length - 1].forEach(function (i) { out += '<text x="' + x(i) + '" y="' + (H - 6) + '" text-anchor="' + (i ? "end" : "start") + '">' + esc(tick(points[i].at)) + "</text>"; });
+  var ends = [];
+  series.forEach(function (s) {
+    var d = "", last = null;
+    points.forEach(function (p, i) { if (p[s.k] == null) return; d += (d ? "L" : "M") + x(i).toFixed(1) + " " + y(p[s.k]).toFixed(1); last = i; });
+    if (d) out += '<path class="line ' + s.cls + '" d="' + d + '"></path>';
+    if (last !== null) ends.push({ s: s, i: last, v: points[last][s.k] });
+  });
+  ends.sort(function (a, b) { return y(a.v) - y(b.v); });
+  var below = -Infinity;
+  ends.forEach(function (e) {
+    var ly = Math.max(y(e.v) + 4, below + 14);
+    below = ly;
+    out += '<circle class="dot ' + e.s.cls + '" cx="' + x(e.i) + '" cy="' + y(e.v) + '" r="4"></circle><text class="label" x="' + (x(e.i) + 8) + '" y="' + ly + '">' + esc(many ? e.s.name + " " + pct(e.v) : format(e.v)) + "</text>";
+  });
   out += '<line class="cross" y1="' + T + '" y2="' + (H - B) + '" visibility="hidden"></line>';
   out += '<rect class="hitarea" x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + (H - T - B) + '" fill="transparent" tabindex="0" aria-label="' + esc(label) + ': move along the runs with the arrow keys"></rect></svg>';
   LINES.push({ id: id, points: points, x: x, W: W, L: L, R: R });
@@ -977,15 +1325,16 @@ function healthGrid(c) {
       '<span class="label">' + esc(o.f.file.split("/").pop()) + '</span><span class="n">' + list(o.f.tests).length + "</span></a>";
   }).join("") + '</div><div class="legend-row">' + NAMES.map(badge).join("") + '<span class="muted">· the worst result in each file</span></div>';
 }
-function coverageSummary(run) {
-  var c = run.coverage;
-  var fn = c.functionsTotal ? c.functionsCovered / c.functionsTotal * 100 : 100;
-  var br = c.branchesTotal ? c.branchesCovered / c.branchesTotal * 100 : 100;
-  var row = function (label, p, detail) {
-    return '<div class="cov-row"><span>' + label + '</span><span class="meter ' + grade(p) + '" role="img" aria-label="' + pct(p) + " of " + label.toLowerCase() + '"><span style="width:' + p.toFixed(1) + '%"></span></span><b class="' + grade(p) + '">' + pct(p) + '</b><span class="muted small">' + detail + "</span></div>";
+function coverageSummary(c) {
+  var k = covCtx(c), cov = k.cov;
+  var row = function (label, covered, total) {
+    var p = ratio(covered, total);
+    return '<div class="cov-row"><span>' + label + "</span>" + meter(cov, p, "of " + label.toLowerCase()) + '<b class="' + cgrade(cov, p) + '">' + cpct(p) + '</b><span class="muted small">' + (total ? covered + "/" + total : "none") + "</span></div>";
   };
-  return row("Lines", c.percent, c.covered + "/" + c.total) + row("Functions", fn, c.functionsCovered + "/" + c.functionsTotal) + row("Branches", br, c.branchesCovered + "/" + c.branchesTotal) +
-    (c.threshold > 0 ? '<p class="small ' + (c.percent + 1e-9 >= c.threshold ? "good" : "poor") + '">' + (c.percent + 1e-9 >= c.threshold ? "✓ Meets" : "✗ Below") + " the threshold of " + c.threshold + "%.</p>" : "");
+  var gaps = k.files.filter(function (f) { return f.unrun > 0; }).sort(function (x, y) { return y.unrun - x.unrun; });
+  return row("Lines", cov.covered, cov.total) + row("Functions", cov.functionsCovered, cov.functionsTotal) + row("Branches", cov.branchesCovered, cov.branchesTotal) +
+    (cov.threshold > 0 ? '<p class="small ' + (cov.percent + 1e-9 >= cov.threshold ? "good" : "poor") + '">' + (cov.percent + 1e-9 >= cov.threshold ? "✓ Meets" : "✗ Below") + " the minimum of " + cov.threshold + "% of lines.</p>" : "") +
+    (gaps.length ? '<p class="small muted">Biggest gap: <a href="' + fileHref(gaps[0].file) + '">' + esc(gaps[0].file.split("/").pop()) + "</a>, " + plural(gaps[0].unrun, "line") + " not run.</p>" : "");
 }
 function dashboardView(state, c) {
   var runs = keptRuns(c), N = 5;
@@ -1007,7 +1356,7 @@ function dashboardView(state, c) {
   var r = envRows(c), runRows = r.run.slice(0, 6).concat(r.system.filter(function (p) { return p[0] === "Branch" || p[0] === "Commit"; }));
   return grid(overview(state, c) + trends + attention +
     card(cov ? "c-6 m-12" : "c-8", "Spec files (" + c.run.results.length + ")", healthGrid(c), headLink(link({ view: "tests", test: null }), "Tests")) +
-    (cov ? card("c-3", "Coverage", coverageSummary(c.run), headLink(c.run.coverageSite ? esc(c.run.coverageSite) : link({ view: "coverage" }), "Coverage")) : "") +
+    (cov ? card("c-3", "Coverage", coverageSummary(c), headLink(link({ view: "coverage", cv: "overview" }), "Coverage")) : "") +
     card(cov ? "c-3" : "c-4", "Run", dl(runRows), headLink(link({ view: "environment" }), "Environment")));
 }
 
@@ -1273,15 +1622,15 @@ function render(keepScroll) {
   }
   var c = ctx(state.kind), v = state.view, body, title = PAGES.filter(function (p) { return p[0] === v; })[0][1];
   var oneTest = v === "tests" && state.test && !wide();
-  if (v === "coverage" && list(c.run.coverage.files).length) body = '<div class="panel">' + coverageView(state, c.run) + "</div>";
-  else if (v === "coverage") body = empty("The coverage is in its own report: " + (c.run.coverageSite ? '<a href="' + esc(c.run.coverageSite) + '">open it</a>.' : "run again with <code>--coverage</code>."));
+  JUMP = -1; RANGES = [];
+  if (v === "coverage") body = coverageView(state, c);
   else if (oneTest) body = testView(state, c);
   else if (v === "tests") body = testsView(state, c);
   else body = VIEWS[v](state, c);
   app.innerHTML = '<a class="skip" href="#" data-skip>Skip to the content</a>' + header(state, c) + '<main id="main" tabindex="-1">' + (oneTest ? "" : '<h2 class="sr-only">' + title + "</h2>") + body + "</main>";
-  var named = v === "tests" && state.test && c.byKey[state.test] ? c.byKey[state.test].x.name : title;
-  document.title = named + " · " + (DATA.project ? DATA.project + " · " : "") + "Playthrough report";
+  pageTitle(state, c);
   if (v === "tests" && !oneTest) { refreshList(state, c, false); fillDetail(state, c, true); }
+  if (app.querySelector('[data-part="cov-list"]')) { covRefreshList(state, c, false); fillCovDetail(state, c, true); }
   if (oneTest) {
     var t = c.byKey[state.test];
     if (t && t.x.trace && t.x.trace.length) wireTrace(t.x);
@@ -1291,17 +1640,29 @@ function render(keepScroll) {
 }
 // Only the open test changed, and it shows in the pane: redraw the pane, not the list beside it.
 function paneOnly(before, now) {
-  if (!before || before.view !== "tests" || now.view !== "tests" || !app.querySelector('[data-part="detail"]')) return false;
-  return Object.keys(KEYS).every(function (k) { return k === "test" || k === "lv" || k === "ls" || k === "lq" || before[k] === now[k]; });
+  if (!before || before.view !== now.view) return false;
+  if (now.view === "tests" && app.querySelector('[data-part="detail"]')) {
+    return Object.keys(KEYS).every(function (k) { return k === "test" || k === "lv" || k === "ls" || k === "lq" || before[k] === now[k]; });
+  }
+  if (now.view === "coverage" && app.querySelector('[data-part="cov-detail"]')) {
+    return Object.keys(KEYS).every(function (k) { return k === "file" || before[k] === now[k]; });
+  }
+  return false;
+}
+function pageTitle(state, c) {
+  var title = PAGES.filter(function (p) { return p[0] === state.view; })[0][1];
+  if (state.view === "tests" && state.test && c.byKey[state.test]) title = c.byKey[state.test].x.name;
+  if (state.view === "coverage" && state.cv === "files" && state.file) title = state.file.split("/").pop() + " · Coverage";
+  document.title = title + " · " + (DATA.project ? DATA.project + " · " : "") + "Playthrough report";
 }
 function refresh(keepScroll) {
   var state = readState();
   if (paneOnly(SHOWN, state)) {
-    var fresh = SHOWN.test !== state.test;
+    var fresh = SHOWN.test !== state.test || SHOWN.file !== state.file;
     SHOWN = state;
     var c = ctx(state.kind);
-    fillDetail(state, c, fresh);
-    document.title = (state.test && c.byKey[state.test] ? c.byKey[state.test].x.name : "Tests") + " · " + (DATA.project ? DATA.project + " · " : "") + "Playthrough report";
+    if (state.view === "tests") fillDetail(state, c, fresh); else fillCovDetail(state, c, fresh);
+    pageTitle(state, c);
   } else render(keepScroll);
 }
 
@@ -1318,6 +1679,7 @@ app.addEventListener("input", function (event) {
       var state = readState();
       SHOWN = state;
       if (state.view === "tests") refreshList(state, ctx(state.kind), true);
+      else if (app.querySelector('[data-part="cov-list"]')) covRefreshList(state, ctx(state.kind), true);
       else { render(true); var again = app.querySelector("[data-search]"); again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
     }, 120);
   } else if (input.matches("[data-log-search]")) {
@@ -1346,7 +1708,7 @@ app.addEventListener("click", function (event) {
   if (line) {
     event.preventDefault();
     var row = document.getElementById("L" + line.getAttribute("data-line"));
-    if (row) row.scrollIntoView({ block: "center" });
+    if (row) reveal(row);
     return;
   }
   if (target.closest("[data-skip]")) { event.preventDefault(); document.getElementById("main").focus(); return; }
@@ -1358,6 +1720,17 @@ app.addEventListener("click", function (event) {
   else if (b.hasAttribute("data-help")) help(true);
   else if (b.hasAttribute("data-expand")) expandAll(b.getAttribute("data-expand") === "1");
   else if (b.hasAttribute("data-more")) moreFlat();
+  else if (b.hasAttribute("data-jump")) jump(+b.getAttribute("data-jump"));
+  else if (b.hasAttribute("data-sort")) {
+    // A column sorts its default way first (worst first, or most lines not run), then the other.
+    var key = b.getAttribute("data-sort"), now = readState().co, first = COV_SORTS[key][1] > 0 ? key : "-" + key;
+    history.replaceState(null, "", link({ co: now === first ? (first.charAt(0) === "-" ? key : "-" + key) : first }));
+    var state = readState();
+    SHOWN = state;
+    covRefreshList(state, ctx(state.kind), true);
+    var again = app.querySelector('[data-sort="' + key + '"]');
+    if (again) again.focus();
+  }
 });
 // A file's tests are built when its group first opens.
 app.addEventListener("toggle", function (event) {
@@ -1368,7 +1741,7 @@ document.getElementById("help").addEventListener("click", function (event) {
   if (event.target.id === "help" || event.target.closest("[data-close]")) help(false);
 });
 function moveFocus(step) {
-  var rows = Array.prototype.slice.call(app.querySelectorAll("a.test"));
+  var rows = Array.prototype.slice.call(app.querySelectorAll("a.test, a.cov-file"));
   if (!rows.length) return;
   var at = rows.indexOf(document.activeElement);
   var next = rows[Math.max(0, Math.min(rows.length - 1, at < 0 ? (step > 0 ? 0 : rows.length - 1) : at + step))];
@@ -1382,6 +1755,7 @@ document.addEventListener("keydown", function (event) {
     if (event.target.matches && event.target.matches("input")) { event.target.blur(); return; }
     var s = readState();
     if (s.test && s.view === "tests") location.hash = link({ test: null });
+    if (s.file && s.view === "coverage" && s.cv === "files") location.hash = link({ file: null });
     return;
   }
   if (!helpBox.hidden && event.key === "Tab") { event.preventDefault(); helpBox.querySelector("button").focus(); return; }
@@ -1393,14 +1767,16 @@ document.addEventListener("keydown", function (event) {
     if (input) { input.focus(); input.select(); event.preventDefault(); }
   } else if (event.key === "?") { help(); event.preventDefault(); }
   else if (event.key === "j" || event.key === "k") {
-    if (state.test && state.view === "tests") { var to = app.querySelector(event.key === "j" ? "[data-next]" : "[data-prev]"); if (to) location.hash = to.getAttribute("href"); }
-    else if (state.view === "tests") moveFocus(event.key === "j" ? 1 : -1);
+    var open = (state.view === "tests" && state.test) || (state.view === "coverage" && state.cv === "files" && state.file);
+    if (open) { var to = app.querySelector(event.key === "j" ? "[data-next]" : "[data-prev]"); if (to) location.hash = to.getAttribute("href"); }
+    else if (state.view === "tests" || state.view === "coverage") moveFocus(event.key === "j" ? 1 : -1);
+  } else if (event.key === "n" || event.key === "p") {
+    if (state.view === "coverage" && state.file) { jump(event.key === "n" ? 1 : -1); event.preventDefault(); }
   } else if (event.key === "f") {
     location.hash = link({ view: "tests", test: null, s: state.s === "failed" ? "all" : "failed" });
   } else if (/^[1-9]$/.test(event.key)) {
     var page = pagesOf(run)[+event.key - 1];
-    if (page && page[0] === "coverage" && run.coverageSite) location.href = run.coverageSite;
-    else if (page) location.hash = link({ view: page[0] });
+    if (page) location.hash = link({ view: page[0] });
   }
 });
 window.addEventListener("hashchange", function () { refresh(false); });

@@ -280,9 +280,8 @@ return Playthrough.spec(function()
 		})
 	end)
 
-	test("the model carries the snippets, the environment, the coverage site and the history", function()
+	test("the model carries the snippets, the environment, the coverage and the history", function()
 		local doc = document.new("end-to-end", fixtureRun(15), 120)
-		doc.coverageSite = "coverage/index.html"
 		doc.coverage = {
 			lines = { ["src/A.luau"] = { 1, 2 } },
 			functions = { ["src/A.luau"] = {} },
@@ -293,9 +292,22 @@ return Playthrough.spec(function()
 		}
 		local model = page.model("Game", { ["end-to-end"] = doc }, fixtureHistory(), { traceFile = "trace.html" })
 		local run = model.runs["end-to-end"]
-		expect(run.coverageSite).toBe("coverage/index.html")
-		expect(#run.coverage.files).toBe(0) -- the coverage site shows them
 		expect(run.coverage.percent).toBe(50)
+		-- A document from before the settings were kept lists its files, coloured at 50 and 80.
+		expect(run.coverage.files[1]).toMatchObject({
+			file = "src/A.luau",
+			covered = 1,
+			total = 2,
+			unrun = 1,
+			ranges = "2",
+		})
+		expect(run.coverage.watermarks).toEqual({ 50, 80 })
+		expect(run.coverage.files[1].source).toBeNil() -- the source waits in its own block
+		local coverage = doc.coverage :: document.Coverage
+		coverage.html = false
+		local totalsOnly = page.model("Game", { ["end-to-end"] = doc }, {}).runs["end-to-end"].coverage
+		expect(#totalsOnly.files).toBe(0)
+		expect(totalsOnly.html).toBe(false)
 		expect(run.snippets["fixtures/demo/e2e/World.e2e.luau:45"]).toBeDefined()
 		expect(run.environment.os).toBeDefined()
 		expect(model.traceFile).toBe("trace.html")

@@ -21,22 +21,39 @@ Coverage
   All files                     90.1%      15/17      19/25  164/182 lines
 ```
 
-and writes the coverage report to `.playthrough/coverage/`, the Coverage tab of the
-[HTML report](report.md):
+and shows the coverage on the **Coverage** page of the [HTML report](report.md)
+(`.playthrough/index.html`), in the same file as the tests:
+
+- **Overview**: lines, functions and branches, each with its count, a meter and its change since
+  the last run; how many files are fully covered and how many are below the minimum; whether the
+  run met the [minimums](#thresholds); the trend of all three over the kept runs; how the files
+  spread across line coverage; the biggest gaps (the files with the most lines not run); and a
+  comparison with any earlier run, with the files that went down, went up, appeared or went away.
+- **Files**: a folder tree with each folder's line coverage, and every file in one table with its
+  lines, functions, branches and the lines not run, sortable by any column and filtered as you
+  type. The colours follow `[coverage] watermarks`; the number is always shown beside them.
+- **A file**: its functions and how often each was called, and its highlighted source with every
+  line marked run, not run, or run with a branch arm never taken, how many times it ran, and each
+  `if`'s arms. `n` and `p` step through the lines not run, `j` and `k` through the files, `Esc`
+  closes it. From 1600px wide the file opens beside the table; narrower, on its own.
+
+Every view is kept in the address, so a link opens the same file. Each file's source is in the
+page too, but read only when the file is opened, so a big project stays quick.
+
+The other coverage files go to `.playthrough/coverage/`:
 
 | File                    | For                                                                    |
 | ----------------------- | ---------------------------------------------------------------------- |
-| `index.html`            | The overview: lines, functions and branches with their change since the last run, the trend over the last 30 runs, a comparison with any earlier run (the files that went up, down, appeared or went away), how files spread across coverage, the biggest gaps, and the folders. |
-| `files.html`            | Every file in one table, sortable by any column and filtered as you type. |
-| `<folder>/index.html`   | Each folder: its totals and change, and what is in it.                |
-| `<folder>/<file>.html`  | Each file: its functions and how often each was called, and its highlighted source with every line marked run, not run, or run with a branch arm never taken, how many times it ran, and each `if`'s arms. `n` and `p` step through the lines not run. |
 | `lcov.info`             | The standard format: Codecov, Coveralls, SonarQube, and editor gutters read it. |
 | `cobertura.xml`         | Cobertura: GitLab, Azure DevOps and Jenkins coverage views read it.     |
 | `coverage-summary.json` | Istanbul's summary: totals per file, for badges and bots.             |
 | `summary.md`            | The totals and what changed since the last run, in Markdown, for a pull request comment. |
 
-The pages open straight from disk. `_playthrough/` beside them holds their style, script and the
-run history; keep the folder between runs for the trend and the comparison to grow.
+Each run's coverage totals, and each file's lines, are kept with the test history in
+`.playthrough/data/history.json` (the last 30 runs; `[coverage] history`); keep the folder
+between runs for the trend and the comparison to grow. Versions before 0.1.0 wrote a separate
+site of pages to `.playthrough/coverage/`; the next run with `--coverage` removes its pages and
+`_playthrough/` folder, and leaves every other file there alone.
 
 ## What is measured
 
@@ -70,8 +87,9 @@ lines = 80         # a run with --coverage below 80% of lines exits with 1
 functions = 70     # and below 70% of functions called
 branches = 60      # and below 60% of branch arms taken
 perFile = 40       # and when any one file is below 40% of its lines
-# folder = "coverage"                 # the files somewhere other than .playthrough/coverage
-# formats = ["html", "lcov"]          # only some of the files
+# folder = "coverage"                 # lcov.info and the rest somewhere other than .playthrough/coverage
+# watermarks = [50, 80]               # where the Coverage page's colours change
+# formats = ["html", "lcov"]          # only some of the files ("html": the report's Coverage page)
 # expressions = false                 # count only if statements as branches
 ```
 
@@ -89,8 +107,10 @@ artifact so the report is a click away from the run:
 - uses: actions/upload-artifact@v4
   if: always()
   with:
-    name: coverage
-    path: coverage/
+    name: playthrough
+    path: |
+      .playthrough/
+      !.playthrough/work/
 ```
 
 ## How it works

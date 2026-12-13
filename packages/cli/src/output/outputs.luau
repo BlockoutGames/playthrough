@@ -20,7 +20,7 @@ local current: config.Config? = nil
 function outputs.configure(settings: config.Config)
 	current = settings
 	terminal.configure(settings.terminal)
-	site.configure(settings.report)
+	site.configure(settings.report, settings.coverage)
 end
 
 function outputs.finish(results: { terminal.FileResult }, parsed: args.Parsed, elapsed: number, title: string): number

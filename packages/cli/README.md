@@ -18,9 +18,9 @@ src/
   coverage/       --coverage: preparing files, the summary, and writing what [coverage] asks for
     instrument/   The Luau lexer, the statement finder and the instrumenter
     formats/      lcov, Cobertura and Istanbul's json-summary
-    site/         The multi-page coverage site, its stylesheet and its script
-  report/         The HTML report: the run as data, history, retries, source snippets, the page,
-                  its stylesheet and script, and the trace page
+  report/         The HTML report: the run as data, history (coverage included), retries, source
+                  snippets, the page with its Coverage tab, its stylesheet and script, and the
+                  trace page
   output/         The terminal report, JUnit XML, GitHub annotations and job summary, and how a
                   run ends (files, exit code)
   util/           The command line, completions, paths, globs, JSON, opening files, the icon

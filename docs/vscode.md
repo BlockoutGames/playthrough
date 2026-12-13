@@ -42,7 +42,7 @@ run stops the command and every Studio it started.
 
 ## Coverage
 
-**Run with coverage** adds `--coverage`, then reads `lcov.info` from the coverage report
+**Run with coverage** adds `--coverage`, then reads `lcov.info` from the coverage folder
 (`.playthrough/coverage/`, or `[coverage] folder`). VS Code shows each line that ran or did not, each function's calls, and each
 branch. A run of both unit and end-to-end specs adds their coverage up.
 

@@ -53,7 +53,6 @@ any number of folders, and a pattern with no `/` matches a file name anywhere.
 ## Every setting
 
 <!-- settings:start -->
-
 ### Top level
 
 The project.
@@ -108,10 +107,10 @@ What --coverage measures and what it must reach.
 | `branches` | `0` | The run fails below this percentage of branch arms taken. Environment: `PLAYTHROUGH_COVERAGE_BRANCHES`. |
 | `perFile` | `0` | The run fails when any one file's lines are below this percentage. Environment: `PLAYTHROUGH_COVERAGE_PER_FILE`. |
 | `expressions` | `true` | Count the arms of and, or and if-expressions as branches, beside if statements. Environment: `PLAYTHROUGH_COVERAGE_EXPRESSIONS`. |
-| `formats` | `["html", "lcov", "cobertura", "istanbul", "markdown"]` | The files written: the html site, lcov.info, cobertura.xml, coverage-summary.json, summary.md. Environment: `PLAYTHROUGH_COVERAGE_FORMATS`. |
-| `folder` | not set | Where the coverage files go. Default: coverage/ inside the report folder. Environment: `PLAYTHROUGH_COVERAGE_FOLDER`. |
-| `history` | `30` | Runs kept for the coverage site's trend and comparisons. Environment: `PLAYTHROUGH_COVERAGE_HISTORY`. |
-| `watermarks` | `[50, 80]` | Percentages where the site's colors change: below the first is poor, from the second on is good. Environment: `PLAYTHROUGH_COVERAGE_WATERMARKS`. |
+| `formats` | `["html", "lcov", "cobertura", "istanbul", "markdown"]` | What is written: html, each file with its source on the report's Coverage page (without it the page shows the totals only); lcov.info, cobertura.xml, coverage-summary.json and summary.md in the coverage folder. Environment: `PLAYTHROUGH_COVERAGE_FORMATS`. |
+| `folder` | not set | Where lcov.info and the other coverage files go. Default: coverage/ inside the report folder. Environment: `PLAYTHROUGH_COVERAGE_FOLDER`. |
+| `history` | `30` | Runs whose coverage the report keeps for the Coverage page's trend and comparisons, of the [report] history runs. Environment: `PLAYTHROUGH_COVERAGE_HISTORY`. |
+| `watermarks` | `[50, 80]` | Percentages where the Coverage page's colors change: below the first is poor, from the second on is good. Environment: `PLAYTHROUGH_COVERAGE_WATERMARKS`. |
 
 ### `[report]`
 
@@ -119,10 +118,10 @@ The report folder and what is written to it.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `folder` | `".playthrough"` | Where the report, the coverage site, the data and work files go. Environment: `PLAYTHROUGH_REPORT_FOLDER`. |
+| `folder` | `".playthrough"` | Where the report, the coverage files, the data and work files go. Environment: `PLAYTHROUGH_REPORT_FOLDER`. |
 | `history` | `30` | Runs kept for the report's trends, flaky tests and comparisons. Environment: `PLAYTHROUGH_REPORT_HISTORY`. |
 | `open` | `"never"` | Open the report in the browser when a run ends. Never inside CI. One of: never, on-failure, always. Environment: `PLAYTHROUGH_REPORT_OPEN`. |
-| `title` | not set | The name the report and coverage site show. Default: the project folder's name. Environment: `PLAYTHROUGH_REPORT_TITLE`. |
+| `title` | not set | The name the report shows. Default: the project folder's name. Environment: `PLAYTHROUGH_REPORT_TITLE`. |
 | `junit` | not set | Always write a JUnit XML report here, as --junit does. Environment: `PLAYTHROUGH_REPORT_JUNIT`. |
 | `json` | not set | Always write the raw results as JSON here, as --json does. Environment: `PLAYTHROUGH_REPORT_JSON`. |
 
@@ -205,7 +204,7 @@ while debugging never hides the rest of the suite on the main branch.
 
 ### `[report] folder`
 
-The folder for the [HTML report](report.md), its history and the coverage report (default
+The folder for the [HTML report](report.md), its history and the coverage files (default
 `.playthrough`, which also holds Playthrough's working files in `work/`). Keep it between runs for
 the trend to grow. `--report <folder>` overrides it for one run.
 

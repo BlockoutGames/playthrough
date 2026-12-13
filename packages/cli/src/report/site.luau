@@ -1,7 +1,7 @@
 --!strict
--- The report folder (playthrough-report/ by default):
+-- The report folder (.playthrough/ by default):
 --
---   index.html            the report: open it, or run playthrough show-report
+--   index.html            the report, coverage included: open it, or run playthrough show-report
 --   data/<kind>.json      the last run of each kind (end-to-end, unit), for merge-reports
 --   data/history.json     the last runs of each kind, for the trend and the flaky tests
 --
@@ -57,13 +57,15 @@ function site.history(folder: string): history.History
 	return history.read(if ok then value else nil)
 end
 
--- [report] history and title; outputs.configure sets them for the run.
+-- [report] history and title, and [coverage] history; outputs.configure sets them for the run.
 local keep: number? = nil
+local keepCoverage: number? = nil
 local title: string? = nil
 
-function site.configure(report: { history: number, title: string? })
+function site.configure(report: { history: number, title: string? }, coverage: { history: number }?)
 	keep = report.history
 	title = report.title
+	keepCoverage = if coverage then coverage.history else nil
 end
 
 -- Writes index.html from what the folder holds; returns its path.
@@ -86,7 +88,13 @@ function site.write(folder: string, doc: document.Document): string
 	end
 	fs.writeFile(paths.join(data, `{doc.kind}.json`), serde.encode("json", doc))
 	local past = site.history(folder)
-	history.add(past, doc.kind, history.entry(doc.startedAt, doc.seconds, doc.results), keep)
+	history.add(
+		past,
+		doc.kind,
+		history.entry(doc.startedAt, doc.seconds, doc.results, document.summary(doc)),
+		keep,
+		keepCoverage
+	)
 	fs.writeFile(site.historyFile(folder), serde.encode("json", past))
 	return site.render(folder)
 end

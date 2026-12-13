@@ -9,7 +9,7 @@ playthrough show-report
 
 The report page is self-contained: it works offline and opens straight from disk, with no server,
 so you can attach it to a CI run or send it to someone as a single file. A run with `--coverage`
-adds the [coverage report](coverage.md) beside it, opened from the Coverage tab.
+adds its [coverage](coverage.md) to the same file, on the Coverage tab.
 
 ## What it shows
 
@@ -80,15 +80,24 @@ against their average time in earlier runs, and the slowest spec files.
 - **Compare with an earlier run:** pick any kept run to see the totals then and now, and the
   tests added, removed, newly failing, fixed, and much slower or faster.
 
-**Coverage**, with `--coverage`: opens the [coverage report](coverage.md).
+**Coverage**, with `--coverage`:
+- **Overview:** lines, functions and branches with their change since the last run, the files
+  fully covered and below the minimum, the minimums met or missed, the trend of the kept runs,
+  the files by line coverage, the biggest gaps, and a comparison with any earlier run.
+- **Files:** a folder tree, and every file in a table sortable by lines, functions, branches or
+  lines not run. Open a file for its functions and its source, every line marked; `n` and `p`
+  step through the lines not run. From 1600px wide the file opens beside the table.
+- Without `"html"` in `[coverage] formats` the tab shows the totals and the trend only. See
+  [Coverage](coverage.md).
 
 **Environment:** when and how long the run took, the workers, retries and shards, Playthrough's
 and Lune's versions, the system, the commit and branch, and the CI job.
 
 **Keyboard:** `1` to `8` go to a page, `/` searches, `j` and `k` move to the next and previous
-test, `f` shows only the failures, `Esc` closes the open test, and `?` lists the shortcuts.
+test or file, `n` and `p` to the next and previous lines not run in a file, `f` shows only the
+failures, `Esc` closes the open test or file, and `?` lists the shortcuts.
 
-The address keeps the view, the filters, the search, the grouping, the sort and the open test,
+The address keeps the view, the filters, the search, the grouping, the sort and the open test or file,
 so a link opens the report where you left it. The page prints without its controls, and follows
 the system's reduced motion setting.
 
@@ -100,11 +109,11 @@ report shows both, with a switch at the top. Each keeps its own history.
 ```text
 .playthrough/
   index.html            the report
-  coverage/             the coverage report of the last run with --coverage
+  coverage/             lcov.info, cobertura.xml, coverage-summary.json and summary.md, with --coverage
   trace.html            each failed test's commands and screens, with --trace
   data/end-to-end.json  the latest playthrough run
   data/unit.json        the latest playthrough test
-  data/history.json     the last 30 runs of each
+  data/history.json     the last 30 runs of each, with their coverage
   work/                 what Playthrough builds and runs from: test places, boot scripts, logs
 ```
 
@@ -119,7 +128,8 @@ To write the report somewhere else, use `report = "folder"` in `playthrough.toml
 When spec files are split across machines with `--shard`, each machine writes a report of its own
 part. `playthrough merge-reports` joins them into one:
 - The results of every shard, side by side.
-- The coverage of all of them, with each line's runs added up.
+- The coverage of all of them, with each line's runs added up, on the Coverage tab and in a
+  fresh `coverage/` folder (lcov.info and the rest).
 - The time of the slowest shard, since the shards run at the same time.
 
 ```bash
