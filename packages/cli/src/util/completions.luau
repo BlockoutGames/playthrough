@@ -78,6 +78,7 @@ local function fish(commands: { Command }): string
 					table.insert(
 						lines,
 						`complete -c playthrough -n '__fish_seen_subcommand_from {command.name}' -l {name}{if option.value
+								and not option.optional
 							then " -r"
 							else ""} -d {fishText(option.description)}`
 					)

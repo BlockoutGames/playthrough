@@ -9,6 +9,8 @@ playthrough merge-reports <paths...>     Join the reports of several runs (CI sh
 playthrough serve [--port n]             Let the Studio plugin run the specs in an open Studio
 playthrough init                         Add playthrough.toml and an example spec
 playthrough doctor                       Check that everything a run needs is here
+playthrough config                       Show every setting and where it came from
+playthrough hooks install|uninstall      Add git hooks that run the unit specs before commits and pushes
 playthrough completions <shell>          Print shell completions: bash, zsh, fish, powershell
 playthrough help                         Show the help
 playthrough --version                    Print the version
@@ -38,6 +40,7 @@ playthrough run --junit results.xml --json results.json
 | `--grep <text>`    |                               | Only tests whose name contains the text.                   |
 | `--test <name>`    |                               | Only the test with this exact full name, describe blocks first (`"shop › buys a sword"`). |
 | `--last-failed`    |                               | Only the tests that failed in the last run of the same kind, read from the report folder. A file that did not load runs whole. With no failures, nothing runs and the exit code is 0. |
+| `--only-changed[=<ref>]` |                         | Only the spec files changed since `HEAD` (or since where the branch left `<ref>`), and those with a `require` that names a changed module ([Git](git.md#only-what-changed)). |
 | `--workers <n>`    | `[run] workers`, or 1        | Studio instances run side by side, 1 to 8.                  |
 | `--timeout <s>`    | `[run] timeout`, or 300       | Seconds per spec file, Studio's start included.          |
 | `--shard <i/n>`    |                               | Only every nth spec file, starting at the ith ([CI](ci.md#several-machines)). |
@@ -120,7 +123,7 @@ playthrough test price --grep "level"
 playthrough test --junit unit.xml
 ```
 
-Options: `--grep`, `--test`, `--last-failed`, `--junit`, `--json`, `--config`, `--coverage`, `--report` and `--update-snapshots`, as for `run`.
+Options: `--grep`, `--test`, `--last-failed`, `--only-changed`, `--junit`, `--json`, `--config`, `--coverage`, `--report` and `--update-snapshots`, as for `run`.
 Exit codes as for `run`.
 
 A unit spec requires the code under test by relative path, as Roblox's require-by-string does
@@ -211,6 +214,19 @@ says what is missing. Options: `--config`, `--studio`, `--runner`. Exits with `2
 `--runner` also checks the machine as a CI runner for Studio: that the process has a desktop
 session (a runner installed as a Windows service runs in session 0, where Studio cannot open)
 and that Rokit is installed ([Continuous integration](ci.md#the-runner-kit)).
+
+## `playthrough config`
+
+Prints every setting as this project resolves it, in `playthrough.toml`'s own form, each with
+where its value came from: `default`, `playthrough.toml`, or the `PLAYTHROUGH_*` variable that set
+it ([Configuration](configuration.md)).
+
+## `playthrough hooks`
+
+`playthrough hooks install` adds git hooks to the repository: `pre-commit` runs
+`playthrough test --only-changed`, and `pre-push` runs `playthrough test`. A hook someone else
+wrote is left alone, and `hooks uninstall` only removes Playthrough's own. Skip them once with
+`PLAYTHROUGH_SKIP_HOOKS=1` or `git commit --no-verify` ([Git](git.md)).
 
 ## `playthrough completions`
 

@@ -7,6 +7,7 @@ local serde = require("@lune/serde")
 local task = require("@lune/task")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 local args = require("../util/args")
+local changed = require("../project/changed")
 local attempts = require("../report/attempts")
 local boot = require("../studio/boot")
 local config = require("../project/config")
@@ -35,6 +36,7 @@ return {
 		"grep",
 		"test",
 		"last-failed",
+		"only-changed",
 		"workers",
 		"timeout",
 		"shard",
@@ -72,6 +74,12 @@ return {
 			return 0
 		end
 		specs = chosen.specs
+		local nothing
+		specs, nothing = changed.apply(specs, parsed.flags["only-changed"])
+		if nothing then
+			print(nothing)
+			return 0
+		end
 		local shard = args.text(parsed, "shard")
 		if shard then
 			specs = discover.shard(specs, shard)

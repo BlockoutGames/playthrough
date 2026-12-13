@@ -34,6 +34,9 @@ Every notable change to Playthrough. The format follows
 - `playthrough list` (every spec file and test with its line, as JSON), `--test` (one test by
   its full name) and `--last-failed`.
 - `playthrough completions bash|zsh|fish|powershell`.
+- `--only-changed[=<ref>]` on `test` and `run`: the spec files git says changed, and those whose
+  requires name a changed module. `playthrough hooks install` adds a pre-commit hook that runs it
+  and a pre-push hook that runs every unit spec.
 - `playthrough.toml` in sections, with many more settings: `[run]` and `[unit]` (ignore globs,
   retries, maxFailures, random order with a seed), `[coverage]` (include and exclude globs, line,
   function, branch and per-file minimums, which files to write, expression branches, history,

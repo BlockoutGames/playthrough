@@ -4,6 +4,7 @@
 
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 local args = require("../util/args")
+local changed = require("../project/changed")
 local coverageReport = require("../coverage/report")
 local config = require("../project/config")
 local discover = require("../project/discover")
@@ -23,7 +24,18 @@ return {
 	name = "test",
 	usage = "test [filters...]",
 	summary = "Run the unit specs (*.spec.luau, Jest-Lua's too) in Lune, no Studio needed",
-	options = { "grep", "test", "last-failed", "junit", "json", "config", "coverage", "report", "update-snapshots" },
+	options = {
+		"grep",
+		"test",
+		"last-failed",
+		"only-changed",
+		"junit",
+		"json",
+		"config",
+		"coverage",
+		"report",
+		"update-snapshots",
+	},
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
 		local specs = discover.specs(settings.unit.specs, parsed.positional, "unit", settings.unit.ignore)
@@ -42,6 +54,12 @@ return {
 			return 0
 		end
 		specs = chosen.specs
+		local nothing
+		specs, nothing = changed.apply(specs, parsed.flags["only-changed"])
+		if nothing then
+			print(nothing)
+			return 0
+		end
 		selection.refuseFocused(specs, settings.ci.forbidOnly and snapshots.ci())
 		local seed
 		specs, seed = selection.order(specs, settings.unit.order, settings.unit.seed)

@@ -12,12 +12,19 @@ export type Parsed = {
 }
 
 -- Every option, with its value's name when it takes one, and the line `playthrough help` shows.
-export type Option = { name: string, value: string?, description: string }
+-- `optional`: the value is only given with `=` (`--only-changed=main`); alone the flag is true.
+export type Option = { name: string, value: string?, optional: boolean?, description: string }
 
 args.OPTIONS = {
 	{ name = "grep", value = "text", description = "Only tests whose full name contains the text" },
 	{ name = "test", value = "name", description = "Only the test with this exact full name" },
 	{ name = "last-failed", description = "Only the tests that failed in the last run" },
+	{
+		name = "only-changed",
+		value = "ref",
+		optional = true,
+		description = "Only spec files changed since HEAD (or =<ref>), or that name a changed module",
+	},
 	{
 		name = "workers",
 		value = "n",
@@ -55,8 +62,11 @@ args.OPTIONS = {
 
 local VALUED: { [string]: boolean } = {}
 local SWITCHES: { [string]: boolean } = {}
+local OPTIONAL: { [string]: boolean } = {}
 for _, option in args.OPTIONS do
-	if option.value then
+	if option.optional then
+		OPTIONAL[option.name] = true
+	elseif option.value then
 		VALUED[option.name] = true
 	else
 		SWITCHES[option.name] = true
@@ -83,7 +93,9 @@ function args.parse(list: { string }): Parsed
 			name = "version"
 		end
 		if name then
-			if VALUED[name] then
+			if OPTIONAL[name] then
+				parsed.flags[name] = if inline ~= nil and inline ~= "" then inline else true
+			elseif VALUED[name] then
 				local value = inline
 				if value == nil then
 					index += 1

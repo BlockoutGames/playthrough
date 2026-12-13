@@ -29,6 +29,7 @@ local COMMANDS: { Command } = {
 	require("./commands/initialize") :: Command,
 	require("./commands/doctor") :: Command,
 	require("./commands/showConfig") :: Command,
+	require("./commands/hooks") :: Command,
 }
 
 local function optionLines(names: { string }): { string }
@@ -36,7 +37,10 @@ local function optionLines(names: { string }): { string }
 	for _, name in names do
 		for _, option in args.OPTIONS do
 			if option.name == name then
-				local flag = if option.value then `--{name} <{option.value}>` else `--{name}`
+				local flag = if option.optional
+					then `--{name}[=<{option.value}>]`
+					elseif option.value then `--{name} <{option.value}>`
+					else `--{name}`
 				table.insert(lines, `  {flag}{string.rep(" ", math.max(1, 20 - #flag))}{option.description}`)
 			end
 		end

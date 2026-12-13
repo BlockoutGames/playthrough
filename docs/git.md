@@ -47,8 +47,9 @@ playthrough run --only-changed
 `--only-changed` runs:
 
 - the spec files that changed since `HEAD`: staged, unstaged and untracked;
-- the spec files that mention a changed module by name, such as `Inventory` for
-  `src/Shared/Inventory.luau`.
+- the spec files with a `require` that names a changed module, such as
+  `require(Shared.Inventory)` or `require("../src/Shared/Inventory")` for
+  `src/Shared/Inventory.luau` (an `init.luau` goes by its folder's name).
 
 `--only-changed=<ref>` compares with a branch, tag or commit instead of `HEAD`. With
 `origin/main` it runs what your branch changed, which suits a pull request.

@@ -19,6 +19,7 @@ local EMBEDDED = "packages/cli/src/embedded.luau"
 local RUNTIME = "packages/runtime/src"
 local MANIFEST = "packages/runtime/wally.toml"
 local SKILL = "skills/playthrough/SKILL.md"
+local HOOKS = "packages/git/hooks"
 local OUT = "build"
 
 local function version(): string
@@ -52,6 +53,11 @@ local function embeddedModule(): string
 	table.insert(lines, "\t},")
 	table.insert(lines, `\tversion = {string.format("%q", version())},`)
 	table.insert(lines, `\tskill = {string.format("%q", fs.readFile(SKILL))},`)
+	table.insert(lines, "\thooks = {")
+	for _, name in fs.readDir(HOOKS) do
+		table.insert(lines, `\t\t[{string.format("%q", name)}] = {string.format("%q", fs.readFile(`{HOOKS}/{name}`))},`)
+	end
+	table.insert(lines, "\t},")
 	table.insert(lines, "}")
 	return table.concat(lines, "\n")
 end
