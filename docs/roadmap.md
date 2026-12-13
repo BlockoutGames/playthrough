@@ -61,7 +61,7 @@ the plan for the first release, by part. Each item gets a doc section and a spec
 | **Pull request coverage** | `coverage/summary.md` on every coverage run, with the changed files first; the Action posts it as one comment it keeps up to date. |
 | **Shell completions** | `playthrough completions bash`, `zsh`, `fish` or `powershell`. |
 | **`playthrough list`** | Every spec file and test, with its line, as JSON: what editors build their test trees from. |
-| **macOS runner** | `runner/setup.sh`: the runner kit for a Mac. |
+| **macOS runner** | `packages/runner/setup.sh`: the runner kit for a Mac. |
 
 ### Studio plugin
 

@@ -131,7 +131,7 @@ case $runner_folder in
 	*[\&\<]*) fail "--runner-folder must not contain & or <" ;;
 esac
 
-[ "$(uname -s)" = Darwin ] || fail "this script is for macOS; on Windows, run runner/setup.ps1"
+[ "$(uname -s)" = Darwin ] || fail "this script is for macOS; on Windows, run setup.ps1"
 uid=$(id -u)
 user=$(id -un)
 [ "$uid" != 0 ] || fail "run this as the user the runner will run as, without sudo: a runner run as root has no desktop session"

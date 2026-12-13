@@ -57,7 +57,7 @@ JSON (`--json`) files are still written for any other tool.
 
 ## The runner kit
 
-On Windows, [`runner/setup.ps1`](../runner/setup.ps1) does the setup below in one go. Install
+On Windows, [`packages/runner/setup.ps1`](../packages/runner/setup.ps1) does the setup below in one go. Install
 Roblox Studio and sign in with the CI account first, then, signed in as that Windows user, in a
 PowerShell window opened with **Run as administrator**:
 
@@ -76,12 +76,12 @@ sleep and the screen saver's lock. `-DryRun` shows each step without changing an
 because it stores the password (Microsoft's
 [Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon) does it safely).
 
-On macOS, [`runner/setup.sh`](../runner/setup.sh) does the same. Install Roblox Studio in
+On macOS, [`packages/runner/setup.sh`](../packages/runner/setup.sh) does the same. Install Roblox Studio in
 `/Applications` and sign in with the CI account. Then sign in to the Mac's desktop as the user
 the runner will run as, and run this from Terminal there (no sudo; it refuses to run as root):
 
 ```bash
-bash runner/setup.sh --url https://github.com/you/your-game   # asks for the token
+bash packages/runner/setup.sh --url https://github.com/you/your-game   # asks for the token
 ```
 
 It checks that Studio is installed, installs Rokit if it is missing, downloads the runner to

@@ -67,7 +67,9 @@ return {
 				rokit,
 				if rokit
 					then "rokit"
-					else `rokit is not installed (runner/{if process.os == "macos" then "setup.sh" else "setup.ps1"} installs it)`
+					else `rokit is not installed (the Playthrough runner kit's {if process.os == "macos"
+						then "setup.sh"
+						else "setup.ps1"} installs it)`
 			)
 		end
 		print(if problems == 0 then "\nready to run" else `\n{problems} problem(s)`)
