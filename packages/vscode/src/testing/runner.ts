@@ -68,7 +68,7 @@ export class Runner {
 			config = messageOf(error);
 		}
 
-		for (const kind of ["unit", "e2e"] as const) {
+		for (const kind of ["unit", "integration", "e2e"] as const) {
 			const picked = chosen.filter((item) => this.tests.get(item.id)?.kind === kind);
 			if (picked.length === 0 || cancelled()) continue;
 			const leaves = new Map<string, vscode.TestItem>();

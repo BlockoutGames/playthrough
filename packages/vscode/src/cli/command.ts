@@ -44,7 +44,9 @@ export interface RunOptions {
 
 /** The arguments of one test run, after the command's own words. */
 export function runArgs(options: RunOptions): string[] {
-	const args = [options.kind === "unit" ? "test" : "run", ...(options.files ?? [])];
+	// `test` alone runs every level, so name the one this run is for.
+	const level = { unit: ["test", "--unit"], integration: ["test", "--integration"], e2e: ["run"] }[options.kind];
+	const args = [...level, ...(options.files ?? [])];
 	if (options.test) args.push("--test", options.test);
 	if (options.grep) args.push("--grep", options.grep);
 	if (options.lastFailed) args.push("--last-failed");

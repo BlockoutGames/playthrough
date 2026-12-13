@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTree, nodeAt, testId, type Listing, type Node } from "../../testing/tree";
+import { buildTree, groupKind, nodeAt, testId, type Listing, type Node } from "../../testing/tree";
 
 const shape = (node: Node): unknown => [node.label, node.kind, node.line, ...node.children.map(shape)];
 
@@ -15,17 +15,20 @@ test("files go under their kind, tests under their describe blocks", () => {
 				{ name: "top", line: 2, skip: false },
 			] },
 			{ file: "e2e/Shop.e2e.luau", kind: "e2e", tests: [{ name: "opens", line: 10, skip: false }] },
+			{ file: "tests/integration/Saves.spec.luau", kind: "integration", tests: [{ name: "loads", line: 3, skip: false }] },
 		],
 	});
 	assert.deepEqual(groups.map(shape), [
-		["End-to-end", "group", undefined, ["e2e/Shop.e2e.luau", "file", undefined, ["opens", "test", 10]]],
 		["Unit", "group", undefined, ["tests/Shop.spec.luau", "file", undefined,
 			["shop", "describe", 4,
 				["buying", "describe", 9, ["takes the coins", "test", 12], ["refuses when poor", "test", 9]],
 				["lists", "test", 4]],
 			["top", "test", 2]]],
+		["Integration", "group", undefined, ["tests/integration/Saves.spec.luau", "file", undefined, ["loads", "test", 3]]],
+		["End-to-end", "group", undefined, ["e2e/Shop.e2e.luau", "file", undefined, ["opens", "test", 10]]],
 	]);
-	const buying = groups[1].children[0].children[0].children[0];
+	assert.equal(groupKind(groups[1].id), "integration");
+	const buying = groups[0].children[0].children[0].children[0];
 	assert.equal(buying.children[0].id, testId("tests/Shop.spec.luau", "shop › buying › takes the coins"));
 	assert.equal(buying.children[1].skip, true);
 	assert.equal(buying.name, "shop › buying");

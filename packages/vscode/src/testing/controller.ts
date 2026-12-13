@@ -2,11 +2,11 @@
 
 import * as vscode from "vscode";
 import * as path from "path";
-import { buildTree, groupId, type Kind, type Node } from "./tree";
+import { buildTree, groupKind, type Kind, type Node } from "./tree";
 import { capture } from "../cli/process";
 import { project, settings, messageOf } from "../config/settings";
 
-const WATCHED = "**/{playthrough.toml,*.e2e.luau,*.spec.luau,*.spec.lua,*.test.luau,*.test.lua}";
+const WATCHED = "**/{playthrough.toml,*.spec.luau,*.spec.lua,*.test.luau,*.test.lua,*.unit.luau,*.unit.lua,*.integration.luau,*.integration.lua,*.e2e.luau,*.e2e.lua}";
 
 export interface Entry {
 	item: vscode.TestItem;
@@ -55,7 +55,7 @@ export class Tests implements vscode.Disposable {
 				return item;
 			};
 			const groups = buildTree(JSON.parse(stdout));
-			this.controller.items.replace(groups.map((group) => toItem(group, group.id === groupId("unit") ? "unit" : "e2e")));
+			this.controller.items.replace(groups.map((group) => toItem(group, groupKind(group.id))));
 			this.entries = next;
 		} catch (error) {
 			const item = this.controller.createTestItem("error", "Playthrough could not list the tests");

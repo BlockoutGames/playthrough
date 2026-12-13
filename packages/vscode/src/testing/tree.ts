@@ -1,6 +1,6 @@
 // Turns the output of `playthrough list` into the test tree: kind > file > describe blocks > test.
 
-export type Kind = "unit" | "e2e";
+export type Kind = "unit" | "integration" | "e2e";
 
 export const SEPARATOR = " › ";
 
@@ -39,10 +39,13 @@ export const testId = (file: string, name: string) => `test:${file}:${name}`;
 // Describe ids differ from test ids so a test and a block of the same name never collide.
 const describeId = (file: string, prefix: string) => `describe:${file}:${prefix}`;
 export const groupId = (kind: Kind) => `group:${kind}`;
+export const groupKind = (id: string) => id.slice("group:".length) as Kind;
 
+// Fastest level first, as `playthrough test` runs them.
 const GROUPS: [Kind, string][] = [
-	["e2e", "End-to-end"],
 	["unit", "Unit"],
+	["integration", "Integration"],
+	["e2e", "End-to-end"],
 ];
 
 export function buildTree(list: Listing): Node[] {

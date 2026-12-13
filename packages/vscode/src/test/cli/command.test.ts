@@ -13,7 +13,8 @@ test("splitCommand splits on spaces and keeps quoted words together", () => {
 });
 
 test("runArgs picks the command and passes the filters", () => {
-	assert.deepEqual(runArgs({ kind: "unit", files: ["tests/A.spec.luau"], json: "r.json" }), ["test", "tests/A.spec.luau", "--json", "r.json"]);
+	assert.deepEqual(runArgs({ kind: "unit", files: ["tests/A.spec.luau"], json: "r.json" }), ["test", "--unit", "tests/A.spec.luau", "--json", "r.json"]);
+	assert.deepEqual(runArgs({ kind: "integration", json: "r.json" }), ["test", "--integration", "--json", "r.json"]);
 	assert.deepEqual(runArgs({ kind: "e2e", files: ["e2e/Shop.e2e.luau"], test: "shop › buys", coverage: true, json: "r.json" }), [
 		"run",
 		"e2e/Shop.e2e.luau",
@@ -45,11 +46,11 @@ test("requestArgs runs a test by name, a block by prefix, and files or groups wh
 	const [shop, top] = a.children;
 	const buys = shop.children[0];
 
-	assert.deepEqual(requestArgs("unit", [buys], {}, "r.json"), ["test", "tests/A.spec.luau", "--test", "shop › buys", "--json", "r.json"]);
-	assert.deepEqual(requestArgs("unit", [shop], {}, "r.json"), ["test", "tests/A.spec.luau", "--grep", "shop › ", "--json", "r.json"]);
+	assert.deepEqual(requestArgs("unit", [buys], {}, "r.json"), ["test", "--unit", "tests/A.spec.luau", "--test", "shop › buys", "--json", "r.json"]);
+	assert.deepEqual(requestArgs("unit", [shop], {}, "r.json"), ["test", "--unit", "tests/A.spec.luau", "--grep", "shop › ", "--json", "r.json"]);
 	// Several nodes run their files, once each; the results pick out the chosen tests.
-	assert.deepEqual(requestArgs("unit", [buys, top, b], {}, "r.json"), ["test", "tests/A.spec.luau", "tests/B.spec.luau", "--json", "r.json"]);
-	assert.deepEqual(requestArgs("unit", [a], { coverage: true }, "r.json"), ["test", "tests/A.spec.luau", "--coverage", "--json", "r.json"]);
-	assert.deepEqual(requestArgs("unit", [unit], {}, "r.json"), ["test", "--json", "r.json"]);
+	assert.deepEqual(requestArgs("unit", [buys, top, b], {}, "r.json"), ["test", "--unit", "tests/A.spec.luau", "tests/B.spec.luau", "--json", "r.json"]);
+	assert.deepEqual(requestArgs("unit", [a], { coverage: true }, "r.json"), ["test", "--unit", "tests/A.spec.luau", "--coverage", "--json", "r.json"]);
+	assert.deepEqual(requestArgs("unit", [unit], {}, "r.json"), ["test", "--unit", "--json", "r.json"]);
 	assert.deepEqual(requestArgs("e2e", [unit], { lastFailed: true }, "r.json"), ["run", "--last-failed", "--json", "r.json"]);
 });
