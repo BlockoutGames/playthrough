@@ -20,8 +20,6 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      WALLY_AUTH_TOKEN: ${{ secrets.WALLY_AUTH_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the pinned tools
@@ -88,7 +86,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm run package -- -o "../../dist/playthrough-vscode-$VERSION.vsix"
 
       - name: GitHub Release
@@ -114,11 +112,14 @@ jobs:
           docker build -f Dockerfile -t "$image:$VERSION" -t "$image:latest" dist/linux-x86_64
           docker push "$image:$VERSION"
           docker push "$image:latest"
+          docker logout ghcr.io
 
       - name: Publish to Wally
-        if: env.WALLY_AUTH_TOKEN != ''
-        # The package is packages/runtime; it ships with the repository's licence.
+        # The secret is given to this step only. The package is packages/runtime; it ships with the repository's licence.
+        env:
+          WALLY_AUTH_TOKEN: ${{ secrets.WALLY_AUTH_TOKEN }}
         run: |
+          if [ -z "$WALLY_AUTH_TOKEN" ]; then echo "No WALLY_AUTH_TOKEN secret: Wally skipped."; exit 0; fi
           cp LICENSE.md packages/runtime/LICENSE.md
           wally login --token "$WALLY_AUTH_TOKEN"
           wally publish --project-path packages/runtime
