@@ -1,126 +1,108 @@
 --!strict
--- playthrough test: the unit specs (*.spec.luau, and Jest-Lua's *.spec.lua and *.test.lua(u))
--- in Lune, with no Studio.
+-- playthrough test: every level that has spec files, in order: unit (Lune), integration (one
+-- Studio server, no players) and end-to-end (Studio sessions with players). --unit,
+-- --integration and --e2e pick levels; each writes its kind into the one report.
 
-local Protocol = require("../../../runtime/src/Shared/Protocol")
 local args = require("../util/args")
-local changed = require("../specs/changed")
-local coverageReport = require("../coverage/report")
+local common = require("../levels/common")
 local config = require("../config/config")
-local discover = require("../specs/discover")
-local document = require("../report/document")
-local environment = require("../report/environment")
-local embedded = require("../embedded")
-local instances = require("../unit/instances")
 local opener = require("../util/opener")
 local outputs = require("../output/outputs")
-local prepare = require("../coverage/prepare")
-local selection = require("../specs/selection")
-local site = require("../report/site")
-local snapshots = require("../specs/snapshots")
-local terminal = require("../output/terminal")
-local unit = require("../unit/run")
+
+type Runner = (parsed: args.Parsed, settings: config.Config, picked: common.Picked) -> (number, string)
+
+local RUNNERS: { [string]: Runner } = {
+	unit = require("../levels/unit").run,
+	integration = require("../levels/integration").run,
+	e2e = require("../levels/e2e").run,
+}
 
 return {
 	name = "test",
 	usage = "test [filters...]",
-	summary = "Run the unit specs (*.spec.luau, Jest-Lua's too) in Lune, no Studio needed",
+	summary = "Run every level: unit specs in Lune, then integration and end-to-end in Studio",
 	options = {
+		"unit",
+		"integration",
+		"e2e",
 		"grep",
 		"test",
 		"last-failed",
 		"only-changed",
+		"workers",
+		"timeout",
+		"shard",
+		"retries",
 		"junit",
 		"json",
+		"studio",
 		"config",
+		"keep",
 		"coverage",
+		"no-coverage",
+		"trace",
 		"report",
 		"update-snapshots",
 	},
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
 		outputs.configure(settings)
-		local specs = discover.specs(settings.unit.specs, parsed.positional, "unit", settings.unit.ignore)
-		if #specs == 0 then
-			error(`no spec files (*.spec.luau, *.test.luau) in {settings.unit.specs} match`, 0)
-		end
 		local reportFolder = args.text(parsed, "report") or settings.report.folder
-		local chosen = selection.choose(
-			specs,
-			args.text(parsed, "test"),
-			parsed.flags["last-failed"] == true,
-			site.runs(reportFolder).unit
-		)
-		if chosen.empty then
-			print(chosen.empty)
-			return 0
-		end
-		specs = chosen.specs
-		local nothing
-		specs, nothing = changed.apply(specs, parsed.flags["only-changed"])
-		if nothing then
-			print(nothing)
-			return 0
-		end
-		selection.refuseFocused(specs, settings.ci.forbidOnly and snapshots.ci())
-		local seed
-		specs, seed = selection.order(specs, settings.unit.order, settings.unit.seed)
-		if seed then
-			print(`Spec files in random order, seed {seed} (to repeat: PLAYTHROUGH_UNIT_SEED={seed})`)
-		end
-		local started = os.clock()
-		local measuring = parsed.flags.coverage == true
-		local prepared: prepare.Prepared = if measuring
-			then prepare.files(settings.coverage.include, settings.coverage.exclude, settings.coverage.expressions)
-			else {}
-		local replace = {}
-		for file, result in prepared do
-			replace[file] = result.source
-		end
-		local tree, treeProblem = instances.fromProject(settings.project, settings.builder)
-		local globals = {}
-		local results = unit.run(specs, {
-			tree = tree,
-			treeProblem = treeProblem,
-			runtime = settings.runtime,
-			runtimeFiles = embedded.runtime,
-			grep = args.text(parsed, "grep"),
-			names = chosen.names,
-			replace = replace,
-			globals = globals,
-			updateSnapshots = parsed.flags["update-snapshots"] == true,
-			ci = snapshots.ci(),
-			retries = settings.unit.retries,
-			maxFailures = settings.unit.maxFailures,
-			onRetry = function(file, attempt, total)
-				print(terminal.retryLine(file, attempt, total))
-			end,
-		}, function(result)
-			terminal.printFile(result)
-		end)
-		local elapsed = os.clock() - started
-		local updating = parsed.flags["update-snapshots"] == true
-		local snapshotLine = snapshots.summary(snapshots.save(results, updating), updating)
-		local code = outputs.finish(results, parsed, elapsed, "unit")
-		if snapshotLine then
-			print(snapshotLine)
-		end
-		local hits: Protocol.Coverage = globals[Protocol.COVERAGE_GLOBAL] or {}
-		if measuring then
-			local met = coverageReport.write(prepared, hits, settings.coverage, reportFolder, "unit")
-			if not met and code == 0 then
-				code = 1
+		local chosen: { common.Level } = {}
+		for _, level in common.LEVELS do
+			if parsed.flags[level.name] then
+				table.insert(chosen, level)
 			end
 		end
-		local doc = document.new("unit", results, elapsed, if measuring then prepared else nil, hits, settings.coverage)
-		if doc.environment then
-			doc.environment.retries = settings.unit.retries
-			doc.environment.filter =
-				environment.filter(parsed.positional, args.text(parsed, "grep"), args.text(parsed, "test"))
+		local named = #chosen > 0
+		if not named then
+			for _, level in common.LEVELS do
+				if common.present(settings, level) then
+					table.insert(chosen, level)
+				end
+			end
+			if #chosen == 0 then
+				error(
+					`no spec files: unit and integration specs (*.spec.luau, *.test.luau) in {settings.unit.specs} and {settings.integration.specs}, end-to-end specs (*.e2e.luau) in {settings.run.specs}`,
+					0
+				)
+			end
 		end
-		local index = site.write(reportFolder, doc)
-		print(`\n  Report: {index} (open it with playthrough show-report)`)
-		opener.report(index, settings.report.open, code ~= 0)
+		-- A run of unit specs alone reads as it always has; more levels, or Studio's, say which runs.
+		local announce = #chosen > 1 or chosen[1] ~= common.UNIT
+		local code, index, ran, nones = 0, nil, {}, {}
+		for _, level in chosen do
+			local picked = common.pick(level, parsed, settings, reportFolder)
+			if picked.none then
+				-- Asked for by name, or the only level: no match is an error, as it always was.
+				if named or #chosen == 1 then
+					error(picked.none, 0)
+				end
+				table.insert(nones, picked.none)
+				continue
+			end
+			if announce then
+				print(`\n{level.label} specs\n`)
+			end
+			if picked.skip then
+				print(picked.skip)
+				continue
+			end
+			local levelCode, levelIndex = RUNNERS[level.name](parsed, settings, picked)
+			code = math.max(code, levelCode)
+			index = levelIndex
+			table.insert(ran, `{level.label}: {if levelCode == 0 then "passed" else "failed"}`)
+		end
+		if #ran == 0 and #nones > 0 and #nones == #chosen then
+			error(table.concat(nones, "; "), 0)
+		end
+		if #ran > 1 then
+			print(`\n  {table.concat(ran, " · ")}`)
+		end
+		if index then
+			print(`\n  Report: {index} (open it with playthrough show-report)`)
+			opener.report(index, settings.report.open, code ~= 0)
+		end
 		return code
 	end,
 }

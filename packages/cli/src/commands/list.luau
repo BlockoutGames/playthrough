@@ -2,13 +2,13 @@
 -- playthrough list: every spec file and its tests, with each test's line, as JSON on stdout,
 -- without running anything. Editors build their test trees from it.
 --
--- { "version": 1, "files": [{ "file", "kind": "e2e" | "unit", "tests": [{ "name", "line", "skip" }], "error" }] }
+-- { "version": 1, "files": [{ "file", "kind": "e2e" | "unit" | "integration", "tests": [{ "name", "line", "skip" }], "error" }] }
+-- `kind` is the spec's level.
 
-local fs = require("@lune/fs")
 local json = require("../util/json")
 local args = require("../util/args")
+local common = require("../levels/common")
 local config = require("../config/config")
-local discover = require("../specs/discover")
 local embedded = require("../embedded")
 local instances = require("../unit/instances")
 local unit = require("../unit/run")
@@ -22,12 +22,10 @@ return {
 		local settings = config.load(args.text(parsed, "config"))
 		local tree, treeProblem = instances.fromProject(settings.project, settings.builder, true)
 		local files = {}
-		local kinds: { discover.Kind } = { "e2e", "unit" }
-		for _, kind in kinds do
-			local folder = if kind == "e2e" then settings.run.specs else settings.unit.specs
-			local specs = if fs.isDir(folder)
-				then discover.specs(folder, parsed.positional, kind :: discover.Kind)
-				else {}
+		-- End-to-end and unit first, in the order editors have always had them.
+		local order: { common.Level } = { common.E2E, common.UNIT, common.INTEGRATION }
+		for _, level in order do
+			local specs = common.specs(settings, level, parsed.positional)
 			for _, listed in
 				unit.list(specs, {
 					runtime = settings.runtime,
@@ -38,7 +36,7 @@ return {
 			do
 				table.insert(files, {
 					file = listed.file,
-					kind = kind,
+					kind = level.discover,
 					tests = listed.tests,
 					error = listed.error, -- left out when the file loaded
 				})

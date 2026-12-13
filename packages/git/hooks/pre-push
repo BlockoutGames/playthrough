@@ -1,6 +1,6 @@
 #!/bin/sh
 # playthrough-hook
-# Runs every unit spec before each push: playthrough test. See docs/git.md.
+# Runs every unit spec before each push: playthrough test --unit. See docs/git.md.
 #
 # Skip it once with PLAYTHROUGH_SKIP_HOOKS=1 git push ..., or git push --no-verify.
 
@@ -9,7 +9,7 @@ if ! command -v playthrough >/dev/null 2>&1; then
 	echo "playthrough is not on PATH, so its pre-push check is skipped (rokit install installs it)." >&2
 	exit 0
 fi
-playthrough test && exit 0
+playthrough test --unit && exit 0
 status=$?
 echo "playthrough: unit specs failed. To push anyway: PLAYTHROUGH_SKIP_HOOKS=1 git push ..." >&2
 exit "$status"

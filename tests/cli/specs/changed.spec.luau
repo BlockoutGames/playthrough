@@ -3,12 +3,13 @@ local Playthrough = require("../../../packages/runtime/src")
 local fs = require("@lune/fs")
 local args = require("../../../packages/cli/src/util/args")
 local changed = require("../../../packages/cli/src/specs/changed")
+local discover = require("../../../packages/cli/src/specs/discover")
 local hooks = require("../../../packages/cli/src/commands/hooks") :: any
 local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough.describe
 
 local FOLDER = ".playthrough/work/test-changed"
 
-local function spec(name: string, text: string): { file: string, path: { string } }
+local function spec(name: string, text: string): discover.SpecFile
 	if not fs.isDir(FOLDER) then
 		fs.writeDir(FOLDER)
 	end

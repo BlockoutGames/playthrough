@@ -5,7 +5,6 @@
 
 local config = require("../config/config")
 local document = require("../report/document")
-local paths = require("../util/paths")
 local place = require("./place")
 local site = require("../report/site")
 
@@ -14,31 +13,18 @@ local coverageMap = {}
 coverageMap.MISSED = 200 -- missed lines sent per file
 
 -- file -> the instance names from the DataModel down ({ "ServerScriptService", "Shop" }).
-function coverageMap.instances(root: any): { [string]: { string } }
-	local found: { [string]: { string } } = {}
-	local function visit(node: any, trail: { string })
-		for _, file in node.filePaths or {} do
-			if string.match(file, "%.luau?$") then
-				found[paths.normalize(file)] = table.clone(trail)
-			end
-		end
-		for _, child in node.children or {} do
-			local inner = table.clone(trail)
-			table.insert(inner, child.name)
-			visit(child, inner)
-		end
-	end
-	visit(root, {})
-	return found
-end
+coverageMap.instances = place.instances
 
 function coverageMap.build(settings: config.Config, map: any?): any
-	local runs = site.runs(settings.report.folder)
-	local doc = runs["end-to-end"]
-	if not doc or not doc.coverage then
-		doc = runs.unit
+	local runs = site.shown(settings.report.folder)
+	local doc = nil
+	for _, kind in { "end-to-end", "integration", "unit" } do
+		local candidate = runs[kind]
+		if not doc and candidate and candidate.coverage then
+			doc = candidate
+		end
 	end
-	if not doc or not doc.coverage then
+	if not doc then
 		return { files = {} }
 	end
 	local result = document.summary(doc) :: any

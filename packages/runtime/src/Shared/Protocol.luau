@@ -16,6 +16,24 @@ Protocol.FOLDER = "Playthrough" -- in ReplicatedStorage
 Protocol.ROOT = "Root" -- in the folder: the specs and the runtime, at their project paths
 Protocol.CHANNEL = "Channel" -- in the folder: the RemoteEvent, made by the server harness
 
+-- Results reach the command line through Studio's log: printed as numbered chunks after this
+-- marker ("PLAYTHROUGH_RESULT 1/3 {..."), each short enough that Studio does not cut the line.
+Protocol.RESULT_MARKER = "PLAYTHROUGH_RESULT "
+Protocol.RESULT_CHUNK = 800
+
+-- Printed with a Unix time in milliseconds at each step of a session ("PLAYTHROUGH_TIMING server
+-- 1765550000000"): the command line turns them into phase timings. They are also kept in
+-- `Protocol.marks` for the result, because a multiplayer test's server prints to its own log,
+-- not the one the command line reads.
+Protocol.TIMING_MARKER = "PLAYTHROUGH_TIMING "
+Protocol.marks = {} :: { [string]: number }
+
+function Protocol.mark(name: string)
+	local now = DateTime.now().UnixTimestampMillis
+	Protocol.marks[name] = now
+	print(`{Protocol.TIMING_MARKER}{name} {now}`)
+end
+
 -- Attributes on the folder the server sets for the clients.
 Protocol.SHOW_CHAT = "ShowChat"
 Protocol.RECORD_REMOTES = "RecordRemotes"
@@ -82,6 +100,10 @@ export type FileResult = {
 	seconds: number,
 	coverage: EncodedCoverage?, -- with --coverage: the hits on the server and every client
 	attempts: number?, -- set by the CLI when the file ran more than once (--retries)
+	kind: string?, -- set by the CLI: the level, "unit", "integration" or "end-to-end"
+	-- Set by the CLI for Studio runs: seconds per phase (launch, wait, start, join, tests, teardown).
+	timings: { [string]: number }?,
+	marks: { [string]: number }?, -- the server's Protocol.marks, read into timings by the command line
 	snapshots: { [string]: string }?, -- what the spec's snapshot file should hold for those its tests checked
 }
 

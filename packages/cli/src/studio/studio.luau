@@ -9,6 +9,7 @@
 -- --outputFile but do not write it, while every print of the RunScript session lands in the
 -- log under Roblox/logs, whose header repeats the command line (with our unique boot file).
 
+local datetime = require("@lune/datetime")
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local task = require("@lune/task")
@@ -84,7 +85,8 @@ local function stopTree(placeFile: string)
 	end
 end
 
-export type Run = { timedOut: boolean, code: number, log: string }
+-- launchedAt and exitedAt are Unix milliseconds, for the phase timings (boot.timings).
+export type Run = { timedOut: boolean, code: number, log: string, launchedAt: number, exitedAt: number }
 
 -- Where Studio writes its session logs.
 local function logFolder(): string?
@@ -125,6 +127,7 @@ function studio.run(executable: string, placeFile: string, bootFile: string, log
 	if fs.isFile(logFile) then
 		fs.removeFile(logFile)
 	end
+	local launchedAt = datetime.now().unixTimestampMillis
 	local child = process.create(executable, {
 		"--task",
 		"RunScript",
@@ -156,8 +159,9 @@ function studio.run(executable: string, placeFile: string, bootFile: string, log
 			task.wait(0.25)
 		end
 	end
+	local exitedAt = datetime.now().unixTimestampMillis
 	local log = if fs.isFile(logFile) then fs.readFile(logFile) else studio.sessionLog(bootFile, launched)
-	return { timedOut = timedOut, code = code, log = log or "" }
+	return { timedOut = timedOut, code = code, log = log or "", launchedAt = launchedAt, exitedAt = exitedAt }
 end
 
 return studio

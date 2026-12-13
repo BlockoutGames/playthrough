@@ -7,17 +7,23 @@
 -- from the same script once the first has ended.
 
 local serde = require("@lune/serde")
+local Protocol = require("../../../runtime/src/Shared/Protocol")
 
 local boot = {}
 
-boot.MARKER = "PLAYTHROUGH_RESULT "
+-- A boot script line printing a timing mark (Protocol.mark, which the boot script cannot require).
+local function mark(name: string): string
+	return `print({string.format("%q", Protocol.TIMING_MARKER .. name .. " ")} .. DateTime.now().UnixTimestampMillis)`
+end
+
+boot.MARKER = Protocol.RESULT_MARKER
 -- Printed around a run with network conditions: the values before, and that they are back.
 boot.NETWORK_BEFORE = "PLAYTHROUGH_NETWORK_BEFORE "
 boot.NETWORK_RESTORED = "PLAYTHROUGH_NETWORK_RESTORED"
 -- Printed when a run put back the values an earlier, stopped run left applied.
 boot.NETWORK_RESET = "PLAYTHROUGH_NETWORK_RESET"
 -- Studio cuts log lines at 1022 characters, its own prefix included.
-boot.CHUNK = 800
+boot.CHUNK = Protocol.RESULT_CHUNK
 
 export type Request = {
 	file: string,
@@ -40,6 +46,7 @@ function boot.script(request: Request): string
 		'local HttpService = game:GetService("HttpService")',
 		'local StudioTestService = game:GetService("StudioTestService")',
 		'local ReplicatedStorage = game:GetService("ReplicatedStorage")',
+		mark("boot"),
 		`local request = HttpService:JSONDecode([==[{payload}]==])`,
 		"if request.restoreNetwork then",
 		"	local net = settings().Network",
@@ -109,6 +116,7 @@ function boot.script(request: Request): string
 		"if clients == 0 then",
 		"	task.wait(3)",
 		"end",
+		mark("start"),
 		"local started = os.clock()",
 		"local ok, result = start()",
 		-- Studio can end a test started from RunScript at once, before the place is idle
@@ -117,6 +125,7 @@ function boot.script(request: Request): string
 		"	task.wait(3)",
 		"	ok, result = start()",
 		"end",
+		mark("returned"),
 		"restoreNetwork()",
 		"if not ok then",
 		'	fail("Studio could not start the test: " .. tostring(result))',
@@ -127,6 +136,106 @@ function boot.script(request: Request): string
 		"end",
 		"",
 	}, "\n")
+end
+
+-- What an integration session runs: the spec files of one batch, in order, and how.
+export type SessionRequest = {
+	files: { { file: string, path: { string }, game: { string }?, names: { string }?, snapshots: any? } },
+	grep: string?,
+	coverage: boolean?,
+	retries: number,
+	maxFailures: number,
+	timeout: number,
+}
+
+-- The boot script of an integration session: one Run session (the server alone) for every file
+-- of the batch. The server prints each file's result as it ends; this prints the end marker
+-- ({ done = true, ran, coverage }) when the session ends, or { sessionError } when it never ran.
+function boot.session(request: SessionRequest): string
+	local payload = serde.encode("json", request)
+	return table.concat({
+		"--!nocheck",
+		"-- Written by Playthrough for one run; safe to delete.",
+		'local HttpService = game:GetService("HttpService")',
+		'local StudioTestService = game:GetService("StudioTestService")',
+		mark("boot"),
+		`local args = HttpService:JSONDecode([==[{payload}]==])`,
+		"args.playthrough = true",
+		"args.integration = true",
+		"local function emit(result)",
+		"	local text = HttpService:JSONEncode(result)",
+		`	local size = {boot.CHUNK}`,
+		"	local count = math.max(1, math.ceil(#text / size))",
+		"	for index = 1, count do",
+		`		print({string.format("%q", boot.MARKER)} .. index .. "/" .. count .. " " .. string.sub(text, (index - 1) * size + 1, index * size))`,
+		"	end",
+		"end",
+		-- See boot.script: a Run asked for before the place is idle never ends, and one can end at once.
+		"task.wait(3)",
+		mark("start"),
+		"local started = os.clock()",
+		"local ok, result = pcall(StudioTestService.ExecuteRunModeAsync, StudioTestService, args)",
+		"if ok and result == nil and os.clock() - started < 3 then",
+		"	task.wait(3)",
+		"	ok, result = pcall(StudioTestService.ExecuteRunModeAsync, StudioTestService, args)",
+		"end",
+		mark("returned"),
+		"if not ok then",
+		'	emit({ sessionError = "Studio could not start the session: " .. tostring(result) })',
+		'elseif type(result) == "table" and result.done then',
+		"	emit(result)",
+		"end",
+		"",
+	}, "\n")
+end
+
+-- The timing marks in a Studio log: name -> Unix milliseconds, the first of each.
+function boot.marks(log: string): { [string]: number }
+	local marks: { [string]: number } = {}
+	for name, at in string.gmatch(log, Protocol.TIMING_MARKER .. "(%a+) (%d+)") do
+		marks[name] = marks[name] or tonumber(at) :: number
+	end
+	return marks
+end
+
+-- Seconds per phase of a Studio run, from its marks and when the process started and ended:
+--   launch    Studio starting and loading the place, until the boot script runs
+--   wait      the boot script's wait before asking for a session
+--   start     the session starting, until the server harness runs
+--   join      the players joining (end-to-end)
+--   tests     the tests
+--   teardown  the session ending and Studio quitting
+-- A phase whose marks are missing (the run died before them) is left out. `server` is the marks
+-- a result carried, from a server whose prints went to its own log (a multiplayer test).
+function boot.timings(
+	log: string,
+	launchedAt: number,
+	exitedAt: number,
+	server: { [string]: number }?
+): { [string]: number }
+	local marks = boot.marks(log)
+	for name, at in server or {} :: { [string]: number } do
+		marks[name] = marks[name] or at
+	end
+	marks.launched, marks.exited = launchedAt, exitedAt
+	marks.joined = marks.joined or marks.server -- an integration session has no players
+	local out = {}
+	for _, phase in
+		{
+			{ "launch", "launched", "boot" },
+			{ "wait", "boot", "start" },
+			{ "start", "start", "server" },
+			{ "join", "server", "joined" },
+			{ "tests", "joined", "tests" },
+			{ "teardown", "tests", "exited" },
+		}
+	do
+		local from, to = marks[phase[2]], marks[phase[3]]
+		if from and to then
+			out[phase[1]] = math.max(0, to - from) / 1000
+		end
+	end
+	return out
 end
 
 -- The results printed in a Studio log, in order. A result is printed as numbered chunks

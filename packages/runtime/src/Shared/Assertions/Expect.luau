@@ -260,6 +260,17 @@ local valueMatchers: { [string]: Matcher } = {
 				else `expected an error containing {string.format("%q", pattern)}, got {string.format("%q", text)}`,
 			`expected the function not to throw, it threw {string.format("%q", text)}`
 	end,
+	-- Runs the function and times it with the wall clock, waits included.
+	toFinishWithin = function(actual, seconds)
+		assert(type(actual) == "function", "toFinishWithin expects a function")
+		assert(type(seconds) == "number" and seconds >= 0, "toFinishWithin(seconds) takes a number of seconds")
+		local started = Expect.clock.now()
+		actual()
+		local took = string.format("%.3f", Expect.clock.now() - started)
+		return tonumber(took) :: number <= seconds,
+			`expected the function to finish within {seconds}s, it took {took}s`,
+			`expected the function to take longer than {seconds}s, it finished in {took}s`
+	end,
 	-- toMatchSnapshot(hint?), or Jest-Lua's toMatchSnapshot(propertyMatchers?, hint?).
 	toMatchSnapshot = function(actual, first, second)
 		if type(first) == "table" then
@@ -298,7 +309,21 @@ local LOCATOR_MATCHERS = {
 	toHaveCount = true,
 	toHaveAttribute = true,
 	toHaveProperty = true,
+	toBeAccessible = true,
 }
+
+-- expect(locator).toMatchScreenSnapshot(name?): the client waits for the element's outline to be
+-- the saved one (or for the element, with none saved), then it is compared here, where the
+-- snapshot file is.
+local function screenSnapshot(locator: any, name: string?, timeout: number?): (boolean, string)
+	local result = locator:_screenSnapshot(Snapshots.peek(name), timeout)
+	local title = `expect({Locator.describe(locator._steps)}).toMatchScreenSnapshot()`
+	if result.value == nil then
+		return false, result.message or title
+	end
+	local passed, message = Snapshots.match(result.value, name, true)
+	return passed, if passed then "" else `{title}: {message}`
+end
 
 -- Matchers are called with a dot, `expect(x).toBe(1)`, as in Jest and Playwright; a colon call
 -- `expect(x):toBe(1)` works too, so the expectation itself is dropped when it comes first.
@@ -333,6 +358,24 @@ local function build(actual: any, negate: boolean, poll: { timeout: number, inte
 					end
 					failOrRecord(true, result.message, result.snapshot)
 				end
+			end
+		end
+		expectation.toMatchScreenSnapshot = function(...: any)
+			local args = withoutSelf(expectation, ...)
+			if negate then
+				error("toMatchScreenSnapshot cannot be negated", 0)
+			end
+			local name = if type(args[1]) == "string" then args[1] else nil
+			local last = args[args.n]
+			local timeout = if type(last) == "table" then last.timeout else nil
+			local ok, passed, message = pcall(screenSnapshot, actual, name, timeout)
+			if not ok then
+				if not soft or not isFailure(passed) then
+					error(passed, 0)
+				end
+				failOrRecord(true, (passed :: any).message, (passed :: any).snapshot)
+			elseif not passed then
+				failOrRecord(soft, message)
 			end
 		end
 	else
@@ -392,6 +435,7 @@ export type Expectation = {
 	toHaveBeenLastCalledWith: (...any) -> (),
 	toHaveBeenNthCalledWith: (nth: number, ...any) -> (),
 	toMatchSnapshot: (hint: string?) -> (),
+	toFinishWithin: (seconds: number) -> (),
 	-- Jest's names: toStrictEqual, toBeUndefined, toThrowError, toBeCalled, toBeCalledTimes,
 	-- toBeCalledWith, lastCalledWith, nthCalledWith.
 	[string]: (...any) -> (),
@@ -408,6 +452,10 @@ export type Expectation = {
 	toHaveAttribute: (name: string, value: any, options: Wait?) -> (),
 	-- A locator: (name, value, options?). A value: (path, value?), path "a.b" or { "a", "b" }.
 	toHaveProperty: (name: string | { any }, ...any) -> (),
+	-- Options (thresholds) and timeout share one table: { minTextSize = 14, timeout = 2 }.
+	toBeAccessible: (options: { [string]: number }?) -> (),
+	-- The element's outline, kept in the spec's snapshot file; `name` tells two apart in one test.
+	toMatchScreenSnapshot: (name: string?, options: Wait?) -> (),
 	never: Expectation,
 }
 

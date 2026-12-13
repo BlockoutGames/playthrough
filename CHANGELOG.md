@@ -16,6 +16,17 @@ Every notable change to Playthrough. The format follows
   matchers, locator matchers that retry, and `expect.poll`.
 - `playthrough test`: unit specs (`*.spec.luau`) in Lune with the same API and the same
   scheduler as end-to-end specs; requires resolve as Roblox's require-by-string does.
+- The integration level and one command for every level: `[integration]` specs (Playthrough,
+  Jest-Lua or TestEZ) run on a real server with no players, all of a worker's files in one Studio
+  session (`isolate = true` for one each), with the game's modules and seeded in-memory
+  DataStores. `playthrough test` runs unit, integration and end-to-end specs in turn (`--unit`,
+  `--integration`, `--e2e` pick), into one report whose third kind is "integration". Specs live
+  in `tests/unit`, `tests/integration` and `tests/e2e` by default, or anywhere as `*.unit.luau`,
+  `*.integration.luau` and `*.e2e.luau`. Studio settings moved to `[studio]` (`path`, `workers`,
+  `keepLogs`). Each Studio run's phases (launch, wait, start, join, tests, teardown) are in the
+  JSON results as `timings`.
+- `[coverage] enabled` and `--no-coverage`; each level's last coverage stays on the report, marked
+  with the run it came from, when a run doesn't measure it.
 - Line coverage with `--coverage` on `run` and `test`: a Luau instrumenter that keeps line
   numbers, counters gathered from the server and every client, a terminal table, `lcov.info`,
   an HTML report and `coverageThreshold`; function coverage (calls per function) and branch
@@ -30,7 +41,7 @@ Every notable change to Playthrough. The format follows
   its change and meter, the minimums met or missed, the trend, a comparison with any earlier run,
   the spread of files and the biggest gaps; a folder tree and a sortable, filterable table of
   every file, coloured by `[coverage] watermarks`; and each file's highlighted source with branch
-  arms and keys to step through the lines not run, beside the table from 1600px wide. Coverage
+  arms and keys to step through the lines not run, beside the table from 1200px wide. Coverage
   history is kept with the test history. `cobertura.xml`, `coverage-summary.json` and
   `summary.md` sit beside `lcov.info` in `.playthrough/coverage/`, and a run removes the pages
   the earlier separate coverage site left there.
@@ -42,6 +53,12 @@ Every notable change to Playthrough. The format follows
   copyable command to run a test again and Open in editor; a file tree, grouping, sorting and
   keyboard shortcuts; a comparison with any kept run, an environment panel, JSON download, and
   light and dark themes. It stays quick with thousands of tests.
+- The HTML report is a new app (Preact and Tailwind, built from `packages/report-app` into
+  `packages/cli/src/report/bundle.luau`, so the CLI still needs no Node): a sidebar with the
+  levels, a search over pages, tests and files (`Ctrl K`), a folder tree-table of the covered
+  files, the open test or file in a panel that scrolls on its own to its last line, and a calmer
+  look in light and dark. Old report links still open the same view. `lune run check` and CI fail
+  when the committed bundle is older than the app's source.
 - `playthrough list` (every spec file and test with its line, as JSON), `--test` (one test by
   its full name) and `--last-failed`.
 - `playthrough completions bash|zsh|fish|powershell`.
@@ -82,6 +99,10 @@ Every notable change to Playthrough. The format follows
 - The Studio plugin and `playthrough serve`: a Playthrough panel that runs spec files in the
   open Studio against the game as it is, showing each test's result there and in the terminal.
   Releases attach `Playthrough.rbxm`.
+- The plugin's locator picker and recorder: select a GUI element (in the Explorer, or by a click
+  in a play session) for the three best locators that find it alone, as code to copy with the
+  reason for each; and record a play session (buttons clicked, text typed, prompts triggered,
+  parts clicked, texts checked) as a spec file to copy or save as a ModuleScript.
 - Jest-Lua compatibility: `playthrough test` runs specs written for Jest-Lua unchanged (`*.spec.lua`,
   `*.test.lua(u)`, files that return nothing, `JestGlobals` by instance or as globals,
   `it.each`, `it.todo`, `xit`/`fit`), and gives every file a `script` and `game` from the
@@ -129,6 +150,18 @@ Every notable change to Playthrough. The format follows
   beside each spec in `__snapshots__/<spec>.snap.luau` as readable text, with a line diff when a
   value changes. `--update-snapshots` on `test` and `run` rewrites them; in CI a missing snapshot
   fails.
+- Screen snapshots: `expect(locator).toMatchScreenSnapshot(name?)` keeps the element's outline
+  (sorted, GUIDs masked, no positions) in the spec's snapshot file, with the same diff,
+  `--update-snapshots` and CI rules.
+- Accessibility: `expect(locator).toBeAccessible(options?)` checks text contrast (WCAG ratios),
+  text size (`TextScaled` included), cut-off text and touch targets, each issue with the
+  element's path; thresholds are options.
+- Perf budgets: `expect(fn).toFinishWithin(seconds)` at every level, and a spec's
+  `budgets = { frameTime, memory, dataSent }` measured on every client through each test, a breach
+  failing it with the value, the client and when.
+- Ordered stores in the in-memory DataStoreService: `GetOrderedDataStore`, integer values,
+  `GetSortedAsync` with Roblox's pages, seeded from `dataStores`.
+- Remo's names (`"shop.buy"`) for `fireServer`, `invokeServer` and the remote event recordings.
 - Fake timers in unit specs: `Playthrough.timers` (seconds) and Jest's `jest.useFakeTimers`,
   `advanceTimersByTime`, `runAllTimers`, `runOnlyPendingTimers`, `getTimerCount` and
   `setSystemTime` (milliseconds). `task.delay`, `task.wait`, `task.defer`, `os.clock` and

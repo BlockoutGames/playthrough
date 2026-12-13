@@ -12,9 +12,9 @@ playthrough hooks install
 
 writes Playthrough's two hooks into the repository's `.git/hooks/`:
 
-- **`pre-commit`** runs `playthrough test --only-changed`: the unit specs you changed, and those
+- **`pre-commit`** runs `playthrough test --unit --only-changed`: the unit specs you changed, and those
   whose modules you changed.
-- **`pre-push`** runs `playthrough test`: every unit spec.
+- **`pre-push`** runs `playthrough test --unit`: every unit spec.
 
 It never overwrites a hook it did not write. Each hook it writes has the line `# playthrough-hook`,
 and the canonical copies are in [`packages/git/hooks/`](../packages/git/hooks). They are POSIX
@@ -39,8 +39,8 @@ The hooks run from the repository's root. If the project (its `playthrough.toml`
 ## Only what changed
 
 ```bash
-playthrough test --only-changed
-playthrough test --only-changed=origin/main
+playthrough test --unit --only-changed
+playthrough test --unit --only-changed=origin/main
 playthrough run --only-changed
 ```
 
@@ -88,12 +88,12 @@ pre-commit:
   commands:
     playthrough:
       glob: "*.{lua,luau}"
-      run: playthrough test --only-changed
+      run: playthrough test --unit --only-changed
 
 pre-push:
   commands:
     playthrough:
-      run: playthrough test
+      run: playthrough test --unit
 ```
 
 Then `lefthook install`. `LEFTHOOK=0 git commit` skips them.
@@ -103,8 +103,8 @@ Then `lefthook install`. `LEFTHOOK=0 git commit` skips them.
 With [husky](https://typicode.github.io/husky/) (v9), for a project that already uses npm:
 
 ```bash
-echo "playthrough test --only-changed" > .husky/pre-commit
-echo "playthrough test" > .husky/pre-push
+echo "playthrough test --unit --only-changed" > .husky/pre-commit
+echo "playthrough test --unit" > .husky/pre-push
 ```
 
 `HUSKY=0 git commit` skips them.

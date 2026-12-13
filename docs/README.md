@@ -3,6 +3,7 @@
 | Guide                                     | Read it to                                                |
 | ----------------------------------------- | --------------------------------------------------------- |
 | [Getting started](getting-started.md)     | Install, write a first test and run it                    |
+| [Test levels](levels.md)                  | Choose unit, integration or end-to-end, and lay out specs |
 | [Writing tests](writing-tests.md)         | Use sessions, locators, actions and assertions well       |
 | [API reference](api.md)                   | Look up every function, option and matcher                |
 | [Command line](cli.md)                    | Know every command, option and exit code                  |

@@ -1,8 +1,8 @@
 # Command line
 
 ```text
-playthrough run [filters...] [options]   Run the end-to-end specs (*.e2e.luau) in Roblox Studio
-playthrough test [filters...] [options]  Run the unit specs (*.spec.luau) in Lune, no Studio needed
+playthrough test [filters...] [options]  Run every level: unit specs in Lune, then integration and end-to-end in Studio
+playthrough run [filters...] [options]   Run the end-to-end specs in Roblox Studio
 playthrough list                         Every spec file and test with its line, as JSON
 playthrough show-report [folder]         Open the HTML report of the last runs in the browser
 playthrough merge-reports <paths...>     Join the reports of several runs (CI shards) into one
@@ -41,7 +41,7 @@ playthrough run --junit results.xml --json results.json
 | `--test <name>`    |                               | Only the test with this exact full name, describe blocks first (`"shop › buys a sword"`). |
 | `--last-failed`    |                               | Only the tests that failed in the last run of the same kind, read from the report folder. A file that did not load runs whole. With no failures, nothing runs and the exit code is 0. |
 | `--only-changed[=<ref>]` |                         | Only the spec files changed since `HEAD` (or since where the branch left `<ref>`), and those with a `require` that names a changed module ([Git](git.md#only-what-changed)). |
-| `--workers <n>`    | `[run] workers`, or 1        | Studio instances run side by side, 1 to 8.                  |
+| `--workers <n>`    | `[studio] workers`, or 1     | Studio instances run side by side, 1 to 8.                  |
 | `--timeout <s>`    | `[run] timeout`, or 300       | Seconds per spec file, Studio's start included.          |
 | `--shard <i/n>`    |                               | Only every nth spec file, starting at the ith ([CI](ci.md#several-machines)). |
 | `--retries <n>`    | `[run] retries`, or 0         | Run a failed spec file again, up to n times (0 to 5).       |
@@ -51,6 +51,7 @@ playthrough run --junit results.xml --json results.json
 | `--config <file>`  | `playthrough.toml`            | Read this config file.                                      |
 | `--trace`          |                               | Trace every spec: a failed test's commands and screens, in the [report](report.md) and `.playthrough/trace.html`. |
 | `--report <folder>` | `report` in the config, or `.playthrough` | Where the [HTML report](report.md) is written. |
+| `--coverage`, `--no-coverage` | `[coverage] enabled`, or off | Measure [coverage](coverage.md), or don't. |
 | `--keep`           |                               | Keep each spec's boot script and Studio log in `.playthrough/work/`. |
 | `--update-snapshots` |                             | Rewrite snapshots that do not match, and remove those of tests that are gone ([Snapshots](#snapshots)). |
 
@@ -92,6 +93,14 @@ Every run also writes the [HTML report](report.md) to `.playthrough/`, with each
 error, screen, steps, trace and logs, the coverage, and the trend over recent runs. Open it with
 `playthrough show-report`.
 
+### Timings
+
+Each Studio run's phases are in the `--json` results, in seconds, under the file's `timings`
+(an integration session's go on its first file): `launch` (Studio starting and loading the
+place), `wait` (a pause before the session starts), `start` (the session starting), `join` (the
+players joining), `tests` and `teardown` (the session ending and Studio quitting). The place
+build's seconds are `placeBuild` in the report's environment.
+
 ### Traces
 
 With `--trace` (or `trace = true` in a spec's options), every command a test sends a player is
@@ -111,20 +120,29 @@ outline per command, a few milliseconds each; a test keeps its first 300 command
 
 ## `playthrough test`
 
-Runs the unit specs: every `*.spec.luau` (and Jest-Lua's `*.spec.lua`, `*.test.luau`,
-`*.test.lua`) under `unit` (default `tests`), in Lune, without
-Studio. They use the same `Playthrough.spec`, `describe`, `test`, hooks and `expect` as
-end-to-end specs, and run through the same scheduler, so `only`, `skip`, `--grep` and timeouts
-behave the same; a test receives no session.
+Runs every level that has specs, in turn: unit specs in Lune, then integration specs on a server
+with no players, then end-to-end specs ([Test levels](levels.md)). `--unit`, `--integration` and
+`--e2e` pick levels, and combine. Each level's output starts with its name, the exit code is 1
+if any level failed, and the HTML report, JUnit and JSON files hold every level, each with its
+kind. A level with no specs is skipped, unless it was asked for by name.
 
 ```bash
-playthrough test                   # every unit spec
+playthrough test                   # every level
+playthrough test --unit            # the unit specs, no Studio needed
+playthrough test --integration --e2e
 playthrough test price --grep "level"
-playthrough test --junit unit.xml
+playthrough test --unit --junit unit.xml
 ```
 
-Options: `--grep`, `--test`, `--last-failed`, `--only-changed`, `--junit`, `--json`, `--config`, `--coverage`, `--report` and `--update-snapshots`, as for `run`.
-Exit codes as for `run`.
+Options: those of `run`, plus `--unit`, `--integration` and `--e2e`. `--retries` and `--timeout`
+override the level's own setting (`[unit] retries`, `[integration] timeout`, `[run] timeout`);
+`--workers` and `--studio` are for the Studio levels. Exit codes as for `run`.
+
+The rest of this section is about the unit level. Unit specs are the `*.spec.luau` and
+`*.test.luau` files (and Jest-Lua's `.lua`) under `[unit] specs` (default `tests/unit`), and
+`*.unit.luau` files anywhere. They run in Lune, without Studio, through the same scheduler as
+the other levels, so `only`, `skip`, `--grep` and timeouts behave the same; a test receives no
+session.
 
 A unit spec requires the code under test by relative path, as Roblox's require-by-string does
 (`./`, `../`, `@self/` in an `init.luau`; `@lune/` for Lune's libraries). Requiring the runtime's

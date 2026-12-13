@@ -70,6 +70,25 @@ A test runs on the server. When it calls `player:getByText("Buy"):click()`, the 
 command over the channel; the client finds the element, waits until it can be acted on, acts,
 and replies. A failure carries the client's screen as text (`Client/Query/Snapshot.luau`).
 
+### The integration session
+
+The integration level ([Test levels](levels.md)) builds the same place, with the integration
+specs mounted where they are on disk, or left where the game's own Rojo project puts them. Jest-Lua
+`JestGlobals` modules are pointed at the runtime's Jest globals, and a module that returns
+nothing (a Jest-Lua spec) gets `return nil`, since a Roblox module must return one value.
+
+Its boot script calls `StudioTestService:ExecuteRunModeAsync(args)`: a **Run** session, the
+server alone, with the list of files to run. The harness hands the session to
+`Server/Integration.luau`, which runs the files one after another, each in its own timeout,
+reseeding the in-memory DataStores before each file and each retry, and prints each file's
+result as it ends, as the result chunks below. A session that dies keeps every result it
+printed; the CLI starts a new one for the files it never reached. `studio/workers.luau` gives
+each worker its own copy of the place and feeds it jobs (an end-to-end file, or an integration
+session) from one queue.
+
+Each phase of a Studio run is printed as a `PLAYTHROUGH_TIMING` mark and read back from the log,
+so the JSON results carry where the time went ([Timings](cli.md#timings)).
+
 ## 4. Finding and waiting
 
 `Client/Query/Query.luau` resolves a locator's steps from `PlayerGui` down, every time. An action then waits,

@@ -52,7 +52,7 @@ jobs:
           version: ${{ env.PLAYTHROUGH_VERSION }}
           token: ${{ secrets.PLAYTHROUGH_GITHUB_TOKEN }}
           coverage-comment: "false"
-          args: test --coverage --junit playthrough-unit.xml
+          args: test --unit --coverage --junit playthrough-unit.xml
       # The HTML report, without the large test places in work/, and the JUnit file. v3: older
       # Forgejo and Gitea servers do not accept upload-artifact v4.
       - name: Results

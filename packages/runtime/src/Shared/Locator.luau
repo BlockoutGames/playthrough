@@ -244,7 +244,10 @@ function Locator._assert(
 	local last = list[count]
 	if type(last) == "table" and last.timeout ~= nil then
 		timeout = last.timeout
-		list[count] = nil
+		-- toBeAccessible's options share the table with the timeout: keep the rest.
+		local rest = table.clone(last)
+		rest.timeout = nil
+		list[count] = if next(rest) ~= nil then rest else nil
 	end
 	args = list
 	return self._owner:_send(
@@ -252,6 +255,23 @@ function Locator._assert(
 		{ steps = self._steps, matcher = matcher, args = args, negate = negate, timeout = timeout },
 		timeout
 	)
+end
+
+-- Used by expect(locator).toMatchScreenSnapshot: waits on the client until the element's outline
+-- is `saved` (any outline when nil) and answers { pass, message, value = the outline }.
+function Locator._screenSnapshot(
+	self: Locator,
+	saved: string?,
+	timeout: number?
+): { pass: boolean, message: string?, value: string? }
+	local wait = timeout or self._owner:_actionTimeout()
+	return self._owner:_send("screenSnapshot", {
+		steps = self._steps,
+		matcher = "toMatchScreenSnapshot",
+		args = { saved },
+		negate = false,
+		timeout = wait,
+	}, wait)
 end
 
 -- A one-line description of steps for messages: getByTestId("shop") >> getByText("Buy").

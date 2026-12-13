@@ -58,9 +58,14 @@ carol:leave()                           -- disconnects her and waits until the s
 ### Server-only sessions
 
 A spec with `clients = 0` runs the server alone, in a Studio **Run** session: the game's server
-scripts and the engine, with no player windows to open, so it starts in a few seconds. Use it for
-integration tests of services that need no player, such as a round timer, a DataStore wrapper
-or a matchmaking queue. `session.clients` is empty and `addClients` is refused.
+scripts and the engine, with no player windows to open. `session.clients` is empty and
+`addClients` is refused.
+
+For tests of services that need no player, such as a round timer, a DataStore wrapper or a
+matchmaking queue, prefer the **integration level** ([Test levels](levels.md)): the same specs in
+`tests/integration` share one server per worker instead of starting Studio for each file, so
+five files take about 12 s instead of about 54 s. Keep `clients = 0` end-to-end specs for a file
+that needs a server to itself.
 
 ```luau
 return Playthrough.spec({ clients = 0 }, function()

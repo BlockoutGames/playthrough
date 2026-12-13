@@ -7,4 +7,6 @@ runtime = "packages/runtime/src"
 specs = "tests"
 
 [coverage]
+# On for every run, so the repo's report always shows coverage; --no-coverage skips it once.
+enabled = true
 include = ["packages"]

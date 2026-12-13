@@ -9,9 +9,11 @@
 -- The game's files are never changed: everything is written under .playthrough/work/.
 
 local fs = require("@lune/fs")
+local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
+local discover = require("../specs/discover")
 local embedded = require("../embedded")
 local paths = require("../util/paths")
 
@@ -125,12 +127,65 @@ export type Built = { file: string, runtimeFrom: string, instrumented: number }
 -- puts them in the place file; the Studio plugin puts them in the open place for a run.
 export type Harness = { folder: any, server: any, client: any, runtimeFrom: string }
 
-function place.harness(builder: string, specs: string, runtime: string): Harness
+-- What to mount for spec files the game does not build itself: each one's top folder (tests/,
+-- or the file at the project's top), so helpers beside the specs (tests/shared) come too and
+-- relative requires resolve as on disk. A spec inside another project (a folder with its own
+-- playthrough.toml) mounts the top folder within that project instead.
+function place.mounts(specs: { discover.SpecFile }): { string }
+	local seen, out = {}, {}
+	for _, spec in specs do
+		local segments = paths.segments(spec.file)
+		local base = 0
+		for depth = 1, #segments - 1 do
+			if fs.isFile(table.concat(segments, "/", 1, depth) .. "/playthrough.toml") then
+				base = depth
+			end
+		end
+		local top = table.concat(segments, "/", 1, base + 1)
+		if not spec.game and not seen[top] then
+			seen[top] = true
+			table.insert(out, top)
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+-- file -> the instance names from the DataModel down ({ "ServerScriptService", "Shop" }), from
+-- the builder's sourcemap.
+function place.instances(root: any): { [string]: { string } }
+	local found: { [string]: { string } } = {}
+	local function visit(node: any, trail: { string })
+		for _, file in node.filePaths or {} do
+			if string.match(file, "%.luau?$") then
+				found[paths.normalize(file)] = table.clone(trail)
+			end
+		end
+		for _, inner in node.children or {} do
+			local deeper = table.clone(trail)
+			table.insert(deeper, inner.name)
+			visit(inner, deeper)
+		end
+	end
+	visit(root, {})
+	return found
+end
+
+function place.harness(builder: string, sources: { string }, runtime: string): Harness
 	if not fs.isDir(place.WORK) then
 		fs.writeDir(place.WORK)
 	end
 	local runtimeMount, runtimeFrom = place.runtimeMount(runtime)
-	local mounts = { { segments = paths.segments(specs), source = specs }, runtimeMount }
+	local mounts = {}
+	for _, source in sources do
+		local segments = paths.segments(source)
+		-- A spec at the project's top is named as its instance is.
+		if #segments == 1 and fs.isFile(source) then
+			segments = { paths.instanceName(source) }
+		end
+		table.insert(mounts, { segments = segments, source = source })
+	end
+	table.insert(mounts, runtimeMount)
 	local mountFile = paths.join(place.WORK, "mount.project.json")
 	fs.writeFile(mountFile, mountProject(mounts))
 	local mountModel = paths.join(place.WORK, "mount.rbxm")
@@ -184,7 +239,7 @@ end
 -- Swaps the source of each script built from a file in `replace` (coverage's instrumented
 -- copies). The builder's sourcemap says which file each instance came from; returns how many
 -- changed.
-local function replaceSources(game: any, builder: string, projectFile: string, replace: { [string]: string }): number
+local function replaceSources(game: any, map: any, replace: { [string]: string }): number
 	local changed = 0
 	local function visit(node: any, instance: any)
 		for _, filePath in node.filePaths or {} do
@@ -209,19 +264,57 @@ local function replaceSources(game: any, builder: string, projectFile: string, r
 			end
 		end
 	end
-	visit(place.sourcemap(projectFile, builder), game)
+	visit(map, game)
 	return changed
+end
+
+-- Jest-Lua specs require JestGlobals: in an integration place every JestGlobals module of the
+-- game, and one beside the runtime when there is none, returns Playthrough's, as the unit loader
+-- does in Lune.
+local function shimJest(game: any, root: any, runtime: string)
+	local runtimePath = paths.segments(runtime)
+	local source = harness(runtimePath, "return require(node).jestGlobals()")
+	for _, instance in game:GetDescendants() do
+		if instance.Name == "JestGlobals" and instance:IsA("ModuleScript") then
+			instance.Source = source
+		end
+	end
+	local parent = root
+	for index = 1, #runtimePath - 1 do
+		parent = parent and parent:FindFirstChild(runtimePath[index])
+	end
+	if parent and not parent:FindFirstChild("JestGlobals") then
+		local module = roblox.Instance.new("ModuleScript")
+		module.Name = "JestGlobals"
+		module.Source = source
+		module.Parent = parent
+	end
+	-- A Jest-Lua spec returns nothing, and Roblox refuses a module that does not return exactly one
+	-- value; one that ends without a return gets `return nil` after its last line (lines stay put).
+	local runtimeNode = parent and parent:FindFirstChild(runtimePath[#runtimePath])
+	for _, instance in root:GetDescendants() do
+		if
+			instance:IsA("ModuleScript")
+			and not (runtimeNode and instance:IsDescendantOf(runtimeNode))
+			and pcall(luau.compile, instance.Source .. "\nreturn nil")
+		then
+			instance.Source ..= "\nreturn nil -- added by Playthrough: Roblox modules return a value"
+		end
+	end
 end
 
 -- Builds the test place and returns its path. `replace` swaps the sources of the game's own
 -- scripts (for --coverage); the specs and the runtime are never changed. `builder` is "rojo" or
--- "argon".
+-- "argon". `integration` adds the JestGlobals stand-in, lets Jest-Lua specs load in Roblox, and
+-- runs a spec the game builds itself (one beside the code) where the game has it, so it shares the
+-- game's modules: such a spec gets `game`, its instance path.
 function place.build(
 	projectFile: string,
 	builder: string,
-	specs: string,
+	specs: { discover.SpecFile },
 	runtime: string,
-	replace: { [string]: string }?
+	replace: { [string]: string }?,
+	integration: boolean?
 ): Built
 	if not fs.isFile(projectFile) then
 		error(`the project {projectFile} does not exist (set project in playthrough.toml)`, 0)
@@ -233,8 +326,15 @@ function place.build(
 	exec(builder, { "build", projectFile, "--output", gameFile })
 
 	local game = roblox.deserializePlace(fs.readFile(gameFile))
-	local instrumented = if replace then replaceSources(game, builder, projectFile, replace) else 0
-	local made = place.harness(builder, specs, runtime)
+	local map = if replace or integration then place.sourcemap(projectFile, builder) else nil
+	local instrumented = if replace then replaceSources(game, map, replace) else 0
+	if integration then
+		local where = place.instances(map)
+		for _, spec in specs do
+			spec.game = where[spec.file]
+		end
+	end
+	local made = place.harness(builder, place.mounts(specs), runtime)
 	local replicated = game:GetService("ReplicatedStorage")
 	local old = replicated:FindFirstChild("Playthrough")
 	if old then
@@ -243,6 +343,9 @@ function place.build(
 	made.folder.Parent = replicated
 	made.server.Parent = game:GetService("ServerScriptService")
 	made.client.Parent = child(game:GetService("StarterPlayer"), "StarterPlayerScripts", "StarterPlayerScripts")
+	if integration then
+		shimJest(game, made.folder:FindFirstChild("Root"), runtime)
+	end
 
 	local output = paths.join(place.WORK, "test.rbxl")
 	fs.writeFile(output, roblox.serializePlace(game))

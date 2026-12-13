@@ -92,7 +92,8 @@ function Network.record(
 	}
 end
 
--- The events at or after `since` whose remote is called `name` (its Name or full path), or all.
+-- The events at or after `since` whose remote is called `name` (its Name, which is the dotted
+-- name for a Remo remote, or full path), or all.
 function Network.filter(events: { Event }, since: number, name: string?): { Event }
 	local found = {}
 	for _, event in events do
@@ -104,11 +105,15 @@ function Network.filter(events: { Event }, since: number, name: string?): { Even
 end
 
 -- The remote a test names, by full path ("ReplicatedStorage.Remotes.Buy") or by a Name only one
--- remote in the game has.
-function Network.find(name: string, className: string?): Instance
+-- remote in the game has. Remo's names ("shop.buy") are such Names: Remo (littensy/remo) makes
+-- one remote per declared remote, named with its whole dotted path, in a flat Configuration
+-- called "container" inside the Remo module. `root` is for Lune specs; the game by default.
+function Network.find(name: string, className: string?, root: Instance?): Instance
 	local matches = {}
-	local ok, descendants = pcall(game.GetDescendants, game)
-	for _, instance in if ok then descendants else {} do
+	local scope: Instance = root or game
+	local ok, descendants = pcall(scope.GetDescendants, scope)
+	local list: { Instance } = if ok then descendants else {}
+	for _, instance in list do
 		local kind = if className then instance:IsA(className) else isRemoteEvent(instance)
 		if kind and (instance.Name == name or instance:GetFullName() == name) then
 			table.insert(matches, instance)

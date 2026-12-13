@@ -49,7 +49,7 @@ local function optionLines(names: { string }): { string }
 end
 
 local function help(): string
-	local lines = { "playthrough: end-to-end and unit tests for Roblox games.", "", "Usage" }
+	local lines = { "playthrough: unit, integration and end-to-end tests for Roblox games.", "", "Usage" }
 	for _, command in COMMANDS do
 		local usage = `playthrough {command.usage}`
 		table.insert(lines, `  {usage}{string.rep(" ", math.max(1, 40 - #usage))}{command.summary}`)

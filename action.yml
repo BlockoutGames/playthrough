@@ -5,7 +5,7 @@
 #
 #   - uses: BlockoutGames/playthrough@v0
 #     with:
-#       args: test --coverage
+#       args: test --unit --coverage
 #
 # Unit specs (`test`) run on any hosted runner. End-to-end specs (`run`) need Roblox Studio:
 # a self-hosted runner, see docs/ci.md.

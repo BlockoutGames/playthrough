@@ -72,6 +72,12 @@ Playthrough.timers = {
 	setSystemTime = Timers.setSystemTime,
 }
 
+-- Jest-Lua's globals on Playthrough's runner. An integration test place puts a JestGlobals module
+-- returning this where Jest-Lua's would be, so Jest-Lua specs run unchanged.
+function Playthrough.jestGlobals()
+	return require("@self/Shared/Spec/Jest")
+end
+
 -- The session's in-memory DataStoreService, seeded from the spec's dataStores option. The test
 -- build exposes it to the game as ReplicatedStorage.Playthrough.DataStores. Server only.
 function Playthrough.dataStores()

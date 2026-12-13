@@ -5,6 +5,7 @@
 -- effects, so the launcher (to read `clients`) and each client (to find its client functions)
 -- can require it too. Pure: Lune runs unit specs with this same module.
 
+local Budgets = require("../Assertions/Budgets")
 local Conditions = require("./Conditions")
 
 local Spec = {}
@@ -19,6 +20,7 @@ export type Options = {
 	trace: boolean?, -- keep a failed test's commands and the screen after each (default false)
 	network: (string | Conditions.Custom)?, -- simulated latency, jitter and loss: "3G", or a table
 	dataStores: { [string]: { [string]: any } }?, -- saves to start from: store name -> key -> value
+	budgets: Budgets.Limits?, -- perf budgets checked on every client through each test (end-to-end)
 }
 
 export type TestOptions = { timeout: number?, skip: boolean?, only: boolean?, numberDuplicates: boolean? }
@@ -141,6 +143,12 @@ function Spec.collect(definition: Definition): Collected
 	return collected
 end
 
+-- Drops a collection whose thread was stopped part way (a spec file that hung as it loaded), so
+-- the next file can collect.
+function Spec.abandon()
+	collecting = nil
+end
+
 -- Spec.define(options, body), or Spec.define(body) for the defaults.
 function Spec.define(options: Options | (() -> ()) | nil, body: (() -> ())?): Definition
 	local resolvedBody: (() -> ())? = body
@@ -170,6 +178,7 @@ function Spec.define(options: Options | (() -> ()) | nil, body: (() -> ())?): De
 		end
 	end
 	-- Checked here, so a bad value fails the spec as it loads; the launcher applies the result.
+	Budgets.validate(resolvedOptions.budgets)
 	local network = if resolvedOptions.network ~= nil then Conditions.resolve(resolvedOptions.network) else nil
 	-- The definition carries this module's collect, so a runner that loaded a different copy of
 	-- the runtime still collects into the copy the spec's `test` registers with.
@@ -195,8 +204,13 @@ local function fullName(scope: Scope, title: string): string
 end
 
 -- The line in the spec file that called test(): the first frame outside the runtime's own
--- registering modules (this one, Jest's it/test and TestEZ's it).
+-- registering modules (this one, Jest's it/test and TestEZ's it). Matched as whole module names, on
+-- disk (".../Spec/Jest.luau") and in Roblox ("....Spec.Jest"), so a spec file named Jest.spec.luau
+-- is not taken for the module.
 local OWN_SOURCE = debug.info(1, "s")
+local function isRegistrar(source: string, name: string): boolean
+	return string.match(source, `Spec[/\\]{name}%.luau?$`) ~= nil or string.match(source, `Spec%.{name}$`) ~= nil
+end
 local function declaringLine(): number?
 	for level = 3, 12 do
 		local source, line = debug.info(level, "sl")
@@ -205,8 +219,8 @@ local function declaringLine(): number?
 		end
 		local inRuntime = source == OWN_SOURCE
 			or source == "[C]"
-			or string.match(source, "Spec[%./\\]Jest") ~= nil
-			or string.match(source, "Spec[%./\\]TestEZ") ~= nil
+			or isRegistrar(source, "Jest")
+			or isRegistrar(source, "TestEZ")
 		if not inRuntime and line and line > 0 then
 			return line
 		end

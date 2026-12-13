@@ -52,5 +52,12 @@ return Playthrough.spec(function()
 		expect(xml).toContain("<failure")
 		expect(xml).toContain("<skipped")
 		expect(xml).never.toContain("<sword>")
+		expect(xml).never.toContain("<properties>")
+	end)
+
+	test("JUnit XML names each file's level when it is known", function()
+		local tagged = table.clone(RESULTS[1]) :: any
+		tagged.kind = "integration"
+		expect(junit.write({ tagged })).toContain('<property name="kind" value="integration"/>')
 	end)
 end)

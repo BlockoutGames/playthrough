@@ -4,6 +4,7 @@
 
 local StudioTestService = game:GetService("StudioTestService")
 local Actions = require("./Input/Actions")
+local Budgets = require("./Budgets")
 local Input = require("./Input/Input")
 local Matchers = require("./Query/Matchers")
 local Network = require("../Roblox/Network")
@@ -44,6 +45,10 @@ function Commands.new(root: Instance, state: State): { [string]: Handler }
 		assert = function(args)
 			return Matchers.check(args)
 		end,
+		-- Not "assert": the server compares the outline with the snapshot file, so a mismatch comes back.
+		screenSnapshot = function(args)
+			return Matchers.check(args)
+		end,
 		query = function(args)
 			return Reads.read(args.query, args.steps, args.params or {})
 		end,
@@ -81,6 +86,14 @@ function Commands.new(root: Instance, state: State): { [string]: Handler }
 		end,
 		snapshot = function()
 			return Snapshot.capture()
+		end,
+		-- Perf budgets: start measuring afresh (a test's start), or what was measured (its end).
+		budgets = function(args)
+			if args.reset then
+				Budgets.reset()
+				return nil
+			end
+			return Budgets.read()
 		end,
 		moveTo = function(args)
 			World.moveTo(args.target, args.timeout)

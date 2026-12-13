@@ -72,4 +72,33 @@ return Playthrough.spec(function()
 		local spec = string.find(source, "local loaded, spec", 1, true) :: number
 		expect(reset).toBeLessThan(spec)
 	end)
+
+	test("phase timings come from the marks in the log, not the script's echoed source", function()
+		local prefix = "2026-12-11T21:55:33Z,32.7,a09c,6,Info [FLog::CreatorOutput] "
+		local log = table.concat({
+			prefix .. 'print("PLAYTHROUGH_TIMING boot " .. DateTime.now().UnixTimestampMillis)',
+			prefix .. "PLAYTHROUGH_TIMING boot 1500",
+			prefix .. "PLAYTHROUGH_TIMING start 4500",
+			prefix .. "PLAYTHROUGH_TIMING server 6000",
+			prefix .. "PLAYTHROUGH_TIMING tests 8000",
+		}, "\n")
+		expect(boot.marks(log).boot).toBe(1500)
+		-- No players joined: the join phase is empty and the tests start with the server.
+		expect(boot.timings(log, 1000, 9000)).toEqual({
+			launch = 0.5,
+			wait = 3,
+			start = 1.5,
+			join = 0,
+			tests = 2,
+			teardown = 1,
+		})
+		-- A run that died before the server leaves the later phases out.
+		expect(boot.timings(prefix .. "PLAYTHROUGH_TIMING boot 1500", 1000, 9000)).toEqual({ launch = 0.5 })
+		-- A multiplayer server prints to its own log, so its marks come with the result.
+		local edit = prefix .. "PLAYTHROUGH_TIMING boot 1500\n" .. prefix .. "PLAYTHROUGH_TIMING start 1600"
+		local phases = boot.timings(edit, 1000, 9000, { server = 3600, joined = 6600, tests = 7600 })
+		expect(phases.start).toBe(2)
+		expect(phases.join).toBe(3)
+		expect(phases.teardown).toBe(1.4)
+	end)
 end)

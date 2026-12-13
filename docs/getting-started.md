@@ -137,6 +137,19 @@ Break the test on purpose, say by expecting the wrong text, and run it again:
 You get the line in your spec, what was expected and what was there, and the player's screen as
 text at that moment: every visible element with its text, name and test id.
 
+## Faster levels
+
+Not every test needs a player. A module's logic can be a **unit** spec in `tests/unit`, run in
+Lune in milliseconds; a service that needs the real engine but no player (a DataStore wrapper,
+what the server builds) can be an **integration** spec in `tests/integration`, where every file
+shares one Studio server. The same API works at every level, and one command runs them all:
+
+```bash
+playthrough test           # unit, then integration, then end-to-end
+```
+
+[Test levels](levels.md) says which to pick and how to lay the folders out.
+
 ## Next
 
 - [Writing tests](writing-tests.md): more players, server state, keyboard, patterns that stay

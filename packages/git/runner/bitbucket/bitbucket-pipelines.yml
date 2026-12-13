@@ -30,7 +30,7 @@ definitions:
           - curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
           - export PATH="$HOME/.rokit/bin:$PATH"
           - rokit install --no-trust-check
-          - playthrough test --coverage --junit test-results/playthrough-unit.xml
+          - playthrough test --unit --coverage --junit test-results/playthrough-unit.xml
         # The HTML report, without the large test places in work/.
         artifacts:
           - .playthrough/*.html

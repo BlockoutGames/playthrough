@@ -10,7 +10,9 @@ local settings: any = {
 	project = "fixtures/demo/default.project.json",
 	builder = "rojo",
 	runtime = "packages/runtime/src",
-	run = { specs = "fixtures/demo/e2e" },
+	run = { specs = "fixtures/demo/e2e", ignore = {} },
+	unit = { specs = "fixtures/demo/tests/unit", ignore = {} },
+	integration = { specs = "fixtures/demo/tests/integration", ignore = {} },
 	report = { folder = ".playthrough/work/test-serve-report" },
 }
 

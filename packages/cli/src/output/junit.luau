@@ -39,6 +39,9 @@ function junit.write(results: { terminal.FileResult }): string
 				then 1
 				else 0}" time="{file.seconds}">`
 		)
+		if file.kind then
+			table.insert(out, `    <properties><property name="kind" value="{xml(file.kind)}"/></properties>`)
+		end
 		if file.error then
 			table.insert(out, `    <testcase name="(spec file)" classname="{xml(file.file)}" time="0">`)
 			table.insert(out, `      <error message="{xml(file.error)}"/>`)

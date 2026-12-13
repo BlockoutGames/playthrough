@@ -25,12 +25,12 @@ return Playthrough.spec(function()
 	test("the defaults fill every section", function()
 		local settings = options.defaults()
 		expect(settings.project).toBe("default.project.json")
-		expect(settings.run.workers).toBe(1)
-		expect(settings.unit.specs).toBe("tests")
+		expect(settings.studio.workers).toBe(1)
+		expect(settings.unit.specs).toBe("tests/unit")
 		expect(settings.coverage.include).toEqual({ "src" })
 		expect(settings.report.folder).toBe(".playthrough")
 		expect(settings.terminal.reporter).toBe("list")
-		expect(settings.run.studio).toBe(nil)
+		expect(settings.studio.path).toBe(nil)
 	end)
 
 	test("the defaults are copies, never shared", function()
@@ -39,18 +39,18 @@ return Playthrough.spec(function()
 	end)
 
 	test("sections and top-level keys are applied and their source kept", function()
-		local settings, sources = load({ builder = "argon", run = { workers = 3, order = "random" } })
+		local settings, sources = load({ builder = "argon", run = { order = "random" }, studio = { workers = 3 } })
 		expect(settings.builder).toBe("argon")
-		expect(settings.run.workers).toBe(3)
+		expect(settings.studio.workers).toBe(3)
 		expect(settings.run.order).toBe("random")
 		expect(settings.run.timeout).toBe(300)
-		expect(sources["run.workers"]).toBe("playthrough.toml")
+		expect(sources["studio.workers"]).toBe("playthrough.toml")
 		expect(sources["run.timeout"]).toBe(nil)
 	end)
 
 	test("bad values say which setting and why", function()
-		expect(failure({ run = { workers = 0 } })).toContain("[run] workers must be at least 1")
-		expect(failure({ run = { workers = 1.5 } })).toContain("whole number")
+		expect(failure({ studio = { workers = 0 } })).toContain("[studio] workers must be at least 1")
+		expect(failure({ studio = { workers = 1.5 } })).toContain("whole number")
 		expect(failure({ terminal = { reporter = "fancy" } })).toContain("must be one of list, dots")
 		expect(failure({ coverage = { formats = { "pdf" } } })).toContain("can only hold html")
 		expect(failure({ coverage = { watermarks = { 90, 10 } } })).toContain("low then high")
@@ -64,21 +64,35 @@ return Playthrough.spec(function()
 		expect(failure({ report = "out" })).toContain("[report] folder")
 	end)
 
+	test("Studio's settings moved from [run] to [studio], in the file and the environment", function()
+		expect(failure({ run = { workers = 2 } })).toContain("[run] workers moved to [studio] workers")
+		expect(failure({ run = { studio = "x" } })).toContain("[run] studio moved to [studio] path")
+		expect(failure({}, { PLAYTHROUGH_RUN_KEEP_LOGS = "true" })).toContain(
+			"PLAYTHROUGH_RUN_KEEP_LOGS moved to [studio] keepLogs: set PLAYTHROUGH_STUDIO_KEEP_LOGS instead"
+		)
+		local settings = options.defaults()
+		expect(settings.integration.specs).toBe("tests/integration")
+		expect(settings.integration.isolate).toBe(false)
+		expect(settings.coverage.enabled).toBe(false)
+	end)
+
 	test("the environment overrides the file", function()
-		local settings, sources = load({ run = { workers = 2 } }, {
-			PLAYTHROUGH_RUN_WORKERS = "4",
+		local settings, sources = load({ studio = { workers = 2 } }, {
+			PLAYTHROUGH_STUDIO_WORKERS = "4",
 			PLAYTHROUGH_RUN_MAX_FAILURES = "3",
 			PLAYTHROUGH_CI_FORBID_ONLY = "false",
 			PLAYTHROUGH_COVERAGE_INCLUDE = "src, lib",
 			PLAYTHROUGH_BUILDER = "argon",
 		})
-		expect(settings.run.workers).toBe(4)
+		expect(settings.studio.workers).toBe(4)
 		expect(settings.run.maxFailures).toBe(3)
 		expect(settings.ci.forbidOnly).toBe(false)
 		expect(settings.coverage.include).toEqual({ "src", "lib" })
 		expect(settings.builder).toBe("argon")
-		expect(sources["run.workers"]).toBe("PLAYTHROUGH_RUN_WORKERS")
-		expect(failure({}, { PLAYTHROUGH_RUN_WORKERS = "many" })).toContain("PLAYTHROUGH_RUN_WORKERS must be a number")
+		expect(sources["studio.workers"]).toBe("PLAYTHROUGH_STUDIO_WORKERS")
+		expect(failure({}, { PLAYTHROUGH_STUDIO_WORKERS = "many" })).toContain(
+			"PLAYTHROUGH_STUDIO_WORKERS must be a number"
+		)
 	end)
 
 	test("environment names are snake case", function()
@@ -90,7 +104,7 @@ return Playthrough.spec(function()
 		local schema = options.schema()
 		expect(schema.additionalProperties).toBe(false)
 		expect(schema.properties.run.additionalProperties).toBe(false)
-		expect(schema.properties.run.properties.workers.type).toBe("integer")
+		expect(schema.properties.studio.properties.workers.type).toBe("integer")
 		expect(schema.properties.terminal.properties.reporter.enum).toEqual({ "list", "dots", "summary", "quiet" })
 		expect(schema.properties.builder.default).toBe("rojo")
 	end)
@@ -102,13 +116,13 @@ return Playthrough.spec(function()
 
 	test("playthrough config shows each setting and where it came from", function()
 		local settings = config.defaults()
-		settings.run.workers = 4
-		settings.sources["run.workers"] = "PLAYTHROUGH_RUN_WORKERS"
+		settings.studio.workers = 4
+		settings.sources["studio.workers"] = "PLAYTHROUGH_STUDIO_WORKERS"
 		local text = (showConfig :: any).text(settings)
 		expect(text).toContain("[run]")
-		expect(text).toMatch("workers = 4%s+# PLAYTHROUGH_RUN_WORKERS")
-		expect(text).toMatch('specs = "e2e"%s+# default')
-		expect(text).toContain("# studio (not set)")
+		expect(text).toMatch("workers = 4%s+# PLAYTHROUGH_STUDIO_WORKERS")
+		expect(text).toMatch('specs = "tests/e2e"%s+# default')
+		expect(text).toContain("# path (not set)")
 	end)
 
 	test("the docs' table of settings is the one the table makes (lune run schema writes it)", function()
@@ -122,7 +136,7 @@ return Playthrough.spec(function()
 		expect(template).toContain("[coverage]")
 		local uncommented = string.gsub(template, "\n# (%w+ = )", "\n%1")
 		local decoded = serde.decode("toml", uncommented)
-		expect(decoded.run.workers).toBe(1)
+		expect(decoded.studio.workers).toBe(1)
 		expect(decoded.terminal.reporter).toBe("list")
 	end)
 end)

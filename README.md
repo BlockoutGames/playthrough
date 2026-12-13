@@ -70,12 +70,12 @@ Running 2 spec files with 2 Studio instances
 | ⏳ **No sleeps**                       | Every action waits until its element is visible, enabled, still and not covered, scrolls it into view, then acts. Every assertion retries until it passes.   |
 | 🧠 **Server-side tests**               | Tests run on the server, so they read and change the real game state: attributes, services, DataStores in Studio. Code can also run on one client.          |
 | 🧾 **Failures you can read**           | The failing line, what was expected and found, the player's screen as text at that moment, and the errors the game logged during the test.                   |
-| 🧪 **Unit specs too**                  | `playthrough test` runs `*.spec.luau` files in Lune with the same `spec`, `describe`, `test` and `expect`, in milliseconds, no Studio needed.             |
+| 🧪 **Three levels, one command**       | `playthrough test` runs unit specs in Lune (milliseconds, no Studio), integration specs on one real server with no players, then end-to-end specs, with the same `spec`, `describe`, `test` and `expect`, into one report. |
 | 📊 **Coverage**                        | `--coverage` on either command measures which lines ran, on the server and every client, and writes lcov and an HTML report. Thresholds fail the run. |
 | 📈 **HTML report**                     | Every run writes one self-contained page: each test's error, screen, trace and logs, the coverage of each file, and the trend, flaky tests and slow tests over recent runs. `playthrough show-report` opens it. |
 | 🧭 **VS Code extension**               | Spec files and tests in VS Code's Testing view: run a file, a test or the failures, see each error at its line and the coverage in the editor. |
 | 🧩 **Studio plugin**                   | `playthrough serve` and the Playthrough panel run specs in the Studio you have open, against the game as it is, and show each result there. |
-| 🃏 **Jest-Lua suites**                 | Existing Jest-Lua specs run unchanged under `playthrough test`, `require(script.Parent...)` included. |
+| 🃏 **Jest-Lua suites**                 | Existing Jest-Lua specs run unchanged under `playthrough test`, at the unit and integration levels, `require(script.Parent...)` included. |
 | 🧷 **TestEZ suites**                   | Existing TestEZ specs run unchanged under `playthrough test`: `describe`, `it`, FOCUS/SKIP, hooks and `expect(x).to.equal(y)`. |
 | ⚡ **Parallel**                        | `--workers 4` runs spec files in four Studio instances side by side.                                                                                     |
 | 🤖 **Built for CI**                    | JUnit and JSON reports, exit codes, a GitHub Action, and a guide to running Studio on a self-hosted runner.                                              |
@@ -104,8 +104,8 @@ Then, from the folder with your `default.project.json`:
 ```bash
 playthrough init      # playthrough.toml and an example spec in e2e/
 playthrough doctor    # checks Studio, Rojo, the config and the runtime
-playthrough run       # builds the test place and runs every e2e/*.e2e.luau
-playthrough test      # runs every tests/*.spec.luau in Lune
+playthrough test      # unit specs in Lune, then integration and end-to-end specs in Studio
+playthrough run       # only the end-to-end specs
 ```
 
 Studio's windows open while the tests run. Leave them alone until it finishes: a real mouse on a
@@ -138,6 +138,7 @@ Your game's files are never changed: everything Playthrough builds goes in `.pla
 |     | Read                                              | To                                                  |
 | --- | ------------------------------------------------- | --------------------------------------------------- |
 | 🌱  | [Getting started](docs/getting-started.md)        | Install, write a first test, run it                 |
+| 🪜  | [Test levels](docs/levels.md)                     | Unit, integration or end-to-end, and the folders    |
 | ✍️  | [Writing tests](docs/writing-tests.md)            | Sessions, locators, actions, assertions, patterns   |
 | 📖  | [API reference](docs/api.md)                      | Every function, option and matcher                  |
 | ⌨️  | [Command line](docs/cli.md)                       | `run`, `test`, `show-report`, `serve`, `init`, `doctor`, options and exit codes |

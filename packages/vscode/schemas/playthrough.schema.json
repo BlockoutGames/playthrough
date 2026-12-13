@@ -43,6 +43,11 @@
 					"minimum": 0,
 					"type": "number"
 				},
+				"enabled": {
+					"default": false,
+					"description": "Measure coverage on every run, as if --coverage were given; --no-coverage skips it once.",
+					"type": "boolean"
+				},
 				"exclude": {
 					"default": [],
 					"description": "Files left out of the measure, as globs: [\"src/**/Generated/**\"].",
@@ -118,6 +123,62 @@
 			},
 			"type": "object"
 		},
+		"integration": {
+			"additionalProperties": false,
+			"description": "Integration specs (*.spec.luau, Jest-Lua's and TestEZ's too) on one Studio server with no players, every file of a worker in one session: the integration level of `playthrough test`.",
+			"properties": {
+				"ignore": {
+					"default": [],
+					"description": "Spec files to leave out, as globs relative to the project: [\"tests/integration/slow/**\"].",
+					"items": {
+						"type": "string"
+					},
+					"type": "array"
+				},
+				"isolate": {
+					"default": false,
+					"description": "A fresh Studio session for each spec file: nothing carries from file to file, at the cost of a Studio start per file.",
+					"type": "boolean"
+				},
+				"maxFailures": {
+					"default": 0,
+					"description": "Stop starting spec files after this many failed tests. 0: never stop.",
+					"minimum": 0,
+					"type": "integer"
+				},
+				"order": {
+					"default": "path",
+					"description": "The order spec files run in: path, or random with `seed`, to catch files that depend on what an earlier one left on the server.",
+					"enum": ["path", "random"],
+					"type": "string"
+				},
+				"retries": {
+					"default": 0,
+					"description": "Times a failed spec file runs again, in the same session; a test that then passes is flaky.",
+					"maximum": 5,
+					"minimum": 0,
+					"type": "integer"
+				},
+				"seed": {
+					"default": 0,
+					"description": "The shuffle's seed with order = random. 0: a new one each run, printed.",
+					"minimum": 0,
+					"type": "integer"
+				},
+				"specs": {
+					"default": "tests/integration",
+					"description": "A folder, or a glob: its *.spec.luau, *.test.luau (and Jest-Lua's .lua) files are integration specs. *.integration.luau files are, wherever they are.",
+					"type": "string"
+				},
+				"timeout": {
+					"default": 300,
+					"description": "Seconds per spec file inside the session; a file past it fails and the session goes on with the next.",
+					"minimum": 1,
+					"type": "number"
+				}
+			},
+			"type": "object"
+		},
 		"project": {
 			"default": "default.project.json",
 			"description": "The Rojo project the test place is built from.",
@@ -162,20 +223,15 @@
 		},
 		"run": {
 			"additionalProperties": false,
-			"description": "End-to-end specs (*.e2e.luau) in Roblox Studio: `playthrough run`.",
+			"description": "End-to-end specs (*.e2e.luau): Studio sessions with players, one per file; `playthrough run`, or the e2e level of `playthrough test`.",
 			"properties": {
 				"ignore": {
 					"default": [],
-					"description": "Spec files to leave out, as globs relative to the project: [\"e2e/slow/**\"].",
+					"description": "Spec files to leave out, as globs relative to the project: [\"tests/e2e/slow/**\"].",
 					"items": {
 						"type": "string"
 					},
 					"type": "array"
-				},
-				"keepLogs": {
-					"default": false,
-					"description": "Keep each spec's Studio log in .playthrough/work/ (as --keep).",
-					"type": "boolean"
 				},
 				"maxFailures": {
 					"default": 0,
@@ -203,12 +259,8 @@
 					"type": "integer"
 				},
 				"specs": {
-					"default": "e2e",
-					"description": "The folder searched for *.e2e.luau files.",
-					"type": "string"
-				},
-				"studio": {
-					"description": "The RobloxStudioBeta executable. Default: found where Roblox installs it.",
+					"default": "tests/e2e",
+					"description": "A folder, or a glob: its *.spec.luau and *.test.luau files are end-to-end specs. *.e2e.luau files are, wherever they are.",
 					"type": "string"
 				},
 				"timeout": {
@@ -222,13 +274,6 @@
 					"description": "Keep each failed test's commands and screens in trace.html (--trace is on-failure).",
 					"enum": ["off", "on-failure"],
 					"type": "string"
-				},
-				"workers": {
-					"default": 1,
-					"description": "Studio instances run side by side.",
-					"maximum": 8,
-					"minimum": 1,
-					"type": "integer"
 				}
 			},
 			"type": "object"
@@ -247,6 +292,29 @@
 					"description": "The port it listens on, on localhost.",
 					"maximum": 65535,
 					"minimum": 1024,
+					"type": "integer"
+				}
+			},
+			"type": "object"
+		},
+		"studio": {
+			"additionalProperties": false,
+			"description": "Roblox Studio, for the integration and end-to-end levels.",
+			"properties": {
+				"keepLogs": {
+					"default": false,
+					"description": "Keep each session's Studio log in .playthrough/work/ (as --keep).",
+					"type": "boolean"
+				},
+				"path": {
+					"description": "The RobloxStudioBeta executable. Default: found where Roblox installs it.",
+					"type": "string"
+				},
+				"workers": {
+					"default": 1,
+					"description": "Studio instances run side by side.",
+					"maximum": 8,
+					"minimum": 1,
 					"type": "integer"
 				}
 			},
@@ -285,7 +353,7 @@
 		},
 		"unit": {
 			"additionalProperties": false,
-			"description": "Unit specs (*.spec.luau, Jest-Lua's too) in Lune: `playthrough test`.",
+			"description": "Unit specs (*.spec.luau, Jest-Lua's and TestEZ's too) in Lune: the unit level of `playthrough test`.",
 			"properties": {
 				"ignore": {
 					"default": [],
@@ -321,8 +389,8 @@
 					"type": "integer"
 				},
 				"specs": {
-					"default": "tests",
-					"description": "The folder searched for *.spec.luau, *.test.luau and Jest-Lua's *.spec.lua and *.test.lua.",
+					"default": "tests/unit",
+					"description": "A folder, or a glob: its *.spec.luau, *.test.luau (and Jest-Lua's .lua) files are unit specs. *.unit.luau files are, wherever they are.",
 					"type": "string"
 				}
 			},

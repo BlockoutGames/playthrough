@@ -51,19 +51,19 @@ options.SECTIONS = {
 	},
 	{
 		name = "run",
-		description = "End-to-end specs (*.e2e.luau) in Roblox Studio: `playthrough run`",
+		description = "End-to-end specs (*.e2e.luau): Studio sessions with players, one per file; `playthrough run`, or the e2e level of `playthrough test`",
 		fields = {
 			{
 				key = "specs",
 				kind = "string",
-				default = "e2e",
-				description = "The folder searched for *.e2e.luau files.",
+				default = "tests/e2e",
+				description = "A folder, or a glob: its *.spec.luau and *.test.luau files are end-to-end specs. *.e2e.luau files are, wherever they are.",
 			},
 			{
 				key = "ignore",
 				kind = "list",
 				default = {},
-				description = 'Spec files to leave out, as globs relative to the project: ["e2e/slow/**"].',
+				description = 'Spec files to leave out, as globs relative to the project: ["tests/e2e/slow/**"].',
 			},
 			{
 				key = "timeout",
@@ -71,15 +71,6 @@ options.SECTIONS = {
 				default = 300,
 				min = 1,
 				description = "Seconds per spec file, Studio's start included.",
-			},
-			{
-				key = "workers",
-				kind = "number",
-				default = 1,
-				min = 1,
-				max = 8,
-				whole = true,
-				description = "Studio instances run side by side.",
 			},
 			{
 				key = "retries",
@@ -114,35 +105,23 @@ options.SECTIONS = {
 				description = "The shuffle's seed with order = random. 0: a new one each run, printed so a run can be repeated.",
 			},
 			{
-				key = "studio",
-				kind = "string",
-				default = nil,
-				description = "The RobloxStudioBeta executable. Default: found where Roblox installs it.",
-			},
-			{
 				key = "trace",
 				kind = "string",
 				default = "off",
 				choices = { "off", "on-failure" },
 				description = "Keep each failed test's commands and screens in trace.html (--trace is on-failure).",
 			},
-			{
-				key = "keepLogs",
-				kind = "boolean",
-				default = false,
-				description = "Keep each spec's Studio log in .playthrough/work/ (as --keep).",
-			},
 		},
 	},
 	{
 		name = "unit",
-		description = "Unit specs (*.spec.luau, Jest-Lua's too) in Lune: `playthrough test`",
+		description = "Unit specs (*.spec.luau, Jest-Lua's and TestEZ's too) in Lune: the unit level of `playthrough test`",
 		fields = {
 			{
 				key = "specs",
 				kind = "string",
-				default = "tests",
-				description = "The folder searched for *.spec.luau, *.test.luau and Jest-Lua's *.spec.lua and *.test.lua.",
+				default = "tests/unit",
+				description = "A folder, or a glob: its *.spec.luau, *.test.luau (and Jest-Lua's .lua) files are unit specs. *.unit.luau files are, wherever they are.",
 			},
 			{
 				key = "ignore",
@@ -185,9 +164,105 @@ options.SECTIONS = {
 		},
 	},
 	{
+		name = "integration",
+		description = "Integration specs (*.spec.luau, Jest-Lua's and TestEZ's too) on one Studio server with no players, every file of a worker in one session: the integration level of `playthrough test`",
+		fields = {
+			{
+				key = "specs",
+				kind = "string",
+				default = "tests/integration",
+				description = "A folder, or a glob: its *.spec.luau, *.test.luau (and Jest-Lua's .lua) files are integration specs. *.integration.luau files are, wherever they are.",
+			},
+			{
+				key = "ignore",
+				kind = "list",
+				default = {},
+				description = 'Spec files to leave out, as globs relative to the project: ["tests/integration/slow/**"].',
+			},
+			{
+				key = "timeout",
+				kind = "number",
+				default = 300,
+				min = 1,
+				description = "Seconds per spec file inside the session; a file past it fails and the session goes on with the next.",
+			},
+			{
+				key = "retries",
+				kind = "number",
+				default = 0,
+				min = 0,
+				max = 5,
+				whole = true,
+				description = "Times a failed spec file runs again, in the same session; a test that then passes is flaky.",
+			},
+			{
+				key = "maxFailures",
+				kind = "number",
+				default = 0,
+				min = 0,
+				whole = true,
+				description = "Stop starting spec files after this many failed tests. 0: never stop.",
+			},
+			{
+				key = "order",
+				kind = "string",
+				default = "path",
+				choices = { "path", "random" },
+				description = "The order spec files run in: path, or random with `seed`, to catch files that depend on what an earlier one left on the server.",
+			},
+			{
+				key = "seed",
+				kind = "number",
+				default = 0,
+				min = 0,
+				whole = true,
+				description = "The shuffle's seed with order = random. 0: a new one each run, printed.",
+			},
+			{
+				key = "isolate",
+				kind = "boolean",
+				default = false,
+				description = "A fresh Studio session for each spec file: nothing carries from file to file, at the cost of a Studio start per file.",
+			},
+		},
+	},
+	{
+		name = "studio",
+		description = "Roblox Studio, for the integration and end-to-end levels",
+		fields = {
+			{
+				key = "path",
+				kind = "string",
+				default = nil,
+				description = "The RobloxStudioBeta executable. Default: found where Roblox installs it.",
+			},
+			{
+				key = "workers",
+				kind = "number",
+				default = 1,
+				min = 1,
+				max = 8,
+				whole = true,
+				description = "Studio instances run side by side.",
+			},
+			{
+				key = "keepLogs",
+				kind = "boolean",
+				default = false,
+				description = "Keep each session's Studio log in .playthrough/work/ (as --keep).",
+			},
+		},
+	},
+	{
 		name = "coverage",
 		description = "What --coverage measures and what it must reach",
 		fields = {
+			{
+				key = "enabled",
+				kind = "boolean",
+				default = false,
+				description = "Measure coverage on every run, as if --coverage were given; --no-coverage skips it once.",
+			},
 			{ key = "include", kind = "list", default = { "src" }, description = "Folders and files measured." },
 			{
 				key = "exclude",
@@ -396,6 +471,10 @@ options.MOVED = {
 	coverageThreshold = "[coverage] lines",
 	coverageDir = "[coverage] folder",
 	report = "[report] folder",
+	-- Moved inside sections: "section.key".
+	["run.studio"] = "[studio] path",
+	["run.workers"] = "[studio] workers",
+	["run.keepLogs"] = "[studio] keepLogs",
 }
 
 local function deepCopy(value: any): any
@@ -487,7 +566,8 @@ function options.apply(decoded: { [string]: any }, file: string, into: { [string
 		local found = field(section, key)
 		local where = if section.name == "" then key else `[{section.name}] {key}`
 		if not found then
-			error(`{file}: unknown setting {where}`, 0)
+			local moved = options.MOVED[`{section.name}.{key}`]
+			error(`{file}: {if moved then `{where} moved to {moved}` else `unknown setting {where}`}`, 0)
 		end
 		local problem = options.check(found, value)
 		if problem then
@@ -549,6 +629,14 @@ local function parseEnv(field: Field, text: string): (any, string?)
 end
 
 function options.applyEnv(env: { [string]: string? }, into: { [string]: any }, sources: { [string]: string })
+	for key: string, moved: string in options.MOVED :: { [string]: string } do
+		local section, inner = string.match(key, "^(%w+)%.(%w+)$")
+		local name = if section and inner then options.envName(section, inner) else nil
+		if name and env[name] ~= nil and env[name] ~= "" then
+			local toSection, toKey = string.match(moved, "^%[(%w+)%] (%w+)$")
+			error(`{name} moved to {moved}: set {options.envName(toSection or "", toKey or "")} instead`, 0)
+		end
+	end
 	for _, section in options.SECTIONS do
 		for _, field in section.fields do
 			local name = options.envName(section.name, field.key)

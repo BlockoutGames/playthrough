@@ -6,6 +6,7 @@
 
 local Players = game:GetService("Players")
 local GuiService = game:GetService("GuiService")
+local Element = require("./Element")
 local Locator = require("../../Shared/Locator")
 local Protocol = require("../../Shared/Protocol")
 local Surfaces = require("./Surfaces")
@@ -34,19 +35,8 @@ local function playerGui(): PlayerGui
 	return player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui") :: PlayerGui
 end
 
-local function isText(instance: Instance): boolean
-	return instance:IsA("TextLabel") or instance:IsA("TextButton") or instance:IsA("TextBox")
-end
-
--- An element's own text as a player reads it: ContentText strips rich-text tags.
-local function ownText(instance: Instance): string
-	if instance:IsA("TextBox") then
-		return instance.Text
-	elseif instance:IsA("TextLabel") or instance:IsA("TextButton") then
-		return instance.ContentText
-	end
-	return ""
-end
+local isText = Element.isText
+local ownText = Element.ownText
 
 -- The text of an element and everything inside it, in tree order (Playwright's textContent).
 function Query.textOf(instance: Instance): string
@@ -274,31 +264,9 @@ function Query.visibility(instance: Instance): (Rect?, string?, ScrollingFrame?)
 	return rect, nil, clipper
 end
 
-local function interactable(instance: Instance): boolean
-	local ok, value = pcall(function()
-		return (instance :: any).Interactable
-	end)
-	return not ok or value ~= false
-end
+local interactable = Element.interactable
 
--- Whether an element takes input: no Interactable = false on it or above it, no Disabled
--- attribute, and for a TextBox, TextEditable.
-function Query.enabled(instance: Instance): boolean
-	if instance:GetAttribute("Disabled") == true then
-		return false
-	end
-	if instance:IsA("TextBox") and not instance.TextEditable then
-		return false
-	end
-	local node: Instance? = instance
-	while node and node:IsA("GuiObject") do
-		if not interactable(node) then
-			return false
-		end
-		node = node.Parent
-	end
-	return true
-end
+Query.enabled = Element.enabled
 
 -- Whether an object stops a click from reaching what is under it.
 local function sinksInput(instance: Instance): boolean

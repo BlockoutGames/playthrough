@@ -29,13 +29,13 @@ and shows the coverage on the **Coverage** page of the [HTML report](report.md)
   run met the [minimums](#thresholds); the trend of all three over the kept runs; how the files
   spread across line coverage; the biggest gaps (the files with the most lines not run); and a
   comparison with any earlier run, with the files that went down, went up, appeared or went away.
-- **Files**: a folder tree with each folder's line coverage, and every file in one table with its
+- **Files**: one table of the folders and files, each folder with its files' totals, with the
   lines, functions, branches and the lines not run, sortable by any column and filtered as you
   type. The colours follow `[coverage] watermarks`; the number is always shown beside them.
 - **A file**: its functions and how often each was called, and its highlighted source with every
   line marked run, not run, or run with a branch arm never taken, how many times it ran, and each
   `if`'s arms. `n` and `p` step through the lines not run, `j` and `k` through the files, `Esc`
-  closes it. From 1600px wide the file opens beside the table; narrower, on its own.
+  closes it. From 1200px wide the file opens beside the table; narrower, on its own.
 
 Every view is kept in the address, so a link opens the same file. Each file's source is in the
 page too, but read only when the file is opened, so a big project stays quick.

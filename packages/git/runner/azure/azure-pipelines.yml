@@ -33,7 +33,7 @@ jobs:
         displayName: Rokit
       - script: rokit install --no-trust-check
         displayName: Tools
-      - script: playthrough test --coverage --junit playthrough-unit.xml
+      - script: playthrough test --unit --coverage --junit playthrough-unit.xml
         displayName: Unit tests
       # Results in the run's Tests tab, and coverage in its Code Coverage tab.
       - task: PublishTestResults@2

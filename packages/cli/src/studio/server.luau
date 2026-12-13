@@ -18,7 +18,7 @@
 
 local serde = require("@lune/serde")
 local config = require("../config/config")
-local discover = require("../specs/discover")
+local common = require("../levels/common")
 local place = require("./place")
 
 local server = {}
@@ -112,9 +112,10 @@ function server.handler(settings: config.Config, hooks: Hooks): (request: Reques
 					report = settings.report.folder,
 				})
 			elseif route == "GET /api/specs" then
-				return json(200, discover.specs(settings.run.specs))
+				return json(200, common.specs(settings, common.E2E))
 			elseif route == "GET /api/harness" then
-				local made = place.harness(settings.builder, settings.run.specs, settings.runtime)
+				local made =
+					place.harness(settings.builder, place.mounts(common.specs(settings, common.E2E)), settings.runtime)
 				return json(200, {
 					folder = server.encode(made.folder),
 					server = server.encode(made.server),

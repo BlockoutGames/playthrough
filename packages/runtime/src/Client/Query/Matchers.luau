@@ -3,9 +3,11 @@
 -- what it found; `check` re-reads every frame until the result is the one expected (or its
 -- negation, for `never`) or the timeout runs out.
 
+local Accessibility = require("./Accessibility")
 local Input = require("../Input/Input")
 local Locator = require("../../Shared/Locator")
 local Query = require("./Query")
+local Snapshot = require("./Snapshot")
 local Values = require("../../Shared/Assertions/Values")
 
 local Matchers = {}
@@ -14,7 +16,8 @@ type Step = Query.Step
 
 local single = Query.single
 
-local matchers: { [string]: (steps: { Step }, args: { any }) -> (boolean, string) } = {
+-- Each returns whether it passes, what it found, and for toMatchScreenSnapshot the outline.
+local matchers: { [string]: (steps: { Step }, args: { any }) -> (boolean, string, string?) } = {
 	toBeVisible = function(steps)
 		local element, why = single(steps)
 		if not element then
@@ -97,20 +100,50 @@ local matchers: { [string]: (steps: { Step }, args: { any }) -> (boolean, string
 		end
 		return Values.diff(value, args[2]) == nil, Values.format(value)
 	end,
+	toBeAccessible = function(steps, args)
+		local element, why = single(steps)
+		if not element then
+			return false, why :: string
+		end
+		local shown, reason = Query.visibility(element)
+		if not shown then
+			return false, `an element that {reason}`
+		end
+		local issues = Accessibility.check(element, args[1])
+		if #issues == 0 then
+			return true, "no issues"
+		end
+		return false, `{#issues} issue{if #issues == 1 then "" else "s"}:\n  - {table.concat(issues, "\n  - ")}`
+	end,
+	-- args[1] is the saved outline, or nil when there is none yet: then any shown element passes.
+	toMatchScreenSnapshot = function(steps, args)
+		local element, why = single(steps)
+		if not element then
+			return false, why :: string
+		end
+		local shown, reason = Query.visibility(element)
+		if not shown then
+			return false, `an element that {reason}`
+		end
+		local outline = Snapshot.outline(element, true)
+		return args[1] == nil or outline == args[1], "a different outline", outline
+	end,
 }
 
 export type Check = { matcher: string, steps: { Step }, args: { any }, negate: boolean, timeout: number }
 
-function Matchers.check(args: Check): { pass: boolean, message: string? }
+-- `value` is what the matcher read last, for the server to compare (the screen snapshot's outline).
+function Matchers.check(args: Check): { pass: boolean, message: string?, value: string? }
 	local matcher = matchers[args.matcher]
 	assert(matcher, `unknown matcher {args.matcher}`)
 	local deadline = os.clock() + args.timeout
 	local found = ""
+	local value: string? = nil
 	repeat
 		local passes
-		passes, found = matcher(args.steps, args.args)
+		passes, found, value = matcher(args.steps, args.args)
 		if passes ~= args.negate then
-			return { pass = true }
+			return { pass = true, value = value }
 		end
 		Input.frame()
 	until os.clock() >= deadline
@@ -118,10 +151,17 @@ function Matchers.check(args: Check): { pass: boolean, message: string? }
 	local expected = if #args.args > 0 then Values.format(args.args[1]) else ""
 	if args.matcher == "toHaveAttribute" or args.matcher == "toHaveProperty" then
 		expected = `{Values.format(args.args[1])}, {Values.format(args.args[2])}`
+	elseif args.matcher == "toMatchScreenSnapshot" then
+		expected = "" -- the saved outline: the server shows it as a diff
 	end
+	-- A list (toBeAccessible's issues) reads best last.
+	local got = if string.find(found, "\n", 1, true)
+		then `after {args.timeout}s, got {found}`
+		else `got {found} after {args.timeout}s`
 	return {
 		pass = false,
-		message = `expect({Locator.describe(args.steps)}){if args.negate then ".never" else ""}.{args.matcher}({expected}): got {found} after {args.timeout}s`,
+		value = value,
+		message = `expect({Locator.describe(args.steps)}){if args.negate then ".never" else ""}.{args.matcher}({expected}): {got}`,
 	}
 end
 

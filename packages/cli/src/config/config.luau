@@ -1,7 +1,7 @@
 --!strict
 -- playthrough.toml: how a project's specs run, measured and reported. Every setting is optional,
 -- so a project that keeps the defaults needs no file at all. The settings, their defaults and
--- limits are in options.luau; this reads the file, then the environment (PLAYTHROUGH_RUN_WORKERS
+-- limits are in options.luau; this reads the file, then the environment (PLAYTHROUGH_STUDIO_WORKERS
 -- and the like) over it. Command-line flags go over both, where each command reads them.
 
 local fs = require("@lune/fs")
@@ -15,14 +15,11 @@ export type Run = {
 	specs: string,
 	ignore: { string },
 	timeout: number,
-	workers: number,
 	retries: number,
 	maxFailures: number,
 	order: string,
 	seed: number,
-	studio: string?,
 	trace: string,
-	keepLogs: boolean,
 }
 
 export type Unit = {
@@ -34,7 +31,21 @@ export type Unit = {
 	seed: number,
 }
 
+export type Integration = {
+	specs: string,
+	ignore: { string },
+	timeout: number,
+	retries: number,
+	maxFailures: number,
+	order: string,
+	seed: number,
+	isolate: boolean,
+}
+
+export type Studio = { path: string?, workers: number, keepLogs: boolean }
+
 export type Coverage = {
+	enabled: boolean,
 	include: { string },
 	exclude: { string },
 	lines: number,
@@ -65,13 +76,15 @@ export type Config = {
 	runtime: string,
 	run: Run,
 	unit: Unit,
+	integration: Integration,
+	studio: Studio,
 	coverage: Coverage,
 	report: Report,
 	terminal: Terminal,
 	ci: { annotations: boolean, summary: boolean, forbidOnly: boolean },
 	serve: { port: number },
 	-- Where each setting that is not a default came from: "playthrough.toml" or an environment
-	-- variable's name, keyed "run.workers".
+	-- variable's name, keyed "studio.workers".
 	sources: { [string]: string },
 }
 

@@ -61,7 +61,7 @@ playthrough:unit:
     - export PATH="$HOME/.rokit/bin:$PATH"
     - rokit install --no-trust-check
   script:
-    - playthrough test --coverage --junit playthrough-unit.xml $[[ inputs.unit-args ]]
+    - playthrough test --unit --coverage --junit playthrough-unit.xml $[[ inputs.unit-args ]]
   artifacts:
     reports:
       junit: playthrough-unit.xml

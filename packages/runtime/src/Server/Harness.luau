@@ -5,6 +5,7 @@
 
 local RunService = game:GetService("RunService")
 local StudioTestService = game:GetService("StudioTestService")
+local Budgets = require("../Shared/Assertions/Budgets")
 local Logs = require("./Logs")
 local Protocol = require("../Shared/Protocol")
 local Runner = require("../Shared/Spec/Runner")
@@ -59,11 +60,17 @@ function Harness.run(folder: Instance)
 	if type(args) ~= "table" or args.playthrough ~= true then
 		return
 	end
+	Protocol.mark("server")
+	if args.integration == true then
+		require("./Integration").run(folder, args, scheduler)
+		return
+	end
 	local started = os.clock()
 	local logs = Logs.start()
 	local result: Protocol.FileResult = { file = args.file, tests = {}, logs = logs.entries, seconds = 0 }
 	local function finish()
 		result.seconds = os.clock() - started
+		result.marks = Protocol.marks
 		StudioTestService:EndTest(result)
 	end
 
@@ -97,6 +104,7 @@ function Harness.run(folder: Instance)
 		return finish()
 	end
 
+	Protocol.mark("joined")
 	if options.recordRemotes ~= false then
 		session:startRecording()
 	end
@@ -116,6 +124,7 @@ function Harness.run(folder: Instance)
 			session._steps = test.steps
 			session._testStarted = workspace:GetServerTimeNow()
 			session._handedOut = {}
+			Budgets.start(session, options.budgets)
 			session._trace = if tracing then {} else nil
 			session._traceDropped = 0
 			session._traceStarted = os.clock()
@@ -123,6 +132,7 @@ function Harness.run(folder: Instance)
 		end,
 		onTestEnd = function(_, test)
 			table.move(logs.entries, logsBefore + 1, #logs.entries, 1, test.logs)
+			Budgets.finish(session, options.budgets, test)
 			local gameError = if options.failOnErrors and test.status == "passed"
 				then Logs.firstGameError(test.logs)
 				else nil
@@ -138,6 +148,7 @@ function Harness.run(folder: Instance)
 			session._trace = nil
 		end,
 	})
+	Protocol.mark("tests")
 	if args.coverage then
 		result.coverage = collectCoverage(session)
 	end

@@ -1,6 +1,6 @@
 # Continuous integration
 
-Unit specs (`playthrough test`) run anywhere, GitHub's hosted runners included. End-to-end specs
+Unit specs (`playthrough test --unit`) run anywhere, GitHub's hosted runners included. End-to-end specs
 (`playthrough run`) drive real Roblox Studio, so they need a machine where Studio is installed,
 signed in, and able to open windows: a **self-hosted runner** you control. To run the unit specs
 before each commit or push as well, see [Git hooks](git.md).
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: BlockoutGames/playthrough@v0
         with:
-          args: test --coverage --junit unit.xml
+          args: test --unit --coverage --junit unit.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -162,7 +162,7 @@ The kit's [README](../packages/git/runner/README.md#remove) has every option.
 [`packages/git/runner/github/playthrough.yml`](../packages/git/runner/github/playthrough.yml) is a
 complete workflow to copy into `.github/workflows/`. It has two jobs:
 
-- **`unit`** runs `playthrough test --coverage` on `ubuntu-latest`, with `pull-requests: write` for
+- **`unit`** runs `playthrough test --unit --coverage` on `ubuntu-latest`, with `pull-requests: write` for
   the coverage comment.
 - **`e2e`** runs on `[self-hosted, studio]`: `rokit install`, `wally install` when the project has
   a `wally.toml`, `playthrough doctor --runner`, then `playthrough run --coverage`. It runs on
@@ -231,7 +231,7 @@ include:
 
 Or copy the file into your project and include it with `local:` in place of `remote:`.
 
-- **`playthrough:unit`** runs `playthrough test --coverage` on any Linux runner, in an Ubuntu
+- **`playthrough:unit`** runs `playthrough test --unit --coverage` on any Linux runner, in an Ubuntu
   image: it installs Rokit, then `rokit install`.
 - **`playthrough:e2e`** runs `playthrough doctor --runner`, then `playthrough run --coverage`, on
   the runner tagged `studio` (the runner kit with `-Provider gitlab`). Like the workflow above, it

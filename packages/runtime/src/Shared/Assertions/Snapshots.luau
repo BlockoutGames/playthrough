@@ -143,14 +143,29 @@ function Snapshots.finish(outer: any): { [string]: string }?
 	return checked
 end
 
--- Compares a value with its snapshot, as a matcher: (pass, the message when it fails).
-function Snapshots.match(value: any, hint: string?): (boolean, string)
+local function keyOf(current: State, hint: string?, count: number): string
+	return if hint then `{current.test}: {hint} {count}` else `{current.test} {count}`
+end
+
+-- The saved text the next match with `hint` compares against, without counting it: nil when
+-- there is none yet or the run rewrites snapshots. toMatchScreenSnapshot waits for the screen to
+-- show it.
+function Snapshots.peek(hint: string?): string?
+	if not state or state.options.update then
+		return nil
+	end
+	return (state.options.saved or {})[keyOf(state, hint, state.count + 1)]
+end
+
+-- Compares a value with its snapshot, as a matcher: (pass, the message when it fails). `raw`
+-- keeps a string as it is (a screen outline) instead of quoting it.
+function Snapshots.match(value: any, hint: string?, raw: boolean?): (boolean, string)
 	if not state then
-		return false, "toMatchSnapshot needs the spec's snapshot file: run the spec with playthrough test or run"
+		return false, "a snapshot needs the spec's snapshot file: run the spec with playthrough test or run"
 	end
 	state.count += 1
-	local key = if hint then `{state.test}: {hint} {state.count}` else `{state.test} {state.count}`
-	local received = Snapshots.serialize(value)
+	local key = keyOf(state, hint, state.count)
+	local received = if raw then tostring(value) else Snapshots.serialize(value)
 	local saved = (state.options.saved or {})[key]
 	if saved == nil and state.options.ci and not state.options.update then
 		return false,

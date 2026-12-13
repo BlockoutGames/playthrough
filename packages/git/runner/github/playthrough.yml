@@ -47,7 +47,7 @@ jobs:
         uses: BlockoutGames/playthrough@v0
         with:
           version: ${{ env.PLAYTHROUGH_VERSION }}
-          args: test --coverage --junit playthrough-unit.xml
+          args: test --unit --coverage --junit playthrough-unit.xml
       # The HTML report, without the large test places in work/, and the JUnit file.
       - name: Results
         if: always()

@@ -1,7 +1,8 @@
 --!strict
 -- What every run ends with: the summary, the report files the flags asked for, GitHub's
 -- annotations and job summary inside GitHub Actions, and the exit code (0 when every test
--- passed, 1 when one failed or a spec file did not run). `title` names the run: "end-to-end".
+-- passed, 1 when one failed or a spec file did not run). `title` is the level's kind: "unit",
+-- "integration" or "end-to-end". The JUnit and JSON files hold every level this command ran.
 
 local fs = require("@lune/fs")
 local json = require("../util/json")
@@ -16,6 +17,8 @@ local outputs = {}
 
 -- The settings of this run that decide what it writes: [terminal], [ci], [report].
 local current: config.Config? = nil
+-- Every level's results so far in this command, each tagged with its kind.
+local written: { terminal.FileResult } = {}
 
 function outputs.configure(settings: config.Config)
 	current = settings
@@ -28,13 +31,17 @@ function outputs.finish(results: { terminal.FileResult }, parsed: args.Parsed, e
 		return a.file < b.file
 	end)
 	print(terminal.summary(results, elapsed))
+	for _, result in results do
+		result.kind = title
+		table.insert(written, result)
+	end
 	local junitFile = args.text(parsed, "junit") or (current and current.report.junit)
 	if junitFile then
-		fs.writeFile(junitFile, junit.write(results))
+		fs.writeFile(junitFile, junit.write(written))
 	end
 	local jsonFile = args.text(parsed, "json") or (current and current.report.json)
 	if jsonFile then
-		fs.writeFile(jsonFile, json.encode(results, true))
+		fs.writeFile(jsonFile, json.encode(written, true))
 	end
 	if github.active() then
 		if not current or current.ci.annotations then

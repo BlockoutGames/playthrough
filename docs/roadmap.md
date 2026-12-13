@@ -11,12 +11,13 @@ so the design leaves room for them, not as promises.
 ## Today: 0.1
 
 - End-to-end specs in real Studio sessions: 1 to 8 players, late joiners, leaving.
-- Server-only sessions (`clients = 0`): integration specs with no player windows.
+- Server-only end-to-end sessions (`clients = 0`), one Studio session per file.
 - Locators, auto-waiting actions through `VirtualInput`, retrying assertions.
 - Tests on the server with the game's real state; client functions.
 - The CLI: build, run in parallel, terminal, JUnit and JSON reports, `init` and `doctor`.
 - `describe` blocks with their own hooks, `only` and `skip`.
-- `playthrough test`: unit specs in Lune with the same API and scheduler as end-to-end specs.
+- `playthrough test`: unit specs in Lune, integration specs on a server with no players, then
+  end-to-end specs, with the same API at every level and one report ([Test levels](levels.md)).
 - A self-test game, and unit specs that test Playthrough with its own `playthrough test`.
 - Line coverage on both commands: terminal table, lcov, HTML report, threshold.
 - Network conditions: a spec on 3G, 4G, Wi-Fi or a latency of its own.
@@ -40,8 +41,13 @@ command and one report. Specs already written for another framework keep working
 | **Integration** | one real Roblox server in Studio, no players; every integration file shares the session | modules with real services: DataStores, physics, remotes, the game's own scripts | one Studio start per worker, not per file |
 | **End-to-end** | Studio sessions with 1 to 8 players | what a player does and sees | one session per file |
 
-- **One command.** `playthrough test` runs every level that has specs; `--unit`,
+- **Integration level.** Shipped: `[integration]` specs on one server per Studio worker, the
+  game's real modules and seeded in-memory DataStores, with retries, timeouts, `maxFailures`,
+  filters, order, snapshots and coverage ([Test levels](levels.md)).
+- **One command.** Shipped: `playthrough test` runs every level that has specs; `--unit`,
   `--integration` and `--e2e` pick levels. `playthrough run` stays, as the end-to-end level.
+- **One layout.** Shipped: `tests/unit`, `tests/integration` and `tests/e2e` by default, and
+  `*.unit.luau`, `*.integration.luau` and `*.e2e.luau` anywhere.
 - **One API.** `describe`, `test`, hooks, fixtures, `expect`, mocks, fake timers and snapshots
   behave the same at every level, so a unit spec that outgrows the stand-ins moves to the
   integration folder unchanged.
@@ -49,9 +55,9 @@ command and one report. Specs already written for another framework keep working
   `tests/e2e`, and specs reach the runtime without Wally (the Wally package stays for projects
   that want it). Type definitions keep strict mode and luau-lsp happy.
 - **Other frameworks.**
-  - **Jest-Lua** specs run unchanged at the unit level (today) and the integration level.
+  - **Jest-Lua** specs run unchanged at the unit and integration levels (shipped).
   - **TestEZ** specs (`return function() describe … it … expect(x).to.equal(y) end`) run
-    unchanged at both levels.
+    unchanged at both levels (shipped).
   - **Any other tool** declared in `playthrough.toml` with the JUnit XML (and lcov) it writes is
     run by `playthrough test`, and its results and coverage join the one report and the exit code.
   - Playthrough writes JUnit, JSON, lcov, Cobertura and Istanbul for tools that read results.
@@ -68,14 +74,14 @@ the plan for the first release, by part. Each item gets a doc section and a spec
 | ------- | -------------------- |
 | **Fixtures** | `test.extend` makes a `test` whose tests receive values set up and torn down for them (a shop with stock, a player with coins), shared across files. |
 | **Matrices** | A spec's `matrix` runs it once per combination (`network = { "wifi", "3g" }`, `clients = { 1, 2 }`), each named for its values. |
-| **Perf budgets** | `expect(fn).toFinishWithin(seconds)`, and a spec's `budgets` (frame time, memory, data sent) checked on every client through each test. |
-| **Accessibility checks** | `expect(locator).toBeAccessible()`: text contrast, text size, truncated text and small touch targets, each issue with the element's path. |
-| **Screen snapshots** | `expect(locator).toMatchScreenSnapshot()`: the element's outline (what the trace shows) kept beside the spec and compared on every run. |
+| **Perf budgets** | Shipped: `expect(fn).toFinishWithin(seconds)`, and a spec's `budgets` (frame time, memory, data sent) checked on every client through each test. |
+| **Accessibility checks** | Shipped: `expect(locator).toBeAccessible()`: text contrast, text size, truncated text and small touch targets, each issue with the element's path. |
+| **Screen snapshots** | Shipped: `expect(locator).toMatchScreenSnapshot()`: the element's outline (what the trace shows) kept beside the spec and compared on every run. |
 | **Snapshots** | `expect(value).toMatchSnapshot()` for any value, in Playthrough and Jest-Lua specs; `--update-snapshots` rewrites them. |
 | **Fake timers** | `jest.useFakeTimers()`, `advanceTimersByTime`, `runAllTimers`: `task.delay` and `task.wait` without waiting. |
 | **Engine stand-ins** | Unit specs get `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim2`, `Instance.new` trees with attributes and signals, and `task`, so more of a game's modules run in Lune. |
-| **Remo names** | Remote recording and firing by Remo's names (`"shop.buy"`) as well as instance paths. |
-| **Ordered DataStores** | `GetOrderedDataStore` in the in-memory stores, with sorted pages, for leaderboards. |
+| **Remo names** | Shipped: remote recording and firing by Remo's names (`"shop.buy"`) as well as instance paths. |
+| **Ordered DataStores** | Shipped: `GetOrderedDataStore` in the in-memory stores, with sorted pages, for leaderboards. |
 
 ### CLI (Rokit: `BlockoutGames/playthrough`)
 
@@ -97,8 +103,8 @@ the plan for the first release, by part. Each item gets a doc section and a spec
 | **Test explorer** | Shipped: each test as a row, run one test, jump to its line, rerun failures. |
 | **Watch** | Shipped: a changed file reruns the specs. |
 | **Coverage** | Shipped: each script's coverage, and its uncovered lines a click away. |
-| **Locator picker** | Pick an element in Studio or a running test client and get the best locator for it, ready to paste. |
-| **Recorder** | Play the game and get spec code for what you clicked, typed and triggered. |
+| **Locator picker** | Shipped: pick an element in the Explorer or by a click in a play session and get the three best locators for it, ready to paste. |
+| **Recorder** | Shipped: play the game and get spec code for what you clicked, typed and triggered, with text checks. |
 | **Creator Store** | Publish the plugin so it installs with a click. |
 
 ### VS Code extension

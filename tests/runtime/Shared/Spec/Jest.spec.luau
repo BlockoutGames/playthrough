@@ -1,6 +1,7 @@
 --!strict
 local Mock = require("../../../../packages/runtime/src/Shared/Doubles/Mock")
 local Playthrough = require("../../../../packages/runtime/src")
+local Spec = require("../../../../packages/runtime/src/Shared/Spec/Spec")
 local test, expect = Playthrough.test, Playthrough.expect
 
 -- The message a failing expectation gives.
@@ -110,5 +111,14 @@ return Playthrough.spec(function()
 		expect(spy).toHaveBeenCalledWith(1, 2)
 		spy.mockRestore()
 		expect(target.add).toBe(original)
+	end)
+
+	-- This file's own name ends in Spec/Jest.spec.luau, which once read as the Jest module.
+	test("a test declared in a file named Jest.spec.luau gets its own line", function()
+		local here: number = debug.info(1, "l")
+		local definition = Spec.define(function()
+			test("inner", function() end)
+		end)
+		expect(Spec.collect(definition).tests[1].line).toBe(here + 2)
 	end)
 end)

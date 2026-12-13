@@ -16,6 +16,9 @@ export type Parsed = {
 export type Option = { name: string, value: string?, optional: boolean?, description: string }
 
 args.OPTIONS = {
+	{ name = "unit", description = "Run the unit level (with --integration or --e2e, those too)" },
+	{ name = "integration", description = "Run the integration level: one Studio server, no players" },
+	{ name = "e2e", description = "Run the end-to-end level: Studio sessions with players" },
 	{ name = "grep", value = "text", description = "Only tests whose full name contains the text" },
 	{ name = "test", value = "name", description = "Only the test with this exact full name" },
 	{ name = "last-failed", description = "Only the tests that failed in the last run" },
@@ -28,9 +31,13 @@ args.OPTIONS = {
 	{
 		name = "workers",
 		value = "n",
-		description = "Studio instances side by side (default [run] workers, else 1)",
+		description = "Studio instances side by side (default [studio] workers, else 1)",
 	},
-	{ name = "timeout", value = "s", description = "Seconds per spec file, Studio's start included (default 300)" },
+	{
+		name = "timeout",
+		value = "s",
+		description = "Seconds per spec file (default [run] timeout, [integration] timeout: 300)",
+	},
 	{
 		name = "shard",
 		value = "i/n",
@@ -49,6 +56,7 @@ args.OPTIONS = {
 		name = "coverage",
 		description = "Measure line, function and branch coverage, for the report's Coverage tab and lcov.info",
 	},
+	{ name = "no-coverage", description = "Do not measure coverage this time, even with [coverage] enabled" },
 	{ name = "trace", description = "Keep each failed test's commands and screens; write .playthrough/trace.html" },
 	{ name = "update-snapshots", description = "Rewrite snapshots that do not match, and remove obsolete ones" },
 	{

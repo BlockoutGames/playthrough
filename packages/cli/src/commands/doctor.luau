@@ -6,7 +6,7 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local args = require("../util/args")
 local config = require("../config/config")
-local discover = require("../specs/discover")
+local common = require("../levels/common")
 local embedded = require("../embedded")
 local runner = require("../studio/runner")
 local studio = require("../studio/studio")
@@ -32,7 +32,7 @@ return {
 				else tostring(settings)
 		)
 		local found, executable =
-			pcall(studio.find, args.text(parsed, "studio") or (loaded and settings.run.studio or nil))
+			pcall(studio.find, args.text(parsed, "studio") or (loaded and settings.studio.path or nil))
 		line(found, if found then `Roblox Studio at {executable}` else tostring(executable))
 		local builder = if loaded then settings.builder else "rojo"
 		local ran, version = pcall(process.exec, builder, { "--version" })
@@ -46,8 +46,12 @@ return {
 		)
 		if loaded then
 			line(fs.isFile(settings.project), `project {settings.project}`)
-			local listed, specs = pcall(discover.specs, settings.run.specs)
-			line(listed, if listed then `{#specs} spec file(s) in {settings.run.specs}` else tostring(specs))
+			for _, level in common.LEVELS do
+				local listed, specs = pcall(common.specs, settings, level)
+				if not listed or #specs > 0 then
+					line(listed, if listed then `{#specs} {level.name} spec file(s)` else tostring(specs))
+				end
+			end
 			local fromProject = fs.isFile(settings.runtime .. ".luau") or fs.isDir(settings.runtime)
 			line(
 				fromProject or embedded.runtime ~= nil,

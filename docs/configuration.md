@@ -65,34 +65,56 @@ The project.
 
 ### `[run]`
 
-End-to-end specs (*.e2e.luau) in Roblox Studio: `playthrough run`.
+End-to-end specs (*.e2e.luau): Studio sessions with players, one per file; `playthrough run`, or the e2e level of `playthrough test`.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `specs` | `"e2e"` | The folder searched for *.e2e.luau files. Environment: `PLAYTHROUGH_RUN_SPECS`. |
-| `ignore` | `[]` | Spec files to leave out, as globs relative to the project: ["e2e/slow/**"]. Environment: `PLAYTHROUGH_RUN_IGNORE`. |
+| `specs` | `"tests/e2e"` | A folder, or a glob: its *.spec.luau and *.test.luau files are end-to-end specs. *.e2e.luau files are, wherever they are. Environment: `PLAYTHROUGH_RUN_SPECS`. |
+| `ignore` | `[]` | Spec files to leave out, as globs relative to the project: ["tests/e2e/slow/**"]. Environment: `PLAYTHROUGH_RUN_IGNORE`. |
 | `timeout` | `300` | Seconds per spec file, Studio's start included. Environment: `PLAYTHROUGH_RUN_TIMEOUT`. |
-| `workers` | `1` | Studio instances run side by side. Environment: `PLAYTHROUGH_RUN_WORKERS`. |
 | `retries` | `0` | Times a failed spec file runs again; a test that then passes is flaky. Environment: `PLAYTHROUGH_RUN_RETRIES`. |
 | `maxFailures` | `0` | Stop starting spec files after this many failed tests. 0: never stop. Environment: `PLAYTHROUGH_RUN_MAX_FAILURES`. |
 | `order` | `"path"` | The order spec files run in. random shuffles them with `seed`, to catch specs that depend on each other. One of: path, random. Environment: `PLAYTHROUGH_RUN_ORDER`. |
 | `seed` | `0` | The shuffle's seed with order = random. 0: a new one each run, printed so a run can be repeated. Environment: `PLAYTHROUGH_RUN_SEED`. |
-| `studio` | not set | The RobloxStudioBeta executable. Default: found where Roblox installs it. Environment: `PLAYTHROUGH_RUN_STUDIO`. |
 | `trace` | `"off"` | Keep each failed test's commands and screens in trace.html (--trace is on-failure). One of: off, on-failure. Environment: `PLAYTHROUGH_RUN_TRACE`. |
-| `keepLogs` | `false` | Keep each spec's Studio log in .playthrough/work/ (as --keep). Environment: `PLAYTHROUGH_RUN_KEEP_LOGS`. |
 
 ### `[unit]`
 
-Unit specs (*.spec.luau, Jest-Lua's too) in Lune: `playthrough test`.
+Unit specs (*.spec.luau, Jest-Lua's and TestEZ's too) in Lune: the unit level of `playthrough test`.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `specs` | `"tests"` | The folder searched for *.spec.luau, *.test.luau and Jest-Lua's *.spec.lua and *.test.lua. Environment: `PLAYTHROUGH_UNIT_SPECS`. |
+| `specs` | `"tests/unit"` | A folder, or a glob: its *.spec.luau, *.test.luau (and Jest-Lua's .lua) files are unit specs. *.unit.luau files are, wherever they are. Environment: `PLAYTHROUGH_UNIT_SPECS`. |
 | `ignore` | `[]` | Spec files to leave out, as globs relative to the project: ["tests/fixtures/**"]. Environment: `PLAYTHROUGH_UNIT_IGNORE`. |
 | `retries` | `0` | Times a failed spec file runs again; a test that then passes is flaky. Environment: `PLAYTHROUGH_UNIT_RETRIES`. |
 | `maxFailures` | `0` | Stop after this many failed tests. 0: never stop. Environment: `PLAYTHROUGH_UNIT_MAX_FAILURES`. |
 | `order` | `"path"` | The order spec files run in: path, or random with `seed`. One of: path, random. Environment: `PLAYTHROUGH_UNIT_ORDER`. |
 | `seed` | `0` | The shuffle's seed with order = random. 0: a new one each run, printed. Environment: `PLAYTHROUGH_UNIT_SEED`. |
+
+### `[integration]`
+
+Integration specs (*.spec.luau, Jest-Lua's and TestEZ's too) on one Studio server with no players, every file of a worker in one session: the integration level of `playthrough test`.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `specs` | `"tests/integration"` | A folder, or a glob: its *.spec.luau, *.test.luau (and Jest-Lua's .lua) files are integration specs. *.integration.luau files are, wherever they are. Environment: `PLAYTHROUGH_INTEGRATION_SPECS`. |
+| `ignore` | `[]` | Spec files to leave out, as globs relative to the project: ["tests/integration/slow/**"]. Environment: `PLAYTHROUGH_INTEGRATION_IGNORE`. |
+| `timeout` | `300` | Seconds per spec file inside the session; a file past it fails and the session goes on with the next. Environment: `PLAYTHROUGH_INTEGRATION_TIMEOUT`. |
+| `retries` | `0` | Times a failed spec file runs again, in the same session; a test that then passes is flaky. Environment: `PLAYTHROUGH_INTEGRATION_RETRIES`. |
+| `maxFailures` | `0` | Stop starting spec files after this many failed tests. 0: never stop. Environment: `PLAYTHROUGH_INTEGRATION_MAX_FAILURES`. |
+| `order` | `"path"` | The order spec files run in: path, or random with `seed`, to catch files that depend on what an earlier one left on the server. One of: path, random. Environment: `PLAYTHROUGH_INTEGRATION_ORDER`. |
+| `seed` | `0` | The shuffle's seed with order = random. 0: a new one each run, printed. Environment: `PLAYTHROUGH_INTEGRATION_SEED`. |
+| `isolate` | `false` | A fresh Studio session for each spec file: nothing carries from file to file, at the cost of a Studio start per file. Environment: `PLAYTHROUGH_INTEGRATION_ISOLATE`. |
+
+### `[studio]`
+
+Roblox Studio, for the integration and end-to-end levels.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `path` | not set | The RobloxStudioBeta executable. Default: found where Roblox installs it. Environment: `PLAYTHROUGH_STUDIO_PATH`. |
+| `workers` | `1` | Studio instances run side by side. Environment: `PLAYTHROUGH_STUDIO_WORKERS`. |
+| `keepLogs` | `false` | Keep each session's Studio log in .playthrough/work/ (as --keep). Environment: `PLAYTHROUGH_STUDIO_KEEP_LOGS`. |
 
 ### `[coverage]`
 
@@ -100,6 +122,7 @@ What --coverage measures and what it must reach.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
+| `enabled` | `false` | Measure coverage on every run, as if --coverage were given; --no-coverage skips it once. Environment: `PLAYTHROUGH_COVERAGE_ENABLED`. |
 | `include` | `["src"]` | Folders and files measured. Environment: `PLAYTHROUGH_COVERAGE_INCLUDE`. |
 | `exclude` | `[]` | Files left out of the measure, as globs: ["src/**/Generated/**"]. Environment: `PLAYTHROUGH_COVERAGE_EXCLUDE`. |
 | `lines` | `0` | The run fails below this percentage of lines run. Environment: `PLAYTHROUGH_COVERAGE_LINES`. |
