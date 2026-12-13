@@ -4,8 +4,8 @@
 #      (Playthrough.rbxm);
 #   2. moves the major tag (v0, v1, ...) to this release, for `uses: BlockoutGames/playthrough@v0`;
 #   3. attaches the VS Code extension (.vsix) and pushes the container image ghcr.io/blockoutgames/playthrough;
-#   4. publishes the extension to the Visual Studio Marketplace by trusted publishing (no token; the
-#      publisher's policy names this repository and release.yml), and to Open VSX when OVSX_PAT is set;
+#   4. publishes the extension to the Visual Studio Marketplace and Open VSX by trusted publishing (no
+#      token: each store's trusted publisher names this repository and release.yml);
 #   5. publishes the runtime to Wally, when the WALLY_AUTH_TOKEN secret is set.
 # The tag must match the version in packages/runtime/wally.toml and packages/vscode/package.json.
 name: release
@@ -128,14 +128,6 @@ jobs:
           name: vsix
           path: dist/*.vsix
 
-      - name: Publish to Open VSX
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          if [ -z "$OVSX_PAT" ]; then echo "::warning::No OVSX_PAT secret: Open VSX skipped."; exit 0; fi
-          npx --yes ovsx@1.5.0 publish "dist/playthrough-vscode-$VERSION.vsix"
-
       - name: Publish to Wally
         # The package is packages/runtime, with its copy of the repository's licence.
         env:
@@ -145,8 +137,8 @@ jobs:
           wally login --token "$WALLY_AUTH_TOKEN"
           wally publish --project-path packages/runtime
 
-  # Trusted publishing: vsce trades this job's OIDC token for a 15-minute Marketplace token. Only
-  # this job may ask for one, and it installs nothing but the pinned vsce.
+  # Trusted publishing: vsce and ovsx trade this job's OIDC token for a short-lived store token.
+  # Only this job may ask for one, and it installs nothing but the two pinned publishing tools.
   marketplace:
     needs: release
     runs-on: ubuntu-latest
@@ -159,3 +151,7 @@ jobs:
           name: vsix
       - name: Publish to the Visual Studio Marketplace
         run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath ./*.vsix
+      - name: Publish to Open VSX
+        # Runs even when the Marketplace refused, so one store's trouble does not hold up the other.
+        if: ${{ !cancelled() }}
+        run: npx --yes ovsx@1.5.0 publish --trusted-publishing ./*.vsix
