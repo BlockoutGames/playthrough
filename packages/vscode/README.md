@@ -133,6 +133,7 @@ Every command is under **Playthrough:** in the Command Palette.
 | --------------------- | --------------- | ------------------------------------------------------------------ |
 | `playthrough.command` | `"playthrough"` | The command that runs the CLI. Quote a word that contains a space. |
 | `playthrough.env`     | `{}`            | Environment variables for every run, such as `PLAYTHROUGH_STUDIO`. |
+| `playthrough.headed`  | `false`         | Show Studio's windows during runs. Off, Studio runs out of sight.  |
 
 ## Troubleshooting
 

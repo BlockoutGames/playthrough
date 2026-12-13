@@ -118,6 +118,11 @@
 					},
 					"scope": "machine-overridable",
 					"markdownDescription": "Environment variables for every Playthrough command, such as `{ \"PLAYTHROUGH_STUDIO\": \"C:/path/to/RobloxStudioBeta.exe\" }`."
+				},
+				"playthrough.headed": {
+					"type": "boolean",
+					"default": false,
+					"markdownDescription": "Show Roblox Studio and its test players' windows during integration and end-to-end runs. Off, they run out of sight (Windows only). Same as `--headed`."
 				}
 			}
 		},

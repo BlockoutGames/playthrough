@@ -24,7 +24,9 @@ export function settings(): Settings {
 	const config = vscode.workspace.getConfiguration("playthrough");
 	const argv = splitCommand(config.get<string>("command") || "playthrough");
 	if (argv.length === 0) throw new Error("playthrough.command is empty");
-	return { argv, env: config.get<Record<string, string>>("env") ?? {} };
+	// Set only when on, so `[studio] headed = true` in playthrough.toml still counts when it is off.
+	const headed: Record<string, string> = config.get<boolean>("headed") ? { PLAYTHROUGH_STUDIO_HEADED: "true" } : {};
+	return { argv, env: { ...headed, ...(config.get<Record<string, string>>("env") ?? {}) } };
 }
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
