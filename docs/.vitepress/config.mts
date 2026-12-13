@@ -26,7 +26,8 @@ export default defineConfig({
 		},
 	},
 	themeConfig: {
-		logo: "/logo.png",
+		// The play button and gear are white in logo.png, for dark backgrounds.
+		logo: { light: "/logo-light.png", dark: "/logo.png", alt: "Playthrough" },
 		search: { provider: "local" },
 		editLink: { pattern: `${repo}/edit/main/docs/:path`, text: "Edit this page on GitHub" },
 		socialLinks: [{ icon: "github", link: repo }],
