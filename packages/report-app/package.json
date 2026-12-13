@@ -1,0 +1,24 @@
+{
+	"name": "playthrough-report-app",
+	"private": true,
+	"description": "The Playthrough HTML report: built into one script and one stylesheet, committed as packages/cli/src/report/bundle.luau.",
+	"license": "MIT",
+	"type": "module",
+	"scripts": {
+		"dev": "vite",
+		"build": "tsc --noEmit && vite build && node scripts/bundle.ts",
+		"test": "tsc --noEmit && node --test \"test/**/*.test.ts\"",
+		"samples": "node scripts/samples.ts"
+	},
+	"dependencies": {
+		"lucide-preact": "^1.91.0",
+		"preact": "^11.3.0"
+	},
+	"devDependencies": {
+		"@tailwindcss/vite": "^4.3.5",
+		"@types/node": "^26.6.12",
+		"tailwindcss": "^4.3.5",
+		"typescript": "^7.0.2",
+		"vite": "^8.4.2"
+	}
+}

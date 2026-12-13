@@ -22,6 +22,7 @@ export type Environment = {
 	retries: number?,
 	shard: string?, -- "2/4"
 	filter: string?, -- the files, --grep or --test the run was limited to
+	placeBuild: number?, -- seconds to build the test place (integration and end-to-end)
 }
 
 local function git(...: string): string?

@@ -29,7 +29,7 @@ export type Coverage = {
 
 export type Document = {
 	version: number,
-	kind: string, -- "end-to-end" or "unit"
+	kind: string, -- "unit", "integration" or "end-to-end"
 	startedAt: number, -- os.time() when the run began
 	seconds: number,
 	shards: number, -- how many runs were merged into this one
@@ -37,6 +37,9 @@ export type Document = {
 	coverage: Coverage?,
 	snippets: source.Snippets?, -- the source around each failure, read when the run ended
 	environment: environment.Environment?, -- where the run ran
+	-- Set only on the page, never in data/<kind>.json: this run measured no coverage, so `coverage`
+	-- is the last kept for the kind (data/coverage-<kind>.json), from the run started at this time.
+	coverageFrom: number?,
 }
 
 -- The results without their raw coverage, which the document keeps once for the whole run.

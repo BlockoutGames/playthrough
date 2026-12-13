@@ -327,7 +327,20 @@ return Playthrough.spec(function()
 		local doc = document.new("end-to-end", fixtureRun(15), 412.6)
 		doc.startedAt = 1765500000 + 15 * 3600
 		local env = doc.environment :: any
-		env.workers, env.retries = 2, 1
+		env.workers, env.retries, env.placeBuild = 2, 1, 3.4
+		-- Each Studio session's phases; the one that never started stops after its wait.
+		for index, result in doc.results do
+			result.timings = if result.error
+				then { launch = 9.5, wait = 290.5 }
+				else {
+					launch = 6 + index % 3,
+					wait = 1.5,
+					start = 2 + index % 2,
+					join = 3.2,
+					tests = result.seconds,
+					teardown = 1.1,
+				}
+		end
 		local unit = document.new("unit", {
 			{
 				file = "tests/Inventory.spec.luau",
@@ -336,18 +349,38 @@ return Playthrough.spec(function()
 				tests = { make("adds an item", "passed", 0.01), make("<b>removes</b> an item", "passed", 0.02) },
 			},
 		}, 0.5)
+		local integration = document.new("integration", {
+			{
+				file = "tests/Economy.spec.luau",
+				logs = {},
+				seconds = 2.1,
+				timings = { launch = 7.2, wait = 1.5, start = 2.4, join = 0, tests = 2.1, teardown = 1 },
+				tests = {
+					make("a purchase saves the coins", "passed", 0.8),
+					make("a refund reaches every server", "failed", 1.2, {
+						line = 12,
+						error = "expected 40 to be 50",
+					}),
+				},
+			},
+		}, 2.4)
+		local integrationEnv = integration.environment :: any
+		integrationEnv.placeBuild = 2.2
 		local html = page.html(
 			"Demo game",
-			{ ["end-to-end"] = doc, unit = unit },
+			{ ["end-to-end"] = doc, unit = unit, integration = integration },
 			fixtureHistory(),
 			{ traceFile = "trace.html" }
 		)
 		expect(html).never.toContain("<b>removes")
-		expect(html).toContain('id="help"')
 		expect(html).toContain('aria-live="polite"')
 		local model = modelOf(html)
 		expect(model.runs.unit.results[1].tests[2].name).toBe("<b>removes</b> an item")
 		expect(model.history.unit.ids).toEqual({})
+		expect(model.runs.integration.results[1].tests[2].status).toBe("failed")
+		-- the Performance page's phases and the Environment's place build
+		expect(model.runs["end-to-end"].results[1].timings.launch).toBe(7)
+		expect(model.runs["end-to-end"].environment.placeBuild).toBe(3.4)
 		if not fs.isDir(FIXTURE) then
 			fs.writeDir(FIXTURE)
 		end

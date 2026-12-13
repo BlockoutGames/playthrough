@@ -2,6 +2,7 @@
 local Playthrough = require("../../../packages/runtime/src")
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
+local bundle = require("../../../packages/cli/src/report/bundle")
 local document = require("../../../packages/cli/src/report/document")
 local history = require("../../../packages/cli/src/report/history")
 local page = require("../../../packages/cli/src/report/page")
@@ -190,21 +191,34 @@ return Playthrough.spec(function()
 			expect(details["end-to-end"]).toBeNil()
 		end)
 
-		test("the script has a page for each part of the run, and the layout is fluid", function()
+		test("the page is the report app with the data before it, and stands alone", function()
 			local html = page.html("Game", { unit = shard("unit", { result("a", { "failed", "flaky" }) }) }, {})
-			for _, view in
-				{ "dashboard", "tests", "failures", "flaky", "performance", "history", "coverage", "environment" }
-			do
-				expect(html).toContain(`["{view}", `)
-			end
-			expect(html).toContain('view: "dashboard"') -- the page a bare link opens
-			expect(html).toContain("(min-width: 1600px)") -- the open test's pane beside the list
-			expect(html).toContain('class="tab-n ')
-			expect(html).toContain("--gutter")
-			expect(html).never.toContain("max-width: 1280px")
-			expect(html).never.toContain("max-width: 1480px")
-			expect(html).never.toContain("max-width: 860px")
-			expect(html).never.toContain("insights")
+			expect(html).toContain(`<style>{bundle.css}</style>`)
+			expect(html).toContain(`<script type="module">{bundle.js}</script>`)
+			expect(html).toContain('<div id="app"></div>')
+			expect(html).toContain('aria-live="polite"')
+			-- The theme is set before the first draw; the app's script comes after the data it reads.
+			local theme, data, app =
+				string.find(html, page.THEME, 1, true),
+				string.find(html, 'id="playthrough-data"', 1, true),
+				string.find(html, '<script type="module">', 1, true)
+			expect(theme and data and app and theme < data and data < app).toBe(true)
+			-- Nothing is fetched: no stylesheet, script or font from anywhere else.
+			expect(html).never.toContain('<script src="')
+			expect(html).never.toContain('<link rel="stylesheet"')
+			expect(html).never.toContain("@import url(")
+		end)
+
+		test("Coverage is always a page, empty until a run measures it, for every kind", function()
+			local html = page.html("Game", { integration = shard("integration", { result("a", { "passed" }) }) }, {})
+			local data =
+				string.match(html, '<script id="playthrough%-data" type="application/json">(.-)</script>') :: string
+			local model = serde.decode("json", (string.gsub(data, "\\u003c", "<")))
+			expect(model.runs.integration.kind).toBe("integration")
+			expect(model.runs.integration.coverage).toBeNil()
+			-- The app says how to measure it, rather than leaving the page out.
+			expect(bundle.js).toContain("No coverage measured for ")
+			expect(bundle.js).toContain("[coverage] enabled = true")
 		end)
 	end)
 
@@ -233,6 +247,24 @@ return Playthrough.spec(function()
 			expect(#past["end-to-end"]).toBe(1)
 			expect((past.unit[1].coverage :: history.Coverage).l).toEqual({ 1, 3 })
 			expect(past.unit[2].coverage).toBeNil()
+		end)
+
+		test("a run without coverage keeps showing the kind's last coverage, labelled with its run", function()
+			local measured = shard("unit", { result("a", { "passed" }) }, "1:1")
+			measured.startedAt = 500
+			site.write(FOLDER, measured)
+			local index = site.write(FOLDER, shard("unit", { result("a", { "failed" }) }))
+			-- The run's own data stays as it ran: merge-reports and --last-failed read it.
+			expect(site.runs(FOLDER).unit.coverage).toBeNil()
+			local shown = site.shown(FOLDER)
+			expect(shown.unit.coverage).toBeDefined()
+			expect(shown.unit.coverageFrom).toBe(500)
+			local html = fs.readFile(index)
+			expect(html).toContain('"from":500')
+			expect(html).toContain("this run didn't measure coverage")
+			-- A kind that never measured any carries nothing.
+			site.write(FOLDER, shard("integration", { result("b", { "passed" }) }))
+			expect(site.shown(FOLDER).integration.coverage).toBeNil()
 		end)
 
 		test("find gathers the shards' reports and passes over other JSON", function()

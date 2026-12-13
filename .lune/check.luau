@@ -9,6 +9,7 @@
 local fs = require("@lune/fs")
 local net = require("@lune/net")
 local process = require("@lune/process")
+local serde = require("@lune/serde")
 
 -- Pinned to the luau-lsp release in rokit.toml: bump both together.
 local LUAU_LSP_VERSION = "1.70.1"
@@ -40,6 +41,39 @@ local FOLDERS = { "packages", "tests", ".lune", "fixtures" }
 step("format", "stylua", { "--check", table.unpack(FOLDERS) })
 step("lint", "selene", FOLDERS)
 step("workflows", "actionlint", {})
+
+-- The HTML report's app is built with Node into packages/cli/src/report/bundle.luau, so the CLI
+-- needs no Node. Hashing its sources the way packages/report-app/scripts/bundle.ts does tells
+-- when someone changed the app without building it.
+do
+	print("> report app bundle")
+	local APP = "packages/report-app"
+	local INPUTS = { "src", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts" }
+	local files: { string } = {}
+	local function collect(path: string)
+		if fs.isDir(`{APP}/{path}`) then
+			for _, name in fs.readDir(`{APP}/{path}`) do
+				collect(`{path}/{name}`)
+			end
+		else
+			table.insert(files, path)
+		end
+	end
+	for _, input in INPUTS do
+		collect(input)
+	end
+	table.sort(files)
+	local parts = {}
+	for _, path in files do
+		table.insert(parts, path .. "\0" .. (string.gsub(fs.readFile(`{APP}/{path}`), "\r", "")) .. "\0")
+	end
+	local bundle = require("../packages/cli/src/report/bundle")
+	if serde.hash("sha256", table.concat(parts)) ~= bundle.hash then
+		print("\nreport app bundle failed: packages/cli/src/report/bundle.luau is older than packages/report-app.")
+		print("Build it: cd packages/report-app && npm ci && npm run build")
+		process.exit(1)
+	end
+end
 step("sourcemap", "rojo", { "sourcemap", "packages/runtime/default.project.json", "--output", "sourcemap.json" })
 step("types: runtime, plugin", "luau-lsp", {
 	"analyze",

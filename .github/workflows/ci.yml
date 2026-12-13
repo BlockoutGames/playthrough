@@ -56,6 +56,29 @@ jobs:
       - name: Types and tests
         run: npm test
 
+  report-app:
+    # The HTML report's app is committed built, as packages/cli/src/report/bundle.luau: rebuild it
+    # and fail when the committed one differs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/report-app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/report-app/package-lock.json
+      - run: npm ci
+      - name: Types and tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: The committed bundle is the built one
+        run: git diff --exit-code -- ../cli/src/report/bundle.luau
+
   selftest:
     # Set the repository variable STUDIO_RUNNER to "true" once a runner labelled "studio" is set up.
     if: vars.STUDIO_RUNNER == 'true' && github.event_name != 'pull_request'

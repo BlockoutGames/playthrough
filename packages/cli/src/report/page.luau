@@ -1,17 +1,17 @@
 --!strict
 -- The HTML report (index.html in the report folder): one self-contained page with the data in it,
 -- so it opens straight from disk, works offline and can be passed around as one file. Its script
--- (app.luau) draws its pages from the data: a dashboard; the tests, with each test's error,
--- source, attempts, trace, steps, logs and history; failures grouped by error; flaky tests;
--- performance; the history of the kept runs with a comparison; the coverage, with each file's
--- source; and the environment.
+-- and stylesheet are the report app (packages/report-app, built into bundle.luau), which draws
+-- its pages from the data: a dashboard; the tests, with each test's error, source, attempts,
+-- trace, steps, logs and history; the coverage, with each file's source; failures grouped by
+-- error; flaky tests; performance; the history of the kept runs; and the environment.
 
 local process = require("@lune/process")
 local serde = require("@lune/serde")
+local bundle = require("./bundle")
 local document = require("./document")
 local history = require("./history")
 local icon = require("../util/icon")
-local style = require("./style")
 local summary = require("../coverage/summary")
 
 local page = {}
@@ -61,6 +61,7 @@ local function coverageView(doc: document.Document): any
 		watermarks = coverage.watermarks or { 50, 80 },
 		html = coverage.html ~= false,
 		files = files,
+		from = doc.coverageFrom, -- set when carried from an earlier run that measured it
 	}
 end
 
@@ -211,36 +212,23 @@ function page.html(project: string, runs: Runs, past: history.History, options: 
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
 		icon.link,
 		"<title>Playthrough report</title>",
-		-- The chosen theme applies before the page draws, so it never flashes the other one.
-		'<script>try{var t=localStorage.getItem("playthrough-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>',
-		`<style>{style.SHARED}{style.REPORT}</style></head><body>`,
-		'<div id="app"><p class="loading">Loading the report…</p></div>',
-		'<div id="tip" role="tooltip" hidden></div>',
+		page.THEME,
+		`<style>{bundle.css}</style></head><body>`,
+		'<div id="app"></div>',
+		'<noscript><p style="padding:24px;font-family:system-ui">The Playthrough report needs JavaScript to draw its pages.</p></noscript>',
 		'<div id="live" class="sr-only" aria-live="polite"></div>',
-		page.HELP,
 		`<script id="playthrough-data" type="application/json">{data}</script>`,
 		if any then `<script id="playthrough-coverage" type="application/json">{encode(details)}</script>` else "",
-		`<script>{page.SCRIPT}</script>`,
+		`<script type="module">{bundle.js}</script>`,
 		"</body></html>",
 	}, "\n")
 end
 
-page.HELP = table.concat({
-	'<div id="help" class="overlay" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">',
-	'<div class="dialog-head"><h2 id="help-title">Keyboard shortcuts</h2><button type="button" class="small" data-close>Close <kbd>Esc</kbd></button></div>',
-	'<table class="list keys"><tbody>',
-	"<tr><td><kbd>/</kbd></td><td>Search the tests, the logs of the open test, or the covered files</td></tr>",
-	"<tr><td><kbd>1</kbd> … <kbd>8</kbd></td><td>Go to a page: Dashboard, Tests, Failures and on along the top</td></tr>",
-	"<tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>Next and previous test or covered file, in the list or when one is open</td></tr>",
-	"<tr><td><kbd>n</kbd> <kbd>p</kbd></td><td>Next and previous lines not run, in a covered file</td></tr>",
-	"<tr><td><kbd>f</kbd></td><td>Show only the failures, or everything again</td></tr>",
-	"<tr><td><kbd>Esc</kbd></td><td>Close the open test or file; leave a search box; close this</td></tr>",
-	"<tr><td><kbd>?</kbd></td><td>Show or hide these shortcuts</td></tr>",
-	"<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Along a trend chart, when it has focus</td></tr>",
-	"<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Through a trace's commands</td></tr>",
-	"</tbody></table></div></div>",
+-- The saved theme, or the system's, set before the page draws so it never flashes the other one.
+page.THEME = table.concat({
+	'<script>(function(){var p;try{p=localStorage.getItem("playthrough-theme")}catch(e){}',
+	'var d=p==="dark"||(p!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);',
+	'document.documentElement.setAttribute("data-theme",d?"dark":"light")})()</script>',
 })
-
-page.SCRIPT = require("./app")
 
 return page

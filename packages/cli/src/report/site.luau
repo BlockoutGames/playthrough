@@ -2,10 +2,11 @@
 -- The report folder (.playthrough/ by default):
 --
 --   index.html            the report, coverage included: open it, or run playthrough show-report
---   data/<kind>.json      the last run of each kind (end-to-end, unit), for merge-reports
+--   data/<kind>.json      the last run of each kind (unit, integration, end-to-end), for merge-reports
+--   data/coverage-<kind>.json  the last coverage of each kind, shown until a run measures it again
 --   data/history.json     the last runs of each kind, for the trend and the flaky tests
 --
--- `playthrough run` and `playthrough test` each write their own kind, so one page shows both.
+-- Each level writes its own kind, so one page shows them all.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -68,6 +69,26 @@ function site.configure(report: { history: number, title: string? }, coverage: {
 	keepCoverage = if coverage then coverage.history else nil
 end
 
+local function coverageFile(folder: string, kind: string): string
+	return paths.join(folder, "data", `coverage-{kind}.json`)
+end
+
+-- The runs to show: a run that measured no coverage shows the last coverage kept for its kind.
+function site.shown(folder: string): page.Runs
+	local runs = site.runs(folder)
+	for kind, doc in runs do
+		local file = coverageFile(folder, kind)
+		if not doc.coverage and fs.isFile(file) then
+			local ok, saved = decode(file)
+			if ok and type(saved) == "table" and type(saved.coverage) == "table" then
+				doc.coverage = saved.coverage
+				doc.coverageFrom = tonumber(saved.startedAt)
+			end
+		end
+	end
+	return runs
+end
+
 -- Writes index.html from what the folder holds; returns its path.
 function site.render(folder: string): string
 	local index = paths.join(folder, "index.html")
@@ -75,7 +96,7 @@ function site.render(folder: string): string
 	local traceFile = if fs.isFile(paths.join(folder, "trace.html")) then "trace.html" else nil
 	fs.writeFile(
 		index,
-		page.html(title or site.project(), site.runs(folder), site.history(folder), { traceFile = traceFile })
+		page.html(title or site.project(), site.shown(folder), site.history(folder), { traceFile = traceFile })
 	)
 	return index
 end
@@ -87,6 +108,12 @@ function site.write(folder: string, doc: document.Document): string
 		fs.writeDir(data)
 	end
 	fs.writeFile(paths.join(data, `{doc.kind}.json`), serde.encode("json", doc))
+	if doc.coverage then
+		fs.writeFile(
+			coverageFile(folder, doc.kind),
+			serde.encode("json", { startedAt = doc.startedAt, coverage = doc.coverage })
+		)
+	end
 	local past = site.history(folder)
 	history.add(
 		past,

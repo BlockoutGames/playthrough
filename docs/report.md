@@ -13,11 +13,12 @@ adds its [coverage](coverage.md) to the same file, on the Coverage tab.
 
 ## What it shows
 
-The page has a tab for each part of the run: Dashboard, Tests, Failures, Flaky, Performance,
-History, Coverage (with `--coverage`) and Environment, with counts beside Tests, Failures, Flaky
-and Coverage, and a switch between end-to-end and unit runs when the folder holds both. It fills
-the width of the screen and stacks on a phone. **Download JSON** saves the run with its history;
-the theme button switches between the system's colours, light and dark.
+A sidebar lists the pages: Dashboard; Tests, Coverage (Overview and Files), Failures and Flaky;
+Performance and History; and Environment, with counts beside them. Above them, a switch between
+the unit, integration and end-to-end runs shows the levels the folder holds, and **Search**
+(`Ctrl K`) jumps to any page, spec file, test or covered file. On a phone the sidebar is a menu.
+**Download JSON** saves the run with its history; the theme button switches between the system's
+colours, light and dark.
 
 **Dashboard**, the page the report opens on:
 - The pass rate, the number of tests, failures, flaky and skipped tests, the run's time and the
@@ -25,15 +26,15 @@ the theme button switches between the system's colours, light and dark.
 - The split by status as a bar, and what changed since the last run: new failures, tests still
   failing and tests fixed, each a link to those tests.
 - The pass rate and the time of each kept run as charts.
-- What needs attention: the new failures, the failing tests, the most unstable tests and the
-  slowest, each a short list linking to the test.
-- Every spec file as a tile marked with its worst result; hover for its counts, click for its
+- What needs attention: the new failures, the failing tests and the most unstable tests, each a
+  short list linking to the test, or one "All clear" line when there is nothing; and the slowest
   tests.
+- Every spec file with its worst result and its number of tests; click one for its tests.
 - The coverage totals, and when and how the run ran.
 
 **Tests.**
-- A tree of the spec folders and files with their test and failure counts. Click one to see
-  only its tests.
+- The tests grouped under their spec files, each file with its counts and time; files with
+  failures open first. **In** picks a spec folder or file to see only its tests.
 - Filters for failed, flaky, passed and skipped tests, and for new failures and fixed tests.
 - A search over test names, error messages and logs.
 - Grouping by file, by describe block, or none, and sorting by run order, failures first,
@@ -42,14 +43,16 @@ the theme button switches between the system's colours, light and dark.
   failing, fixed, flaky, retried or traced.
 - A spec file that did not run shows why: it timed out, failed to load, or Studio quit.
 
-Click a test to see the following. On a screen 1600 pixels wide or more it opens in a pane beside
-the list, so the list stays where it was; on a smaller one it opens as its own page.
+Click a test to see the following. On a screen 1200 pixels wide or more it opens in a panel beside
+the list, so the list stays where it was, and the panel scrolls on its own; on a smaller one it
+opens as its own page.
 - **The error.** When the message has both, expected and received are shown one above the other,
   with the part that differs marked. Snapshot mismatches show their diff, and the stack is listed
   frame by frame.
-- **The source** around the failing line, as it was when the run ended, and an **Open in
-  editor** link (VS Code).
-- **Copy the command to run it again**: `playthrough run "<file>" --test "<name>"`, or
+- **The source** around the failing line, as it was when the run ended, an **Open in editor**
+  link (VS Code), and a **Coverage** link to the line in the file's coverage when it was measured.
+- **Copy the command to run it again**: `playthrough run "<file>" --test "<name>"` for an
+  end-to-end test, `playthrough test --integration` for an integration test, or
   `playthrough test` for a unit test.
 - **Attempts**, with `--retries`: what each earlier attempt did, with its error.
 - **The player's screen** when it failed, as text.
@@ -80,39 +83,45 @@ against their average time in earlier runs, and the slowest spec files.
 - **Compare with an earlier run:** pick any kept run to see the totals then and now, and the
   tests added, removed, newly failing, fixed, and much slower or faster.
 
-**Coverage**, with `--coverage`:
+**Coverage**, with `--coverage` or `[coverage] enabled = true` (until a run measures it, the page
+says how):
 - **Overview:** lines, functions and branches with their change since the last run, the files
   fully covered and below the minimum, the minimums met or missed, the trend of the kept runs,
   the files by line coverage, the biggest gaps, and a comparison with any earlier run.
-- **Files:** a folder tree, and every file in a table sortable by lines, functions, branches or
-  lines not run. Open a file for its functions and its source, every line marked; `n` and `p`
-  step through the lines not run. From 1600px wide the file opens beside the table.
-- Without `"html"` in `[coverage] formats` the tab shows the totals and the trend only. See
+- **Files:** one table of the folders and files, each folder with its files' totals; sort by
+  lines, functions, branches or lines not run, and filter by path. Open a file for its functions
+  and its source, the lines not run tinted with a coloured edge and branch arms marked; `n` and
+  `p` step through the lines not run. From 1200px wide the file opens beside the table.
+- When a run didn't measure coverage, the page shows the last run that did, marked with its date.
+- Without `"html"` in `[coverage] formats` the page shows the totals and the trend only. See
   [Coverage](coverage.md).
 
 **Environment:** when and how long the run took, the workers, retries and shards, Playthrough's
 and Lune's versions, the system, the commit and branch, and the CI job.
 
-**Keyboard:** `1` to `8` go to a page, `/` searches, `j` and `k` move to the next and previous
-test or file, `n` and `p` to the next and previous lines not run in a file, `f` shows only the
-failures, `Esc` closes the open test or file, and `?` lists the shortcuts.
+**Keyboard:** `Ctrl K` searches everything, `1` to `8` go to a page, `/` searches the page, `j`
+and `k` move to the next and previous test or file, `n` and `p` to the next and previous lines
+not run in a file, `f` shows only the failures, `Esc` closes the open test or file, and `?` lists
+the shortcuts.
 
-The address keeps the view, the filters, the search, the grouping, the sort and the open test or file,
-so a link opens the report where you left it. The page prints without its controls, and follows
-the system's reduced motion setting.
+The address keeps the view, the filters, the search, the grouping, the sort and the open test or
+file, so a link opens the report where you left it, and links to the report before its redesign
+still work. The page prints without its controls, every test listed, and follows the system's
+reduced motion setting.
 
-## End-to-end and unit together
+## Every level together
 
-`playthrough run` and `playthrough test` each keep their latest run in the same folder, so the
-report shows both, with a switch at the top. Each keeps its own history.
+Each level (unit, integration, end-to-end) keeps its latest run in the same folder, so the
+report shows them all, with a switch at the top. Each keeps its own history.
 
 ```text
 .playthrough/
   index.html            the report
   coverage/             lcov.info, cobertura.xml, coverage-summary.json and summary.md, with --coverage
   trace.html            each failed test's commands and screens, with --trace
-  data/end-to-end.json  the latest playthrough run
-  data/unit.json        the latest playthrough test
+  data/unit.json        the latest run of each level
+  data/integration.json
+  data/end-to-end.json
   data/history.json     the last 30 runs of each, with their coverage
   work/                 what Playthrough builds and runs from: test places, boot scripts, logs
 ```

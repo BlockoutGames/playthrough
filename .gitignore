@@ -9,3 +9,9 @@ sourcemap.json
 *.rbxm
 !fixtures/**/*.rbxm
 .env
+
+# The report app: Node modules, its build output (bundled into packages/cli/src/report/bundle.luau)
+# and samples taken from local reports.
+node_modules/
+/packages/report-app/dist/
+/packages/report-app/samples/local/

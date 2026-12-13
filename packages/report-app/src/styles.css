@@ -1,0 +1,211 @@
+@import "tailwindcss";
+
+/* The theme is resolved to light or dark on <html data-theme> before the page draws (page.luau). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Semantic tokens: utilities such as bg-surface or text-muted follow the theme by themselves. */
+:root {
+	color-scheme: light;
+	--bg: #fafafa;
+	--surface: #ffffff;
+	--subtle: #f4f4f5;
+	--hover: #f4f4f5;
+	--line: #e4e4e7;
+	--line-strong: #d4d4d8;
+	--fg: #18181b;
+	--muted: #6b6b76;
+	--faint: #a1a1aa;
+	--accent: #2563eb;
+	--accent-mark: #257de0;
+	--accent-wash: rgb(37 99 235 / 0.08);
+	/* status and coverage: a mark colour and a text colour that reads on the surface */
+	--pass: #0aac23;
+	--pass-text: #0b7a1f;
+	--fail: #dc3c3d;
+	--fail-text: #c42b2c;
+	--flaky: #f2a600;
+	--flaky-text: #946200;
+	--skip: #a1a1aa;
+	--skip-text: #71717a;
+	--fail-wash: rgb(220 60 61 / 0.07);
+	--flaky-wash: rgb(242 166 0 / 0.09);
+	--series-1: #257de0;
+	--series-2: #f47230;
+	--series-3: #00b894;
+	--series-4: #7c5cf0;
+	--series-5: #d6457f;
+	--grid: #ececee;
+	--code-kw: #a626a4;
+	--code-str: #50a14f;
+	--code-num: #b76b01;
+	--code-fn: #4078f2;
+	--code-cm: #9a9aa3;
+}
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--bg: #09090b;
+	--surface: #111113;
+	--subtle: #18181b;
+	--hover: #1c1c20;
+	--line: #232328;
+	--line-strong: #34343b;
+	--fg: #ececef;
+	--muted: #9d9da7;
+	--faint: #6b6b75;
+	--accent: #6ea8fe;
+	--accent-mark: #338ced;
+	--accent-wash: rgb(110 168 254 / 0.1);
+	--pass: #0aac23;
+	--pass-text: #53c556;
+	--fail: #e5484d;
+	--fail-text: #f17175;
+	--flaky: #f2a600;
+	--flaky-text: #f2b84b;
+	--skip: #6b6b75;
+	--skip-text: #9d9da7;
+	--fail-wash: rgb(229 72 77 / 0.1);
+	--flaky-wash: rgb(242 166 0 / 0.1);
+	--series-1: #338ced;
+	--series-2: #e76624;
+	--series-3: #00a888;
+	--series-4: #9479ff;
+	--series-5: #e2609f;
+	--grid: #222227;
+	--code-kw: #c678dd;
+	--code-str: #98c379;
+	--code-num: #d19a66;
+	--code-fn: #61afef;
+	--code-cm: #6b6b75;
+}
+
+@theme inline {
+	--font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-mono: ui-monospace, SFMono-Regular, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+	--color-bg: var(--bg);
+	--color-surface: var(--surface);
+	--color-subtle: var(--subtle);
+	--color-hover: var(--hover);
+	--color-line: var(--line);
+	--color-line-strong: var(--line-strong);
+	--color-fg: var(--fg);
+	--color-muted: var(--muted);
+	--color-faint: var(--faint);
+	--color-accent: var(--accent);
+	--color-accent-mark: var(--accent-mark);
+	--color-accent-wash: var(--accent-wash);
+	--color-pass: var(--pass);
+	--color-pass-text: var(--pass-text);
+	--color-fail: var(--fail);
+	--color-fail-text: var(--fail-text);
+	--color-flaky: var(--flaky);
+	--color-flaky-text: var(--flaky-text);
+	--color-skip: var(--skip);
+	--color-skip-text: var(--skip-text);
+	--color-fail-wash: var(--fail-wash);
+	--color-flaky-wash: var(--flaky-wash);
+	--text-2xs: 11px;
+	--text-2xs--line-height: 16px;
+}
+
+@layer base {
+	html,
+	body,
+	#app {
+		height: 100%;
+	}
+	/* Absolute children (screen-reader text) are clipped by their scroll box instead of growing the page. */
+	[data-scroll] {
+		position: relative;
+	}
+	body {
+		@apply bg-bg text-fg font-sans text-[13px] leading-5 antialiased;
+		font-feature-settings: "cv11", "ss01";
+	}
+	a {
+		@apply text-accent hover:underline underline-offset-2;
+	}
+	:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+		border-radius: 4px;
+	}
+	code,
+	kbd,
+	pre {
+		@apply font-mono text-[12px];
+	}
+	button {
+		cursor: pointer;
+	}
+	::selection {
+		background: var(--accent-wash);
+	}
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: var(--line-strong) transparent;
+	}
+}
+
+@utility num {
+	font-variant-numeric: tabular-nums;
+}
+
+/* Luau tokens in the source view */
+.t-kw {
+	color: var(--code-kw);
+}
+.t-str {
+	color: var(--code-str);
+}
+.t-num {
+	color: var(--code-num);
+}
+.t-fn {
+	color: var(--code-fn);
+}
+.t-cm {
+	color: var(--code-cm);
+	font-style: italic;
+}
+
+/* Charts: recessive grid and axis text */
+.chart text {
+	fill: var(--muted);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+.chart .grid {
+	stroke: var(--grid);
+	stroke-width: 1;
+}
+.chart .hit {
+	fill: transparent;
+}
+.chart .hit:hover,
+.chart .hit:focus-visible {
+	fill: var(--fg);
+	fill-opacity: 0.04;
+	outline: none;
+}
+
+@media print {
+	html,
+	body,
+	#app {
+		height: auto;
+	}
+	.no-print {
+		display: none !important;
+	}
+	.print-flow {
+		height: auto !important;
+		overflow: visible !important;
+		display: block !important;
+	}
+}
+
+@media (forced-colors: active) {
+	.status-mark {
+		forced-color-adjust: none;
+	}
+}
