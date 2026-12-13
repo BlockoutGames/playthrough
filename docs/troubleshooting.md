@@ -65,6 +65,33 @@ start.
 - **The game ignores fast input.** A debounce or a cooldown in the game can swallow a second
   click made right after the first. Assert the result of the first before the second.
 
+## `--watch` does not rerun a spec
+
+Watch reruns a spec file when it changes, or when its `require` names a module that changed. A
+spec that reaches the code another way, such as through `ReplicatedStorage` at run time in an
+end-to-end spec, is not linked to that module: rerun it by hand, or require the module in the spec.
+An edit to `playthrough.toml` needs a restart of the watch.
+
+## `fuzzServer` reports a remote that is safe
+
+- **A stat changes on its own.** Time played, a regenerating stamina bar or a round timer
+  changes the player's attributes while the fuzzer fires. Point `unchanged` at what the remote may
+  not touch, or pass `unchanged = false` to check for errors only.
+- **The remote is meant to change something.** A `Collect` that pays a coin per fire, by design,
+  is reported, because a modified client can fire it as often as it likes. If that is fine,
+  `unchanged` should watch something else; if not, rate-limit it on the server.
+
+## `expectNoLeaks` fails on something that is cleaned up later
+
+The count is taken a second after the last round. Cleanup that waits longer (`Debris` with a long
+lifetime, a slow fade) looks like a leak: raise `settle`. A cache that fills once and stops is
+not a leak: raise `warmup` so it fills before the first count.
+
+## A property test fails once and then passes
+
+Without a seed, every run draws new inputs, so a rare failing input may not come up again. The
+failure printed its seed: pass it as `{ seed = ... }` to repeat that run while you fix it.
+
 ## Studio does not start
 
 - `Roblox Studio was not found`: install it, or set `studio` in `playthrough.toml` or

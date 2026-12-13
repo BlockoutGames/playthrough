@@ -33,6 +33,9 @@ features:
   - title: Tests written for you
     details: inspect and generate read a module and write its specs; survey reads a whole game and writes a starting suite.
     link: /guide/generating-tests
+  - title: Finds what exploiters and long sessions break
+    details: fuzzServer fires every remote as a modified client would, expectNoLeaks repeats an action and catches what it leaves behind, and check tries a hundred generated inputs.
+    link: /recipes/exploits
   - title: Built for AI agents
     details: An MCP server with tools to list, run, rerun and explain tests, so an agent spends its tokens on the game.
     link: /tools/ai

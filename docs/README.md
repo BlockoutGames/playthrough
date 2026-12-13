@@ -13,6 +13,16 @@ The pages of the [docs site](https://blockoutgames.github.io/playthrough/), in t
 | [Generating tests](guide/generating-tests.md) | Write a module's tests from its code with `inspect` and `generate` |
 | [Packages](guide/packages.md) | Test games built on Charm, Promise, ProfileStore and Fusion |
 
+## Recipes
+
+| Page | Read it to |
+| ---- | ---------- |
+| [A fast feedback loop](recipes/fast-loop.md) | Rerun only what a change touches, while you edit and before you push |
+| [Lock down your remotes](recipes/exploits.md) | Find remotes that trust a modified client, and fix them |
+| [Hunt down leaks](recipes/leaks.md) | Find instances a menu, a round or a tool leaves behind |
+| [Test saves](recipes/saves.md) | Test returning players, new players, saving on leave and old save shapes |
+| [Generated inputs](recipes/properties.md) | Check a rule against a hundred inputs, and get the smallest that breaks it |
+
 ## Reference
 
 | Page | Read it to |
@@ -49,6 +59,7 @@ The pages of the [docs site](https://blockoutgames.github.io/playthrough/), in t
 
 | Page | Read it to |
 | ---- | ---------- |
+| [Questions](faq.md) | Find out what Playthrough can test, where it runs and what it needs |
 | [How it works](how-it-works.md) | Understand the build, the session and the protocol |
 | [Troubleshooting](troubleshooting.md) | Fix a test that will not start, click or pass |
 | [Roadmap](roadmap.md) | See what is coming |

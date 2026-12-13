@@ -99,6 +99,16 @@ export default defineConfig({
 				],
 			},
 			{
+				text: "Recipes",
+				items: [
+					{ text: "A fast feedback loop", link: "/recipes/fast-loop" },
+					{ text: "Lock down your remotes", link: "/recipes/exploits" },
+					{ text: "Hunt down leaks", link: "/recipes/leaks" },
+					{ text: "Test saves", link: "/recipes/saves" },
+					{ text: "Generated inputs", link: "/recipes/properties" },
+				],
+			},
+			{
 				text: "Reference",
 				items: [
 					{ text: "API overview", link: "/reference/api/" },
@@ -133,6 +143,7 @@ export default defineConfig({
 			{
 				text: "More",
 				items: [
+					{ text: "Questions", link: "/faq" },
 					{ text: "How it works", link: "/how-it-works" },
 					{ text: "Troubleshooting", link: "/troubleshooting" },
 					{ text: "Roadmap", link: "/roadmap" },

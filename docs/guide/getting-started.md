@@ -215,4 +215,6 @@ playthrough test           # unit, then integration, then end-to-end
 - [Writing tests](writing-tests.md): more players, server state, keyboard, patterns that stay
   reliable.
 - [API reference](../reference/api/index.md): everything a spec can call.
+- [A fast feedback loop](../recipes/fast-loop.md): rerun only what your edit touches.
+- [Lock down your remotes](../recipes/exploits.md): find the remotes a modified client can abuse.
 - [Continuous integration](../tools/ci.md): run the suite on every push.

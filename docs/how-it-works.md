@@ -136,5 +136,8 @@ a missing chunk rather than misread it.
 - **Windows on screen on macOS.** Background mode is Windows only: on macOS (and with
   `--headed`) Studio opens visible windows for the server and each player, and real input on
   them interferes with the test.
-- **Screen GUIs.** Locators search `PlayerGui`. Elements in `SurfaceGui`s and `BillboardGui`s
-  in the world are not supported yet; Roblox's own interface can be neither found nor clicked.
+- **The player's own interface.** Locators search `PlayerGui`, world `SurfaceGui`s and
+  `BillboardGui`s included when they sit there with an `Adornee`. Roblox's own interface (the top
+  bar, chat, menus) can be neither found nor clicked.
+- **Mouse and keyboard only.** `VirtualInput` has no touch or gamepad events, so a spec plays as
+  a desktop player.
