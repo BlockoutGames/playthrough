@@ -84,7 +84,14 @@ end)
 - Network: `session:waitForRemoteEvent("Buy")` returns what a client sent;
   `client:remoteEvents("Updated")` is what the server sent that player. Test the server's checks
   by playing a modified client: `client:fireServer("Buy", "sword", -1)`,
-  `client:invokeServer("GetCoins")`.
+  `client:invokeServer("GetCoins")`. To check every RemoteEvent against an exploiter at once,
+  `client:fuzzServer("Buy", { args = { "sword", 1 } })` fires it with hostile arguments (NaN,
+  -1, huge strings, other players) and fails on a server error or a change to the player's
+  leaderstats or attributes; `unchanged = function() ... end` names what else may not change.
+- Leaks: `session:expectNoLeaks(function() open(); close() end)` runs the action over and over
+  and fails when instances keep piling up on the server or a client, naming where.
+- Properties: `Playthrough.check({ gen.array(gen.integer()) }, function(list) ... end)` runs a
+  check on 100 generated inputs and shrinks a failure to the smallest input (any level).
 - Something only a client knows: a top-level `Playthrough.clientFunction(name, fn)`, called
   with `client:call(fn, ...)`.
 
@@ -96,7 +103,8 @@ Start from the code, not a blank file. `playthrough inspect <module> --json` lis
 functions with their parameter and return types and the tests that already cover each;
 `playthrough generate <module>` writes a test for each untested one into its spec (arguments
 from the types, edge cases, checks that run) and adds to an existing spec without changing it.
-Then replace each TODO with the exact value the behaviour should give, and run the spec. Write
+Then replace each TODO with the exact value the behaviour should give, and run the spec. While
+editing, `playthrough test --unit --watch` reruns what each save touches. Write
 by hand only what generation cannot know: setup, collaborators, the expected values.
 
 Same `spec`, `test`, `describe`, hooks and `expect`, with no session. Require the module under
