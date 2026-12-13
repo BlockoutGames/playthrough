@@ -7,6 +7,7 @@ local StudioTestService = game:GetService("StudioTestService")
 local Actions = require("./Input/Actions")
 local Budgets = require("./Budgets")
 local Input = require("./Input/Input")
+local Leaks = require("../Shared/Leaks")
 local Matchers = require("./Query/Matchers")
 local Network = require("../Roblox/Network")
 local Protocol = require("../Shared/Protocol")
@@ -133,6 +134,10 @@ function Commands.new(root: Instance, state: State): { [string]: Handler }
 			return Network.filter(network.events, args.since, args.name)
 		end,
 		-- `playthrough survey`: the ScreenGuis this player has once the game has built them.
+		-- session:expectNoLeaks: this client's instances, by parent and class.
+		census = function()
+			return Leaks.census(game)
+		end,
 		survey = function()
 			local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 			Survey.settle(playerGui, 1, 10)
