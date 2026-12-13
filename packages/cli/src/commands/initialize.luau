@@ -1,10 +1,16 @@
 --!strict
 -- playthrough init: a playthrough.toml with every key at its default, an example end-to-end spec,
--- and .playthrough/ and coverage/ in .gitignore. Leaves any file that exists as it is.
+-- .playthrough/ and coverage/ in .gitignore, and the agent skill in the project's skill folders.
+-- Leaves any file that exists as it is.
 
 local fs = require("@lune/fs")
 local args = require("../util/args")
 local config = require("../project/config")
+local embedded = require("../embedded")
+
+-- Where agents look for skills: the Agent Skills folder (Codex, Gemini CLI, Copilot, Cursor) and
+-- Claude Code's.
+local SKILL_FOLDERS = { ".agents/skills", ".claude/skills" }
 
 local EXAMPLE_SPEC = [[
 --!strict
@@ -69,6 +75,28 @@ return {
 					print(`added {entry} to .gitignore`)
 				end
 			end
+		end
+		-- The agent skill goes where the project already keeps skills; no folder is made for it.
+		local installed = false
+		for _, folder in SKILL_FOLDERS do
+			if fs.isDir(folder) then
+				installed = true
+				local target = `{folder}/playthrough/SKILL.md`
+				if fs.isFile(target) then
+					print(`{target} already exists; left as it is`)
+				elseif embedded.skill == nil then
+					print(`{target} not written: this development build has no skill built in`)
+				else
+					fs.writeDir(`{folder}/playthrough`)
+					fs.writeFile(target, embedded.skill)
+					print(`wrote {target}`)
+				end
+			end
+		end
+		if not installed then
+			print(
+				"AI agents: copy skills/playthrough/SKILL.md from the Playthrough repository into your agent's skills folder (docs/ai.md)"
+			)
 		end
 		print("next: playthrough doctor, then playthrough run")
 		return 0

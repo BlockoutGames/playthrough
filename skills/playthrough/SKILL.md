@@ -1,0 +1,91 @@
+---
+name: playthrough
+description: Write, run and fix Playthrough tests for a Roblox game - end-to-end specs (*.e2e.luau) that drive real players in Roblox Studio, unit specs (*.spec.luau) in Lune, and coverage gaps. Use when adding or changing a feature that needs a test, when a Playthrough run fails, or when asked to raise coverage.
+---
+
+# Playthrough
+
+Playthrough tests a Roblox game the way a player plays it. An **end-to-end spec**
+(`e2e/*.e2e.luau`) runs on the server of a real Studio play session with real players; it clicks,
+types and reads their screens, and can call the game's server code directly. A **unit spec**
+(`tests/*.spec.luau`) runs in Lune, without Studio, for code that never touches `game`.
+Folders come from `playthrough.toml` (`specs`, `unit`).
+
+## Commands
+
+```bash
+playthrough test                     # unit specs, seconds; run these first
+playthrough run                      # every e2e spec, one Studio session per file
+playthrough run shop --grep "buys"   # files whose path contains "shop", tests whose name contains "buys"
+playthrough run --json results.json  # every result, with each failure's screen, as JSON
+playthrough test --coverage          # also: coverage table, coverage/lcov.info, coverage/index.html
+playthrough doctor                   # what is missing (Studio, Rojo, project, runtime)
+```
+
+Exit code 0: passed. 1: a test failed or a file did not run. 2: the run could not start (read
+the message; `playthrough doctor` says why). A run opens Studio windows and moves the real
+mouse: do not start two runs at once on one machine.
+
+## Writing an end-to-end spec
+
+```luau
+--!strict
+local Playthrough = require("../DevPackages/Playthrough")
+local test, expect = Playthrough.test, Playthrough.expect
+
+return Playthrough.spec({ clients = 1 }, function()
+	test("a player with enough coins buys a sword", function(session)
+		local player = session:client(1)
+		player.player:SetAttribute("Coins", 100) -- arrange on the server: fast
+		player:getByRole("button", { name = "Buy Sword" }):click() -- act through the screen
+		expect(player:getByText("Sword owned")).toBeVisible() -- assert what the player sees
+		expect(player.player:GetAttribute("Coins")).toBe(0) -- and what the server holds
+	end)
+end)
+```
+
+- Find elements by what a player sees: `getByRole("button", { name = "Buy" })`, `getByText`.
+  When text is ambiguous, set a `TestId` attribute on the element in the game and use
+  `getByTestId("buy-sword")`. Narrow with `:filter`, `:nth(i)`, `:getByText` on a locator.
+- Actions (`click`, `fill`, `hover`, `scrollIntoView`) wait until their one element is visible,
+  enabled, settled and not covered. Locator assertions (`toBeVisible`, `toHaveText`,
+  `toHaveCount`) retry until `actionTimeout`. Never add `task.wait(seconds)` to wait for the
+  interface; wait for what you expect (`expect(...)`, `session:waitFor`, `expect.poll`).
+- Each test sets up what it needs; tests in a file share one session, so never rely on an
+  earlier test's state. Use `beforeEach` for shared setup.
+- Several players: `Playthrough.spec({ clients = 2 }, ...)`, `session:client(2)`;
+  `session:addClients(n)` for late joiners; `client:leave()`.
+- Network: `session:waitForRemoteEvent("Buy")` returns what a client sent;
+  `client:remoteEvents("Updated")` is what the server sent that player. Test the server's checks
+  by playing a modified client: `client:fireServer("Buy", "sword", -1)`,
+  `client:invokeServer("GetCoins")`.
+- Something only a client knows: a top-level `Playthrough.clientFunction(name, fn)`, called
+  with `client:call(fn, ...)`.
+
+The full API: https://github.com/BlockoutGames/playthrough/blob/main/docs/api.md
+
+## Writing a unit spec
+
+Same `spec`, `test`, `describe`, hooks and `expect`, with no session. Require the module under
+test by relative path (`require("../src/shared/Price")`); it must not use `game` or `Instance`.
+
+## Fixing a failure
+
+Each failure gives the spec line, the message, the steps, the **screen as text** (every visible
+element with its text, role and test id) and the game's errors during the test. Read the screen
+before changing anything:
+
+- The element is in the screen under another name or role: fix the locator.
+- It is missing: the game never showed it. Check the server state and the game errors listed.
+- "covered by": something sits on top (a popup, a loading screen). Close it or wait for it.
+- "did not run": the spec failed to load or Studio quit. Run again with `--keep` and read
+  `.playthrough/` for the boot script and Studio's log.
+
+Fix the game when the game is wrong; fix the test only when the test is wrong. Do not loosen an
+assertion or raise a timeout to make a failure go away.
+
+## Closing coverage gaps
+
+`--coverage` lists each file's missed lines. Open the file at those lines, find the behaviour
+they hold, and add a test of that behaviour (not of the lines). Lines a player reaches belong
+in an e2e spec; pure logic in a unit spec.

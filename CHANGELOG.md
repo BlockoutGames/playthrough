@@ -22,6 +22,8 @@ Every notable change to Playthrough. The format follows
 - GitHub Actions: failures annotated on their spec line, a job summary with results and
   coverage, and a composite action (`BlockoutGames/playthrough@v0`) that installs and runs the
   executable.
+- An agent skill (`skills/playthrough/SKILL.md`) that `init` installs for Claude Code, Codex and
+  other agents ([AI agents](docs/ai.md)).
 - Remote events: `session:remoteEvents` and `waitForRemoteEvent` for what clients sent,
   `client:remoteEvents` for what the server sent a player, and `client:fireServer` and
   `invokeServer` to play a modified client.

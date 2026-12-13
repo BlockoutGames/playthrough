@@ -9,6 +9,7 @@
 | [Configuration](configuration.md)         | Set up `playthrough.toml`                                 |
 | [Coverage](coverage.md)                   | Measure which lines your tests run, in Lune and in Studio |
 | [Continuous integration](ci.md)           | Run tests on every push with a self-hosted Studio runner  |
+| [AI agents](ai.md)                        | Let coding agents write, run and fix your tests           |
 | [How it works](how-it-works.md)           | Understand the build, the session and the protocol        |
 | [Troubleshooting](troubleshooting.md)     | Fix a test that will not start, click or pass             |
 | [Roadmap](roadmap.md)                     | See what is coming                                        |

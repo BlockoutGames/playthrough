@@ -88,8 +88,10 @@ needs Studio: test it end to end instead.
 
 ## `playthrough init`
 
-Writes `playthrough.toml` (every default written out), `e2e/Example.e2e.luau`, and adds
-`.playthrough/` to `.gitignore`. Files that exist are left alone.
+Writes `playthrough.toml` (every default written out), `e2e/Example.e2e.luau`, adds
+`.playthrough/` and `coverage/` to `.gitignore`, and installs the agent skill in
+`.agents/skills/` and `.claude/skills/` when the project has those folders ([AI agents](ai.md)).
+Files that exist are left alone.
 
 ## `playthrough doctor`
 

@@ -18,6 +18,7 @@ local ENTRY = "packages/cli/src/main.luau"
 local EMBEDDED = "packages/cli/src/embedded.luau"
 local RUNTIME = "packages/runtime/src"
 local MANIFEST = "packages/runtime/wally.toml"
+local SKILL = "skills/playthrough/SKILL.md"
 local OUT = "build"
 
 local function version(): string
@@ -50,6 +51,7 @@ local function embeddedModule(): string
 	end
 	table.insert(lines, "\t},")
 	table.insert(lines, `\tversion = {string.format("%q", version())},`)
+	table.insert(lines, `\tskill = {string.format("%q", fs.readFile(SKILL))},`)
 	table.insert(lines, "}")
 	return table.concat(lines, "\n")
 end

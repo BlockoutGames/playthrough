@@ -39,6 +39,7 @@ packages/cli/      The playthrough command (a Lune program, bundled into one exe
 tests/             Unit specs for both, run by the CLI's own `test` command (lune run test)
 fixtures/demo/     A small game and its specs: the end-to-end self-test
 docs/              The documentation the README links to
+skills/            The agent skill, built into the executable for `init` (docs/ai.md)
 .lune/             check, test, bundle, selftest, and corpus (the instrumenter against real code)
 ```
 

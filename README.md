@@ -137,6 +137,7 @@ Your game's files are never changed: everything Playthrough builds goes in `.pla
 | ⌨️  | [Command line](docs/cli.md)                       | `run`, `init`, `doctor`, options and exit codes     |
 | ⚙️  | [Configuration](docs/configuration.md)            | `playthrough.toml` and spec options                 |
 | 🏗️  | [Continuous integration](docs/ci.md)              | GitHub Actions and a self-hosted Studio runner      |
+| 🤖  | [AI agents](docs/ai.md)                           | The agent skill, and what helps an agent test       |
 | 🔧  | [How it works](docs/how-it-works.md)              | The build, the session, the protocol, the limits    |
 | 🩺  | [Troubleshooting](docs/troubleshooting.md)        | When a test will not start, click or pass           |
 | 🧭  | [Roadmap](docs/roadmap.md)                        | Where Playthrough is going next                     |
