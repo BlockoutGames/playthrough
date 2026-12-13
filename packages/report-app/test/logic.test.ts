@@ -32,6 +32,10 @@ test("the command to run a test again names its level", () => {
 	assert.equal(rerun("end-to-end", "a.e2e.luau", 'say "$(hi)" `x`'), "playthrough run 'a.e2e.luau' --test 'say \"$(hi)\" `x`'");
 	assert.equal(rerun("unit", "a.spec.luau", "it's"), "");
 	assert.equal(rerun("unit", "a.spec.luau", "a\nb"), "");
+	assert.equal(rerun("unit", "a.spec.luau", "it\u2019s"), "");
+	assert.equal(rerun("unit", "a.spec.luau", "a\u2028b"), "");
+	assert.equal(rerun("unit", "a.spec.luau", "a\u0085b"), "");
+	assert.equal(rerun("unit", "a.spec.luau", "café"), "playthrough test --unit 'a.spec.luau' --test 'café'");
 });
 
 test("errors read back into diffs and frames; signatures drop what varies", () => {
