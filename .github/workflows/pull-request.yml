@@ -106,6 +106,7 @@ jobs:
 
       - name: Every commit signed off (DCO)
         run: |
+          # shellcheck disable=SC2016 # $email is a jq variable, not the shell's
           # CONTRIBUTING.md "Sign your commits": a Signed-off-by line with the author's own email.
           # Bots and merge commits are skipped. The commits come from the API; nothing is checked out.
           missing=$(gh api "repos/$REPO/pulls/$NUMBER/commits" --paginate --jq '
