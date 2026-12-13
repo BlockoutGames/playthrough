@@ -26,8 +26,12 @@ args.OPTIONS = {
 	{ name = "unit", description = "Run the unit level (with --integration or --e2e, those too)" },
 	{ name = "integration", description = "Run the integration level: one Studio server, no players" },
 	{ name = "e2e", description = "Run the end-to-end level: Studio sessions with players" },
-	{ name = "grep", value = "text", description = "Only tests whose full name contains the text" },
-	{ name = "grep-invert", value = "text", description = "Leave out tests whose full name contains the text" },
+	{ name = "grep", value = "text", description = "Only tests whose full name contains the text (a|b: either)" },
+	{
+		name = "grep-invert",
+		value = "text",
+		description = "Leave out tests whose full name contains the text (a|b: either)",
+	},
 	{ name = "test", value = "name", description = "Only the test with this exact full name" },
 	{ name = "last-failed", description = "Only the tests that failed in the last run" },
 	{

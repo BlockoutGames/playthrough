@@ -43,7 +43,7 @@ playthrough run --junit results.xml --json results.json
 | Option             | Default                       | Meaning                                                     |
 | ------------------ | ----------------------------- | ----------------------------------------------------------- |
 | `--grep <text>`    |                               | Only tests whose name contains the text.                   |
-| `--grep-invert <text>` |                           | Leave out tests whose name contains the text: `--grep-invert @slow` skips tests named with `@slow`. |
+| `--grep-invert <text>` |                           | Leave out tests whose name contains the text: `--grep-invert "@slow\|@perf"` skips tests named with either. `\|` separates alternatives in `--grep` too. |
 | `--test <name>`    |                               | Only the test with this exact full name, describe blocks first (`"shop › buys a sword"`). |
 | `--last-failed`    |                               | Only the tests that failed in the last run of the same kind, read from the report folder. A file that did not load runs whole. With no failures, nothing runs and the exit code is 0. |
 | `--only-changed[=<ref>]` |                         | Only the spec files changed since `HEAD` (or since where the branch left `<ref>`), those with a `require` that names a changed module, and those that hold a changed file's path ([Git](../tools/git.md#only-what-changed)). |

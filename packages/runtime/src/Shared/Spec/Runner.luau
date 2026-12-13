@@ -133,8 +133,16 @@ function Runner.selects(
 		return false
 	end
 	local name = string.lower(case.name)
-	return (grep == nil or string.find(name, string.lower(grep), 1, true) ~= nil)
-		and (grepInvert == nil or string.find(name, string.lower(grepInvert), 1, true) == nil)
+	-- `|` separates alternatives: "@slow|@perf" matches either.
+	local function matches(text: string): boolean
+		for _, part in string.split(string.lower(text), "|") do
+			if part ~= "" and string.find(name, part, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+	return (grep == nil or matches(grep)) and (grepInvert == nil or not matches(grepInvert))
 end
 
 local function newResult(case: Spec.TestCase): Protocol.TestResult
