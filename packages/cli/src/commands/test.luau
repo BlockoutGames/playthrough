@@ -9,6 +9,7 @@ local coverageReport = require("../coverage/report")
 local config = require("../project/config")
 local discover = require("../project/discover")
 local document = require("../report/document")
+local environment = require("../report/environment")
 local embedded = require("../embedded")
 local instances = require("../unit/instances")
 local opener = require("../util/opener")
@@ -38,6 +39,7 @@ return {
 	},
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
+		outputs.configure(settings)
 		local specs = discover.specs(settings.unit.specs, parsed.positional, "unit", settings.unit.ignore)
 		if #specs == 0 then
 			error(`no spec files (*.spec.luau, *.test.luau) in {settings.unit.specs} match`, 0)
@@ -94,7 +96,7 @@ return {
 				print(terminal.retryLine(file, attempt, total))
 			end,
 		}, function(result)
-			print(terminal.fileLine(result))
+			terminal.printFile(result)
 		end)
 		local elapsed = os.clock() - started
 		local updating = parsed.flags["update-snapshots"] == true
@@ -116,6 +118,11 @@ return {
 		local doc =
 			document.new("unit", results, elapsed, if measuring then prepared else nil, hits, settings.coverage.lines)
 		doc.coverageSite = coverageIndex
+		if doc.environment then
+			doc.environment.retries = settings.unit.retries
+			doc.environment.filter =
+				environment.filter(parsed.positional, args.text(parsed, "grep"), args.text(parsed, "test"))
+		end
 		local index = site.write(reportFolder, doc)
 		print(`\n  Report: {index} (open it with playthrough show-report)`)
 		opener.report(index, settings.report.open, code ~= 0)

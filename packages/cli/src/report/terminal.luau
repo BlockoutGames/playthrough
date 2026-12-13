@@ -1,13 +1,21 @@
 --!strict
 -- The terminal report: a line per spec file as it finishes, then each failure with its spec line,
--- steps, the failing client's screen and the game's errors, then the totals. Colour follows
--- NO_COLOR and FORCE_COLOR. The other formats are beside this one (junit.luau).
+-- steps, the failing client's screen and the game's errors, then the totals. [terminal] in
+-- playthrough.toml picks the style (list, dots, summary, quiet), colour, the slow mark and when
+-- logs print. The other formats are beside this one (junit.luau).
 
 local process = require("@lune/process")
 local stdio = require("@lune/stdio")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 
 local report = {}
+
+-- [terminal] settings; report.configure sets them for the run.
+local settings = { reporter = "list", color = "auto", slow = 5, logs = "on-failure" }
+
+function report.configure(terminal: { reporter: string, color: string, slow: number, logs: string })
+	settings = table.clone(terminal)
+end
 
 export type LogEntry = Protocol.LogEntry
 export type TestResult = Protocol.TestResult
@@ -16,6 +24,9 @@ export type Totals = { passed: number, failed: number, skipped: number, broken: 
 
 -- Read on each call, not once, so the environment at the time of printing decides.
 local function useColor(): boolean
+	if settings.color ~= "auto" then
+		return settings.color == "always"
+	end
 	return process.env.NO_COLOR == nil
 		and (process.env.FORCE_COLOR ~= nil or process.env.CI == nil or process.env.GITHUB_ACTIONS ~= nil)
 end
@@ -64,8 +75,37 @@ function report.totals(results: { FileResult }): Totals
 	return totals
 end
 
--- One line as a spec file finishes.
+local function logLines(logs: { LogEntry }?, by: string): { string }
+	local lines = {}
+	for _, entry in (logs or {}) :: { LogEntry } do
+		table.insert(lines, dim(`{by}[{entry.level}] [{entry.source}] {entry.message}`))
+	end
+	return lines
+end
+
+-- What prints as a spec file finishes: a line per test (list), a character per test (dots), or
+-- nothing (summary, quiet).
 function report.fileLine(file: FileResult): string
+	if settings.reporter == "summary" or settings.reporter == "quiet" then
+		return ""
+	end
+	if settings.reporter == "dots" then
+		local marks = { "  " }
+		if file.error then
+			table.insert(marks, paint("red", "✗"))
+		end
+		for _, test in file.tests do
+			table.insert(
+				marks,
+				if test.flaky
+					then paint("yellow", "·")
+					elseif test.status == "passed" then paint("green", "·")
+					elseif test.status == "failed" then paint("red", "✗")
+					else paint("yellow", "-")
+			)
+		end
+		return table.concat(marks)
+	end
 	local lines = {}
 	if file.error then
 		table.insert(lines, `  {paint("red", "✗")} {file.file} {dim("(did not run)")}`)
@@ -78,9 +118,25 @@ function report.fileLine(file: FileResult): string
 			else paint("yellow", "-")
 		local name = if test.status == "skipped" then dim(test.name) else test.name
 		local note = if test.flaky then " " .. paint("yellow", "flaky") else ""
+		if settings.slow > 0 and test.seconds >= settings.slow and test.status ~= "skipped" then
+			note ..= " " .. paint("yellow", "slow")
+		end
 		table.insert(lines, `  {mark} {dim(file.file .. " ›")} {name} {dim(`({seconds(test.seconds)})`)}{note}`)
+		if settings.logs == "always" then
+			for _, line in logLines(test.logs, "      ") do
+				table.insert(lines, line)
+			end
+		end
 	end
 	return table.concat(lines, "\n")
+end
+
+-- Prints what fileLine gives, when it gives anything.
+function report.printFile(file: FileResult)
+	local line = report.fileLine(file)
+	if line ~= "" then
+		print(line)
+	end
 end
 
 -- A line before a failed spec file runs again (--retries).
@@ -89,7 +145,7 @@ function report.retryLine(file: string, attempt: number, of: number): string
 end
 
 local function errorsDuring(logs: { LogEntry }?): string?
-	if not logs then
+	if not logs or settings.logs == "never" then
 		return nil
 	end
 	local lines = {}
@@ -108,7 +164,7 @@ end
 function report.summary(results: { FileResult }, elapsed: number): string
 	local out = {}
 	local number = 0
-	for _, file in results do
+	for _, file in (if settings.reporter == "quiet" then {} else results) :: { FileResult } do
 		if file.error then
 			number += 1
 			table.insert(out, "")

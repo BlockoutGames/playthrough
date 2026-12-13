@@ -13,39 +13,69 @@ adds the [coverage report](coverage.md) beside it, opened from the Coverage tab.
 
 ## What it shows
 
-**Tests.** Every spec file and its tests, with each test's status and time.
-- Filters for passed, failed, flaky and skipped tests, and a search box (press `/` to jump to it).
+The page has three tabs, Tests, Coverage and Insights, and a switch between end-to-end and unit
+runs when the folder holds both. **Download JSON** saves the run with its history; the theme
+button switches between the system's colours, light and dark.
+
+**The summary**, at the top of Tests and Insights:
+- The pass rate, the number of tests, failures, flaky tests and the run's time, each with its
+  change since the last run.
+- The split by status as a bar.
+- What changed since the last run: new failures, tests still failing and tests fixed, each a
+  link to those tests.
+
+**Tests.**
+- A tree of the spec folders and files with their test and failure counts. Click one to see
+  only its tests.
+- Filters for failed, flaky, passed and skipped tests, and for new failures and fixed tests.
+- A search over test names, error messages and logs.
+- Grouping by file, by describe block, or none, and sorting by run order, failures first,
+  slowest first or name.
+- Each test shows its last 10 results as a strip, and is marked when it is a new failure, still
+  failing, fixed, flaky, retried or traced.
 - A spec file that did not run shows why: it timed out, failed to load, or Studio quit.
-- A file that ran more than once with `--retries` says so.
 
 Click a test to see:
-- **The error**, with the spec line it came from.
+- **The error.** When the message has both, expected and received are shown one above the other,
+  with the part that differs marked. Snapshot mismatches show their diff, and the stack is listed
+  frame by frame.
+- **The source** around the failing line, as it was when the run ended, and an **Open in
+  editor** link (VS Code).
+- **Copy the command to run it again**: `playthrough run "<file>" --test "<name>"`, or
+  `playthrough test` for a unit test.
+- **Attempts**, with `--retries`: what each earlier attempt did, with its error.
 - **The player's screen** when it failed, as text.
 - **The trace**, when the test was traced (`--trace` or `trace = true` in its spec): each command
   the test sent. Step through them with the buttons or the arrow keys, and see the player's
   screen after each one. The failed command opens first.
-- **Steps**, each with its time drawn as a bar.
-- **Errors and warnings the game logged** during the test, from the server and from each client.
-- **Its last runs**, as a strip of results from the history.
+- **Steps** as a waterfall: each step's bar starts where the one before it ended.
+- **What the game logged** during the test, from the server and each client, with filters for
+  errors, warnings and the source, and a search.
+- **History**: its result in each kept run; when a failing test first failed and how many runs
+  in a row it has failed; how often it was unstable (flaky, or the opposite of its run before);
+  and its time per run.
 
-**Coverage**, with `--coverage`.
-- Lines, functions and branches for the whole run.
-- Every measured file, worst first.
-- Each file's source, with how many times each line ran, missed lines in red, every function's
-  calls, and the lines where a branch was never taken.
+**Coverage**, with `--coverage`: opens the [coverage report](coverage.md).
 
-**Insights**, from the history of the last 30 runs.
-- **Tests per run:** a bar for each run, split by status.
-- **Time per run.**
-- **Flakiest tests:** tests that passed only after a retry, or switched between passing and
-  failing across runs.
-- **Slowest tests** in this run, with their average time over recent runs.
-- **Slowest spec files.**
+**Insights**, from the history of the last 30 runs:
+- **Failures by error:** failures whose first lines match once numbers and paths are taken out
+  are one group, so 20 tests failing the same way show as one line.
+- **Trends:** the pass rate, the tests per run by status, and the time per run. Hover over or
+  tab to a run to see its numbers; each chart can also be shown as a table.
+- **Flaky tests:** the tests that passed only on a retry in this run, and those that changed
+  between passing and failing across the kept runs, with how often.
+- **Slowest tests**, against their average time in earlier runs, and **slowest spec files**.
+- **Compare with an earlier run:** pick any kept run to see the totals then and now, and the
+  tests added, removed, newly failing, fixed, and much slower or faster.
+- **Environment:** when and how long the run took, the shards merged, Playthrough's and Lune's
+  versions, the system, the commit and branch, and the CI job.
 
-Each chart can also be shown as a table, and you can hover over or tab to a run to see its numbers.
+**Keyboard:** `/` searches, `j` and `k` move to the next and previous test, `f` shows only the
+failures, `Esc` goes back to the list, and `?` lists the shortcuts.
 
-The address keeps the view, the filter and the open test, so a link opens the report where you
-left it.
+The address keeps the view, the filters, the search, the grouping, the sort and the open test,
+so a link opens the report where you left it. The page prints without its controls, and follows
+the system's reduced motion setting.
 
 ## End-to-end and unit together
 

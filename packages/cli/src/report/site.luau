@@ -57,10 +57,24 @@ function site.history(folder: string): history.History
 	return history.read(if ok then value else nil)
 end
 
+-- [report] history and title; outputs.configure sets them for the run.
+local keep: number? = nil
+local title: string? = nil
+
+function site.configure(report: { history: number, title: string? })
+	keep = report.history
+	title = report.title
+end
+
 -- Writes index.html from what the folder holds; returns its path.
 function site.render(folder: string): string
 	local index = paths.join(folder, "index.html")
-	fs.writeFile(index, page.html(site.project(), site.runs(folder), site.history(folder)))
+	-- trace.html is written beside the report (report/trace.luau); link it only when it is there.
+	local traceFile = if fs.isFile(paths.join(folder, "trace.html")) then "trace.html" else nil
+	fs.writeFile(
+		index,
+		page.html(title or site.project(), site.runs(folder), site.history(folder), { traceFile = traceFile })
+	)
 	return index
 end
 
@@ -72,7 +86,7 @@ function site.write(folder: string, doc: document.Document): string
 	end
 	fs.writeFile(paths.join(data, `{doc.kind}.json`), serde.encode("json", doc))
 	local past = site.history(folder)
-	history.add(past, doc.kind, history.entry(doc.startedAt, doc.seconds, doc.results))
+	history.add(past, doc.kind, history.entry(doc.startedAt, doc.seconds, doc.results), keep)
 	fs.writeFile(site.historyFile(folder), serde.encode("json", past))
 	return site.render(folder)
 end

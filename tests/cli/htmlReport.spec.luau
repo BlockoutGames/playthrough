@@ -136,7 +136,7 @@ return Playthrough.spec(function()
 			doc.results[1].tests[1].name = "</script><script>alert(1)</script>"
 			local html = page.html("Game", { unit = doc }, {})
 			local _, closings = string.gsub(html, "</script>", "")
-			expect(closings).toBe(2) -- the data's tag and the app's, nothing from the name
+			expect(closings).toBe(3) -- the theme, the data and the app, nothing from the name
 			expect(html).toContain("\\u003c/script>")
 		end)
 
@@ -152,7 +152,7 @@ return Playthrough.spec(function()
 			expect(data.runs.unit.coverage.percent).toBeCloseTo(33.33, 1)
 			expect(data.runs.unit.coverage.files[1].counts).toEqual({ { 1, 1 }, { 2, 0 }, { 3, 0 } })
 			expect(data.runs["end-to-end"].coverage).toBeNil()
-			expect(#data.history.unit).toBe(1)
+			expect(#data.history.unit.runs).toBe(1)
 		end)
 	end)
 

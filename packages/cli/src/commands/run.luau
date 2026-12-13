@@ -14,6 +14,7 @@ local config = require("../project/config")
 local coverageReport = require("../coverage/report")
 local discover = require("../project/discover")
 local document = require("../report/document")
+local environment = require("../report/environment")
 local outputs = require("../report/outputs")
 local opener = require("../util/opener")
 local paths = require("../util/paths")
@@ -53,6 +54,7 @@ return {
 	},
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
+		outputs.configure(settings)
 		local workers = args.integer(parsed, "workers", settings.run.workers, 1, 8)
 		local timeout = args.integer(parsed, "timeout", settings.run.timeout, 10, 86400)
 		local retries = args.integer(parsed, "retries", settings.run.retries, 0, 5)
@@ -224,7 +226,7 @@ return {
 					until not attempts.failed(result) or #tries > retries
 					local result = attempts.combine(tries)
 					table.insert(results, result)
-					print(terminal.fileLine(result))
+					terminal.printFile(result)
 				end
 				remaining -= 1
 			end)
@@ -270,6 +272,12 @@ return {
 			settings.coverage.lines
 		)
 		doc.coverageSite = coverageIndex
+		if doc.environment then
+			doc.environment.workers = workers
+			doc.environment.retries = retries
+			doc.environment.shard = shard
+			doc.environment.filter = environment.filter(parsed.positional, grep, args.text(parsed, "test"))
+		end
 		local index = site.write(reportFolder, doc)
 		print(`\n  Report: {index} (open it with playthrough show-report)`)
 		opener.report(index, settings.report.open, code ~= 0)

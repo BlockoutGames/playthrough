@@ -1,10 +1,12 @@
 --!strict
 -- The HTML report (index.html in the report folder): one self-contained page with the data in it,
--- so it opens straight from disk, works offline and can be passed around as one file. A small
--- script draws three views from the data: the tests, with each test's error, screen, steps,
--- trace and logs; the coverage, with each file's source; and insights from the run history:
--- the trend, the flakiest tests and the slowest.
+-- so it opens straight from disk, works offline and can be passed around as one file. Its script
+-- (app.luau) draws three views from the data: the tests, with each test's error, source, attempts,
+-- trace, steps, logs and history; the coverage, when no coverage site was written; and insights:
+-- what changed since the last run, failures grouped by error, trends, flaky and slow tests, a
+-- comparison with any kept run, and the environment.
 
+local process = require("@lune/process")
 local serde = require("@lune/serde")
 local document = require("./document")
 local history = require("./history")
@@ -13,9 +15,15 @@ local icon = require("../util/icon")
 local page = {}
 
 export type Runs = { [string]: document.Document }
+export type Options = {
+	traceFile: string?, -- the trace page beside the report, when there is one
+	root: string?, -- the project's folder, for links that open a file in an editor
+	generatedAt: number?,
+}
 
 -- What the page needs of a document's coverage: the totals and, per file, the source with each
--- statement line's count, the functions and the `if` arms.
+-- statement line's count, the functions and the `if` arms. With a coverage site beside the
+-- report, the site shows the files, so the page keeps only the totals.
 local function coverageView(doc: document.Document): any
 	local result = document.summary(doc)
 	local coverage = doc.coverage
@@ -23,23 +31,25 @@ local function coverageView(doc: document.Document): any
 		return nil
 	end
 	local files = {}
-	for _, file in result.files do
-		local counts = {}
-		for _, line in file.lines do
-			table.insert(counts, { line, file.hits[line] or 0 })
+	if not doc.coverageSite then
+		for _, file in result.files do
+			local counts = {}
+			for _, line in file.lines do
+				table.insert(counts, { line, file.hits[line] or 0 })
+			end
+			table.insert(files, {
+				file = file.file,
+				percent = file.percent,
+				covered = file.covered,
+				total = file.total,
+				functions = file.functions,
+				functionsCovered = file.functionsCovered,
+				branches = file.branches,
+				branchesCovered = file.branchesCovered,
+				counts = counts,
+				source = coverage.sources[file.file] or "",
+			})
 		end
-		table.insert(files, {
-			file = file.file,
-			percent = file.percent,
-			covered = file.covered,
-			total = file.total,
-			functions = file.functions,
-			functionsCovered = file.functionsCovered,
-			branches = file.branches,
-			branchesCovered = file.branchesCovered,
-			counts = counts,
-			source = coverage.sources[file.file] or "",
-		})
 	end
 	return {
 		percent = result.percent,
@@ -54,9 +64,70 @@ local function coverageView(doc: document.Document): any
 	}
 end
 
--- The page for the latest run of each kind, with their history. `project` names the page.
-function page.html(project: string, runs: Runs, past: history.History): string
-	local model = { project = project, runs = {}, history = {} }
+local CODES = { passed = "p", failed = "f", flaky = "k", skipped = "s" }
+
+export type CompactRun = {
+	at: number,
+	seconds: number,
+	passed: number,
+	failed: number,
+	flaky: number,
+	skipped: number,
+	broken: number,
+	s: string, -- a letter per id: p passed, f failed, k flaky, s skipped, "." not in this run
+	d: { number }, -- each test's time in milliseconds, 0 when it was not in the run
+}
+export type CompactHistory = { ids: { string }, runs: { CompactRun } }
+
+-- A kind's history as the page carries it: each test's id once, and per run one letter and one
+-- time per id, so 30 runs of 2,000 tests stay a few hundred kilobytes.
+function page.compact(runs: { history.Entry }): CompactHistory
+	local ids, seen = {}, {}
+	for _, run in runs do
+		for id in run.tests do
+			if not seen[id] then
+				seen[id] = true
+				table.insert(ids, id)
+			end
+		end
+	end
+	table.sort(ids)
+	local out = {}
+	for _, run in runs do
+		local letters, times = table.create(#ids, "."), table.create(#ids, 0)
+		for index, id in ids do
+			local test = run.tests[id]
+			if test then
+				letters[index] = CODES[test.status] or "s"
+				times[index] = math.floor((tonumber(test.seconds) or 0) * 1000 + 0.5)
+			end
+		end
+		table.insert(out, {
+			at = run.at,
+			seconds = run.seconds,
+			passed = run.passed,
+			failed = run.failed,
+			flaky = run.flaky,
+			skipped = run.skipped,
+			broken = run.broken,
+			s = table.concat(letters),
+			d = times,
+		})
+	end
+	return { ids = ids, runs = out }
+end
+
+-- Everything the page shows, as one table.
+function page.model(project: string, runs: Runs, past: history.History, options: Options?): any
+	local settings: Options = options or {}
+	local model = {
+		project = project,
+		root = settings.root or (string.gsub(process.cwd, "\\", "/")),
+		generatedAt = settings.generatedAt or os.time(),
+		traceFile = settings.traceFile,
+		runs = {},
+		history = {},
+	}
 	for kind, doc in runs do
 		model.runs[kind] = {
 			kind = doc.kind,
@@ -65,36 +136,71 @@ function page.html(project: string, runs: Runs, past: history.History): string
 			shards = doc.shards,
 			results = doc.results,
 			coverage = coverageView(doc),
+			coverageSite = doc.coverageSite,
+			snippets = doc.snippets,
+			environment = doc.environment,
 		}
-		model.history[kind] = past[kind] or {}
+		model.history[kind] = page.compact(past[kind] or {})
 	end
+	return model
+end
+
+-- The page for the latest run of each kind, with their history. `project` names the page.
+function page.html(project: string, runs: Runs, past: history.History, options: Options?): string
 	-- "<" never reaches the page raw, so no text in the data can close the script tag.
-	local data = string.gsub(serde.encode("json", model), "<", "\\u003c")
+	local data = string.gsub(serde.encode("json", page.model(project, runs, past, options)), "<", "\\u003c")
 	return table.concat({
 		"<!DOCTYPE html>",
 		'<html lang="en"><head><meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
 		icon.link,
 		"<title>Playthrough report</title>",
-		`<style>{page.STYLE}</style></head><body>`,
+		-- The chosen theme applies before the page draws, so it never flashes the other one.
+		'<script>try{var t=localStorage.getItem("playthrough-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>',
+		`<style>{page.STYLE}{page.REPORT_STYLE}</style></head><body>`,
 		'<div id="app"><p class="loading">Loading the report…</p></div>',
 		'<div id="tip" role="tooltip" hidden></div>',
+		'<div id="live" class="sr-only" aria-live="polite"></div>',
+		page.HELP,
 		`<script id="playthrough-data" type="application/json">{data}</script>`,
 		`<script>{page.SCRIPT}</script>`,
 		"</body></html>",
 	}, "\n")
 end
 
-page.STYLE = [==[
-:root { color-scheme: light dark;
+page.HELP = table.concat({
+	'<div id="help" class="overlay" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">',
+	'<div class="dialog-head"><h2 id="help-title">Keyboard shortcuts</h2><button type="button" class="small" data-close>Close <kbd>Esc</kbd></button></div>',
+	'<table class="list keys"><tbody>',
+	"<tr><td><kbd>/</kbd></td><td>Search the tests, or the logs of the open test</td></tr>",
+	"<tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>Next and previous test, in the list or in a test</td></tr>",
+	"<tr><td><kbd>f</kbd></td><td>Show only the failures, or everything again</td></tr>",
+	"<tr><td><kbd>Esc</kbd></td><td>Back from a test to the list; leave a search box; close this</td></tr>",
+	"<tr><td><kbd>?</kbd></td><td>Show or hide these shortcuts</td></tr>",
+	"<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Along a trend chart, when it has focus</td></tr>",
+	"<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Through a trace's commands</td></tr>",
+	"</tbody></table></div></div>",
+})
+
+-- The colours of each theme. Dark follows the system unless the page sets data-theme (the
+-- report's theme button does), so both are written twice: for the system and for the choice.
+local LIGHT = [[
   --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --panel: #f6f8fa; --accent: #0969da;
   --good-text: #1a7f37; --flaky-text: #9a6700; --bad-text: #cf222e; --skip-text: #656d76;
   --good: #0aac23; --flaky: #fbb315; --bad: #dc3c3d; --skip: #b1b8c0; --series: #257de0;
-  --hit: #dafbe1; --miss: #ffebe9; --badbg: #ffebe9; --surface: #ffffff; }
-@media (prefers-color-scheme: dark) { :root {
+  --hit: #dafbe1; --miss: #ffebe9; --badbg: #ffebe9; --goodbg: #dafbe1; --surface: #ffffff;]]
+local DARK = [[
   --bg: #0d1117; --fg: #e6edf3; --muted: #8d96a0; --line: #30363d; --panel: #161b22; --accent: #4493f8;
   --good-text: #3fb950; --flaky-text: #d29922; --bad-text: #f85149; --skip-text: #8d96a0;
-  --skip: #59636e; --series: #338ced; --hit: #12261e; --miss: #2d1214; --badbg: #2d1214; --surface: #0d1117; } }
+  --skip: #59636e; --series: #338ced; --hit: #12261e; --miss: #2d1214; --badbg: #2d1214; --goodbg: #12261e; --surface: #0d1117;]]
+
+page.STYLE = table.concat({
+	`:root \{ color-scheme: light dark;{LIGHT} }`,
+	":root[data-theme=light] { color-scheme: light; }",
+	`@media (prefers-color-scheme: dark) \{ :root:not([data-theme=light]) \{{DARK} } }`,
+	`:root[data-theme=dark] \{ color-scheme: dark;{DARK} }`,
+	"",
+}, "\n") .. [==[
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
@@ -174,432 +280,176 @@ tr.hit { background: var(--hit); } tr.miss { background: var(--miss); }
 .back { display: inline-block; margin: 0 0 4px; }
 ]==]
 
-page.SCRIPT = [==[
-(function () {
-"use strict";
-var DATA = JSON.parse(document.getElementById("playthrough-data").textContent);
-var KINDS = Object.keys(DATA.runs).sort();
-var LABEL = { "end-to-end": "End-to-end", unit: "Unit" };
-var STATUS = {
-  passed: { icon: "✓", label: "Passed" },
-  failed: { icon: "✗", label: "Failed" },
-  flaky: { icon: "↻", label: "Flaky" },
-  skipped: { icon: "–", label: "Skipped" }
-};
-var app = document.getElementById("app");
-var tip = document.getElementById("tip");
+page.SCRIPT = require("./app")
 
-function esc(value) {
-  return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
-    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-  });
-}
-function list(value) { return Array.isArray(value) ? value : []; }
-function dur(s) {
-  s = s || 0;
-  if (s < 1) return Math.round(s * 1000) + "ms";
-  if (s < 60) return s.toFixed(1) + "s";
-  var m = Math.floor(s / 60), r = Math.round(s - m * 60);
-  return m + "m " + (r < 10 ? "0" : "") + r + "s";
-}
-function when(t) { return new Date(t * 1000).toLocaleString(); }
-function day(t) { var d = new Date(t * 1000); return (d.getMonth() + 1) + "/" + d.getDate(); }
-// Rounded as the terminal rounds, except that nothing short of everything shows as 100%.
-function pct(n) { var r = Math.round(n * 10) / 10; if (r >= 100 && n < 100) r = 99.9; return r.toFixed(1) + "%"; }
-function grade(p) { return p >= 90 ? "good" : p >= 60 ? "fair" : "poor"; }
-function statusOf(t) { return t.flaky ? "flaky" : t.status; }
-function icon(status) {
-  var s = STATUS[status];
-  return '<span class="icon ' + status + '" role="img" aria-label="' + s.label + '" title="' + s.label + '">' + s.icon + "</span>";
-}
-function badge(status) {
-  var s = STATUS[status];
-  return '<span class="status ' + status + '"><span aria-hidden="true">' + s.icon + "</span> " + s.label + "</span>";
-}
-function section(title, body) { return "<h3>" + esc(title) + "</h3>" + body; }
-function firstLine(text) { return String(text || "").split("\n")[0]; }
+-- What only the report page uses (the coverage site shares STYLE, not this).
+page.REPORT_STYLE = [==[
+main { max-width: 1480px; }
+main:focus { outline: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip { position: absolute; left: 8px; top: -40px; padding: 6px 12px; background: var(--fg); color: var(--bg); border-radius: 6px; z-index: 20; }
+.skip:focus { top: 8px; }
+header .tools { display: flex; gap: 6px; margin-left: auto; }
+button.small, a.button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; font: inherit; font-size: 13px; text-decoration: none; }
+button.small:hover, a.button:hover { background: var(--panel); text-decoration: none; }
+kbd { font: 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace; padding: 2px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--panel); color: var(--fg); }
+select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
+.field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.small { font-size: 12px; }
+h4 { font-size: 13px; margin: 18px 0 6px; color: var(--muted); font-weight: 600; }
+.block { margin: 28px 0; }
+.block-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 8px; }
+.block-head h3 { margin: 0; flex: 1; }
+.empty { padding: 20px 24px; text-align: left; line-height: 1.6; }
+.empty.first { margin: 48px auto; max-width: 640px; }
 
-// The view lives in the address, so each view can be linked to and Back works.
-function readState() {
-  var p = new URLSearchParams(location.hash.slice(1));
-  var kind = p.get("kind");
-  if (KINDS.indexOf(kind) < 0) kind = KINDS[0];
-  return { kind: kind, view: p.get("view") || "tests", status: p.get("s") || "all", q: p.get("q") || "", test: p.get("test"), file: p.get("file") };
-}
-function link(changes) {
-  var s = Object.assign(readState(), changes);
-  var p = new URLSearchParams();
-  p.set("kind", s.kind);
-  if (s.view !== "tests") p.set("view", s.view);
-  if (s.status !== "all") p.set("s", s.status);
-  if (s.q) p.set("q", s.q);
-  if (s.test) p.set("test", s.test);
-  if (s.file) p.set("file", s.file);
-  return "#" + p.toString();
-}
+/* The run's summary: the pass rate, the counts with their change, the split by status. */
+.overview { border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin: 0 0 20px; background: var(--surface); }
+.overview-top { display: flex; flex-wrap: wrap; gap: 16px 40px; align-items: flex-end; }
+.hero .label, .tile .label { color: var(--muted); font-size: 12px; }
+.hero .value { font-size: 48px; font-weight: 600; line-height: 1.1; }
+.hero .sub, .tile .sub { font-size: 12px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 12px 32px; }
+.tile .value { font-size: 24px; font-weight: 600; line-height: 1.2; }
+.delta { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.delta.good { color: var(--good-text); } .delta.bad { color: var(--bad-text); } .delta.same { color: var(--muted); font-weight: 400; }
+.seg { display: flex; gap: 2px; height: 10px; margin: 16px 0 8px; border-radius: 999px; overflow: hidden; }
+.seg > span { display: block; min-width: 3px; }
+.seg .passed, .seg-legend .passed .swatch { background: var(--good); } .seg .failed, .seg-legend .failed .swatch { background: var(--bad); }
+.seg .flaky, .seg-legend .flaky .swatch { background: var(--flaky); } .seg .skipped, .seg-legend .skipped .swatch { background: var(--skip); }
+.seg-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; }
+.seg-legend .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.changes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; font-size: 13px; }
+.changes .chip { padding: 2px 10px; }
 
-function totals(run) {
-  var t = { all: 0, passed: 0, failed: 0, flaky: 0, skipped: 0, broken: 0 };
-  run.results.forEach(function (f) {
-    if (f.error) t.broken++;
-    list(f.tests).forEach(function (x) { t.all++; t[statusOf(x)]++; });
-  });
-  return t;
-}
+/* The tests: a file tree beside the list. */
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; align-items: start; }
+.side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 0; }
+.aside-title { font-size: 12px; color: var(--muted); margin: 0 12px 6px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.tree-list { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.tree-list a { display: flex; gap: 6px; align-items: baseline; padding: 2px 10px 2px calc(12px + var(--d) * 14px); color: var(--fg); }
+.tree-list a:hover { background: var(--panel); text-decoration: none; }
+.tree-list a[aria-current] { background: var(--panel); box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+.tree-list a.folder .label { color: var(--muted); }
+.tree-list .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-list .n { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.tree-list .bad { color: var(--bad-text); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 8px; }
+.toolbar.small-gap { gap: 6px 8px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 3px 10px; font-size: 13px; }
+.chip:hover { text-decoration: none; background: var(--panel); }
+.toolbar input[type=search] { min-width: 220px; max-width: 360px; }
+.toolbar .buttons { display: inline-flex; gap: 6px; }
+.count { margin: 0 0 8px; font-size: 12px; }
+details.file > summary .time { margin-left: auto; }
+a.test { flex-wrap: wrap; row-gap: 2px; }
+a.test .name { min-width: 0; }
+a.test .path { color: var(--muted); }
+a.test .where { display: block; color: var(--muted); font-size: 12px; }
+a.test:focus-visible { outline-offset: -2px; }
+.pill { white-space: nowrap; align-self: center; }
+.meta .pill { margin-right: 4px; }
+.pill.good { color: var(--good-text); } .pill.muted { color: var(--muted); }
+.mini { display: inline-flex; gap: 1px; align-self: center; }
+.mini i { display: block; width: 5px; height: 14px; border-radius: 1px; background: var(--skip); }
+.mini i.passed { background: var(--good); } .mini i.failed { background: var(--bad); } .mini i.flaky { background: var(--flaky); }
+.mini i.missing { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+details.desc { margin: 0; }
+details.desc > summary { cursor: pointer; padding: 4px 12px 4px calc(16px + var(--d) * 16px); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; }
+details.desc a.test { padding-left: calc(28px + var(--d) * 16px); }
+details.desc details.desc a.test { padding-left: calc(44px + var(--d) * 16px); }
+.flat { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.flat a.test:first-child { border-top: 0; }
+.more { margin: 10px 0; }
+.broken { margin: 0 0 12px; }
 
-function header(state, run) {
-  var t = totals(run);
-  var kinds = KINDS.length > 1 ? '<nav class="kinds" aria-label="Kind of tests">' + KINDS.map(function (k) {
-    return '<a href="' + link({ kind: k, test: null, file: null }) + '"' + (k === state.kind ? ' aria-current="page"' : "") + ">" + esc(LABEL[k] || k) + "</a>";
-  }).join("") + "</nav>" : "";
-  var views = [["tests", "Tests"]];
-  if (run.coverage) views.push(["coverage", "Coverage"]);
-  views.push(["insights", "Insights"]);
-  var nav = '<nav class="views" aria-label="Views">' + views.map(function (v) {
-    // A run with a coverage report opens it: its pages are beside this one.
-    var href = v[0] === "coverage" && run.coverageSite ? esc(run.coverageSite) : link({ view: v[0], test: null, file: null });
-    return '<a href="' + href + '"' + (state.view === v[0] ? ' aria-current="page"' : "") + ">" + v[1] + "</a>";
-  }).join("") + "</nav>";
-  var verdict = t.failed + t.broken > 0 ? '<span class="status failed">' + (t.failed + t.broken) + " failed</span>" : '<span class="status passed">All passed</span>';
-  var icon = document.querySelector('link[rel="icon"]');
-  return "<header><div class=\"top\"><h1>" + (icon ? '<img class="logo" src="' + icon.href + '" alt="">' : "") + esc(DATA.project) + ' <span class="muted">· ' + esc(LABEL[state.kind] || state.kind) + " tests</span></h1>" + kinds + "</div>" +
-    '<div class="meta">' + verdict + ' <span class="muted">· ' + esc(when(run.startedAt)) + " · took " + dur(run.seconds) +
-    (run.shards > 1 ? " · " + run.shards + " shards merged" : "") + " · " + t.all + " tests in " + run.results.length + " files</span></div>" + nav + "</header>";
-}
+/* One test. */
+.detail-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; justify-content: space-between; }
+.pager { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.crumbs { font-size: 13px; margin-top: 8px; }
+.test-title { margin-top: 2px; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; align-items: center; }
+a.editor { font-size: 13px; margin-left: 8px; }
+.actions a.editor { margin-left: 0; display: inline-flex; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--fg); }
+.diff { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 8px; overflow: hidden; }
+.diff-label { padding: 4px 10px; font-size: 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.diff-row { display: grid; grid-template-columns: 18px 76px minmax(0, 1fr); gap: 4px; padding: 4px 10px; align-items: baseline; }
+.diff-row code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-row .key { font-size: 12px; font-weight: 600; }
+.diff-row.exp .sign, .diff-row.exp .key { color: var(--good-text); } .diff-row.rec .sign, .diff-row.rec .key { color: var(--bad-text); }
+mark { color: inherit; border-radius: 2px; padding: 0 1px; }
+mark.del { background: var(--goodbg); box-shadow: inset 0 -2px 0 var(--good-text); } mark.ins { background: var(--badbg); box-shadow: inset 0 -2px 0 var(--bad-text); }
+.snapdiff { margin: 0 0 8px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.snapdiff pre { border-radius: 0; }
+.snapdiff .del { color: var(--good-text); } .snapdiff .ins { color: var(--bad-text); }
+.source-head { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 4px; }
+.code-wrap { border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+table.snippet tr.here { background: var(--badbg); box-shadow: inset 3px 0 0 var(--bad-text); }
+details.stack { margin-top: 12px; } details.stack > summary { cursor: pointer; font-weight: 600; }
+ol.frames { margin: 6px 0 0; padding-left: 24px; } ol.frames li { margin: 4px 0; } ol.frames details { margin: 4px 0; }
+ol.attempts { margin: 0; padding-left: 20px; } ol.attempts li { margin: 6px 0; }
+ul.plain { list-style: none; margin: 0; padding: 0; } ul.plain li { padding: 3px 0; }
+ul.notes { margin: 10px 0 0; padding-left: 20px; } ul.notes li { margin: 2px 0; }
+.strip .cell { cursor: default; } .strip .cell.missing { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.strip .cell.now { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--fg); }
+.waterfall { display: grid; gap: 2px; }
+.wf-row { display: grid; grid-template-columns: minmax(120px, 30%) minmax(0, 1fr) 64px; gap: 10px; align-items: center; font-size: 13px; }
+.wf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-track { position: relative; height: 18px; border-left: 1px solid var(--line); }
+.wf-bar { position: absolute; top: 4px; height: 10px; min-width: 3px; background: var(--series); border-radius: 2px; }
+.wf-bar:hover, .wf-bar:focus { outline: 2px solid var(--fg); outline-offset: 1px; }
+.wf-row .time { text-align: right; }
+.wf-axis .wf-track { border-left: 0; border-top: 1px solid var(--line); height: 16px; }
+.wf-axis .wf-track span { position: absolute; top: 0; font-size: 11px; color: var(--muted); }
+.wf-axis .wf-track span:nth-child(2) { transform: translateX(-50%); }
+ul.logs li { display: block; }
+ul.logs li pre { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lv { font-size: 12px; font-weight: 600; } .lv.error { color: var(--bad-text); } .lv.warning { color: var(--flaky-text); }
 
-function search(state, placeholder) {
-  return '<input type="search" data-search placeholder="' + placeholder + '" aria-label="' + placeholder + '" value="' + esc(state.q) + '">';
-}
+/* Insights. */
+.legend span span::before { content: none; }
+.chart path.line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: var(--series); stroke: var(--surface); stroke-width: 2; }
+.chart .cross { stroke: var(--muted); stroke-width: 1; }
+.chart text.label { fill: var(--fg); font-weight: 600; }
+.chart .hitarea:focus { outline: none; stroke: var(--accent); stroke-width: 1; }
+details.group { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 8px; padding: 0 12px; }
+details.group > summary { cursor: pointer; padding: 8px 0; display: flex; gap: 10px; align-items: baseline; }
+details.group pre { margin: 0 0 8px; } details.group ul { margin: 0 0 10px; }
+.count-badge { min-width: 28px; text-align: center; padding: 0 6px; border-radius: 999px; background: var(--badbg); color: var(--bad-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+code.sig { overflow-wrap: anywhere; }
+th.barcol, td.barcol { width: 22%; } td.barcol .hbar { height: 8px; }
+dl.env { display: grid; grid-template-columns: max-content 1fr; gap: 6px 24px; margin: 0; }
+dl.env dt { color: var(--muted); } dl.env dd { margin: 0; overflow-wrap: anywhere; }
 
-function testsView(state, run) {
-  var t = totals(run);
-  var chips = ["all", "passed", "failed", "flaky", "skipped"].map(function (s) {
-    var n = s === "all" ? t.all : t[s] + (s === "failed" ? t.broken : 0);
-    var label = s === "all" ? "All" : '<span aria-hidden="true">' + STATUS[s].icon + "</span> " + STATUS[s].label;
-    return '<a class="chip ' + s + '" href="' + link({ status: s }) + '"' + (state.status === s ? ' aria-current="true"' : "") + ">" + label + " <b>" + n + "</b></a>";
-  }).join("");
-  var q = state.q.toLowerCase();
-  var matches = function (text) { return !q || text.toLowerCase().indexOf(q) >= 0; };
-  var cards = run.results.map(function (f, fi) {
-    var tests = list(f.tests).map(function (x, ti) { return { x: x, ti: ti }; }).filter(function (o) {
-      return (state.status === "all" || statusOf(o.x) === state.status) && matches(f.file + " " + o.x.name);
-    });
-    var broken = f.error && (state.status === "all" || state.status === "failed") && matches(f.file);
-    if (!tests.length && !broken) return "";
-    var counts = {};
-    list(f.tests).forEach(function (x) { var s = statusOf(x); counts[s] = (counts[s] || 0) + 1; });
-    var summary = ["passed", "flaky", "failed", "skipped"].filter(function (s) { return counts[s]; }).map(function (s) {
-      return '<span class="status ' + s + '"><span aria-hidden="true">' + STATUS[s].icon + "</span> " + counts[s] + ' <span class="muted">' + STATUS[s].label.toLowerCase() + "</span></span>";
-    }).join(" ");
-    var rows = tests.map(function (o) {
-      var s = statusOf(o.x);
-      return '<a class="test" href="' + link({ test: fi + "." + o.ti }) + '">' + icon(s) + '<span class="name">' + esc(o.x.name) +
-        (o.x.status === "failed" && o.x.error ? '<span class="why">' + esc(firstLine(o.x.error)) + "</span>" : "") + "</span>" +
-        (s === "flaky" ? '<span class="pill flaky">flaky</span>' : "") + (o.x.trace ? '<span class="pill">trace</span>' : "") +
-        '<span class="time">' + dur(o.x.seconds) + "</span></a>";
-    }).join("");
-    return '<details class="file" open><summary><span class="name">' + esc(f.file) + "</span>" + summary +
-      (f.attempts ? '<span class="pill flaky">ran ' + f.attempts + " times</span>" : "") + '<span class="time">' + dur(f.seconds) + "</span></summary>" +
-      (f.error ? '<pre class="error">' + esc(f.error) + "</pre>" : "") + rows + "</details>";
-  }).join("");
-  return '<div class="bar-row">' + chips + search(state, "Search tests") + "</div>" +
-    (cards || '<div class="empty">No test matches.</div>');
-}
+/* The shortcuts. */
+.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px; }
+.overlay[hidden] { display: none; }
+.dialog { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; max-width: 560px; width: 100%; box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dialog-head h2 { margin: 0; }
+table.keys td:first-child { white-space: nowrap; width: 1%; }
 
-function strip(runs, id) {
-  var seen = runs.filter(function (r) { return r.tests && r.tests[id]; });
-  if (seen.length < 2) return "";
-  var passed = seen.filter(function (r) { return r.tests[id].status !== "failed"; }).length;
-  return section("Last " + seen.length + " runs", '<div class="strip">' + seen.map(function (r) {
-    var x = r.tests[id], s = STATUS[x.status] || STATUS.skipped;
-    return '<span class="cell ' + esc(x.status) + '" title="' + esc(when(r.at) + ": " + s.label + ", " + dur(x.seconds)) + '">' + s.icon + "</span>";
-  }).join("") + '</div><p class="muted">Passed ' + passed + " of " + seen.length + " runs.</p>");
+@media (max-width: 900px) {
+  header, main { padding-left: 16px; padding-right: 16px; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .block { overflow-x: auto; }
+  .side { position: static; max-height: 220px; }
+  .toolbar input[type=search] { min-width: 0; max-width: none; width: 100%; flex-basis: 100%; }
+  .wf-row { grid-template-columns: minmax(80px, 34%) minmax(0, 1fr) 52px; }
+  .hero .value { font-size: 40px; }
+  header .tools { margin-left: 0; }
+  a.test .mini { display: none; }
 }
-
-function stepsTable(steps) {
-  var max = Math.max.apply(null, steps.map(function (s) { return s.seconds; })) || 1;
-  return '<table class="steps"><tbody>' + steps.map(function (s) {
-    return "<tr><td>" + esc(s.name) + '</td><td class="barcell"><span class="hbar" style="width:' + Math.max(0.5, s.seconds / max * 100).toFixed(1) +
-      '%"></span></td><td class="num">' + dur(s.seconds) + "</td></tr>";
-  }).join("") + "</tbody></table>";
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+@media print {
+  header nav.kinds, header .tools, nav.views, .side, .toolbar, .skip, .pager, .actions, .controls, button, #tip { display: none !important; }
+  .layout { display: block; }
+  details.file, .overview, .diff, details.group { break-inside: avoid; }
+  a { color: inherit; }
+  main { max-width: none; padding: 0; }
 }
-
-function logsList(logs) {
-  return '<ul class="logs">' + logs.map(function (l) {
-    return '<li class="' + esc(l.level) + '"><span class="muted">' + esc(l.source) + " · " + esc(l.level) + (typeof l.at === "number" ? " · +" + l.at.toFixed(2) + "s" : "") +
-      "</span><br><code>" + esc(l.message) + "</code></li>";
-  }).join("") + "</ul>";
-}
-
-function traceBlock(x) {
-  var entries = x.trace;
-  return '<div class="trace" data-trace><ol class="commands" aria-label="Commands">' + entries.map(function (e, i) {
-    return '<li><button type="button" data-step="' + i + '">' + icon(e.ok ? "passed" : "failed") + ' <span class="muted">+' + e.at.toFixed(2) + "s · client " + e.client + "</span> " + esc(e.detail) + "</button></li>";
-  }).join("") + '</ol><div><div class="controls"><button type="button" class="small" data-move="-1">← Previous</button><button type="button" class="small" data-move="1">Next →</button><span class="muted" data-position></span></div><div data-screen></div></div></div>' +
-    (x.traceDropped ? '<p class="muted">… and ' + x.traceDropped + " more commands not kept</p>" : "");
-}
-
-function testView(state, run) {
-  var parts = String(state.test).split(".");
-  var f = run.results[+parts[0]], x = f && list(f.tests)[+parts[1]];
-  if (!x) return '<a class="back" href="' + link({ test: null }) + '">← All tests</a><div class="empty">This test is not in the report.</div>';
-  var s = statusOf(x);
-  var runs = DATA.history[state.kind] || [];
-  return '<a class="back" href="' + link({ test: null }) + '">← All tests</a>' +
-    "<h2>" + esc(x.name) + '</h2><div class="meta">' + badge(s) + ' <span class="muted">· ' + esc(f.file) + (x.line ? ":" + x.line : "") + " · " + dur(x.seconds) +
-    (f.attempts ? " · its file ran " + f.attempts + " times" : "") + "</span></div>" +
-    (x.error ? section("Error", '<pre class="error">' + esc(x.error) + "</pre>") : "") +
-    (x.snapshot ? section("The player's screen when it failed", "<pre>" + esc(x.snapshot) + "</pre>") : "") +
-    (x.trace && x.trace.length ? section("Trace: each command and the screen after it", traceBlock(x)) : "") +
-    (list(x.steps).length ? section("Steps", stepsTable(x.steps)) : "") +
-    (list(x.logs).length ? section("Errors and warnings the game logged", logsList(x.logs)) : "") +
-    strip(runs, f.file + " › " + x.name);
-}
-
-function coverageCards(c) {
-  var fn = c.functionsTotal ? c.functionsCovered / c.functionsTotal * 100 : 100;
-  var br = c.branchesTotal ? c.branchesCovered / c.branchesTotal * 100 : 100;
-  var card = function (label, p, detail) {
-    return '<div class="card"><div class="value ' + grade(p) + '">' + pct(p) + '</div><div class="label">' + label + " · " + detail + "</div></div>";
-  };
-  return '<div class="cards">' + card("Lines", c.percent, c.covered + " of " + c.total) +
-    card("Functions", fn, c.functionsCovered + " of " + c.functionsTotal) + card("Branches", br, c.branchesCovered + " of " + c.branchesTotal) + "</div>";
-}
-
-function coverageView(state, run) {
-  var c = run.coverage;
-  if (state.file) return coverageFile(state, c);
-  var q = state.q.toLowerCase();
-  var files = c.files.filter(function (f) { return !q || f.file.toLowerCase().indexOf(q) >= 0; });
-  files.sort(function (a, b) { return a.percent - b.percent || (a.file < b.file ? -1 : 1); });
-  var threshold = c.threshold > 0 ? '<p class="' + (c.percent + 1e-9 >= c.threshold ? "good" : "poor") + '">' + (c.percent + 1e-9 >= c.threshold ? "Meets" : "Below") +
-    " the threshold of " + c.threshold + "%.</p>" : "";
-  var rows = files.map(function (f) {
-    var g = grade(f.percent);
-    return "<tr><td><a href=\"" + link({ file: f.file }) + '">' + esc(f.file) + '</a></td><td class="num ' + g + '">' + pct(f.percent) +
-      '</td><td><div class="meter ' + g + '"><span style="width:' + f.percent.toFixed(1) + '%"></span></div></td><td class="num">' + f.covered + "/" + f.total +
-      '</td><td class="num">' + f.functionsCovered + "/" + list(f.functions).length + '</td><td class="num">' + f.branchesCovered + "/" + list(f.branches).length + "</td></tr>";
-  }).join("");
-  return coverageCards(c) + threshold + '<div class="bar-row">' + search(state, "Filter files") + "</div>" +
-    '<table class="list"><thead><tr><th>File</th><th class="num">Lines</th><th></th><th class="num">Lines run</th><th class="num">Functions</th><th class="num">Branches</th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="6" class="muted">No file matches.</td></tr>') + "</tbody></table>";
-}
-
-function coverageFile(state, c) {
-  var f = c.files.filter(function (x) { return x.file === state.file; })[0];
-  var back = '<a class="back" href="' + link({ file: null }) + '">← All files</a>';
-  if (!f) return back + '<div class="empty">This file is not in the report.</div>';
-  var counts = {};
-  list(f.counts).forEach(function (pair) { counts[pair[0]] = pair[1]; });
-  var arms = {};
-  list(f.branches).forEach(function (b) { (arms[b.line] = arms[b.line] || []).push(b); });
-  var functions = list(f.functions).slice().sort(function (a, b) { return (a.calls > 0) - (b.calls > 0) || a.line - b.line; });
-  var fnRows = functions.map(function (fn) {
-    return "<tr><td><a href=\"#L" + fn.line + '" data-line="' + fn.line + '">' + esc(fn.name) + '</a></td><td class="num">' + fn.line + '</td><td class="num ' + (fn.calls > 0 ? "good" : "poor") + '">' + fn.calls + "</td></tr>";
-  }).join("");
-  var lines = String(f.source).replace(/\r\n/g, "\n").split("\n");
-  var code = lines.map(function (text, i) {
-    var n = i + 1, has = Object.prototype.hasOwnProperty.call(counts, n), hits = counts[n];
-    var cls = has ? (hits > 0 ? "hit" : "miss") : "";
-    var here = arms[n] || [], missed = here.filter(function (b) { return b.taken === 0; });
-    var mark = missed.length ? '<span class="arm" title="' + esc(missed.length + " of " + here.length + " branches on this line never taken") + '">' + (here.length - missed.length) + "/" + here.length + " branches</span>" : "";
-    return '<tr id="L' + n + '" class="' + cls + '"><td class="n">' + n + '</td><td class="c">' + (has ? hits + "×" : "") + '</td><td class="b">' + mark + "</td><td>" + esc(text) + "</td></tr>";
-  }).join("");
-  return back + "<h2>" + esc(f.file) + "</h2>" + coverageCards({
-    percent: f.percent, covered: f.covered, total: f.total, functionsCovered: f.functionsCovered, functionsTotal: list(f.functions).length,
-    branchesCovered: f.branchesCovered, branchesTotal: list(f.branches).length
-  }) + (fnRows ? section("Functions", '<table class="list"><thead><tr><th>Function</th><th class="num">Line</th><th class="num">Calls</th></tr></thead><tbody>' + fnRows + "</tbody></table>") : "") +
-    section("Source", '<table class="code"><tbody>' + code + "</tbody></table>");
-}
-
-// A chart's frame: the y scale from 0 to `max`, with recessive grid lines and labels.
-function frame(width, height, max, format) {
-  var out = "";
-  [0, 0.5, 1].forEach(function (f) {
-    var y = 8 + (height - 30) * (1 - f);
-    out += '<line class="grid" x1="44" x2="' + (width - 8) + '" y1="' + y + '" y2="' + y + '"></line><text x="38" y="' + (y + 4) + '" text-anchor="end">' + esc(format(max * f)) + "</text>";
-  });
-  return out;
-}
-function topRounded(x, y, w, h, r) {
-  r = Math.min(r, w / 2, h);
-  return "M" + x + "," + (y + h) + "V" + (y + r) + "Q" + x + "," + y + " " + (x + r) + "," + y + "H" + (x + w - r) + "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) + "V" + (y + h) + "Z";
-}
-// Bars per run, each stacked from `keys` (bottom first); `tipOf` is the hover text of a run.
-function barChart(runs, keys, colors, valueOf, max, format, tipOf, label) {
-  var W = 860, H = 200, plotW = W - 44 - 8, plotH = H - 30;
-  var band = plotW / Math.max(runs.length, 1), bw = Math.max(3, Math.min(28, band * 0.7));
-  var y = function (v) { return 8 + plotH * (1 - v / max); };
-  var every = Math.ceil(runs.length / 8);
-  var out = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(label) + '">' + frame(W, H, max, format);
-  runs.forEach(function (r, i) {
-    var x = 44 + band * i + (band - bw) / 2, acc = 0;
-    var shown = keys.filter(function (k) { return valueOf(r, k) > 0; });
-    shown.forEach(function (k, j) {
-      // A 2px gap of the surface between a segment and the one below it.
-      var v = valueOf(r, k), top = y(acc + v), bottom = y(acc);
-      var h = Math.max(1, bottom - top - (j > 0 ? 2 : 0));
-      out += j === shown.length - 1 ? '<path d="' + topRounded(x, top, bw, h, 4) + '" fill="' + colors[k] + '"></path>' : '<rect x="' + x + '" y="' + top + '" width="' + bw + '" height="' + h + '" fill="' + colors[k] + '"></rect>';
-      acc += v;
-    });
-    if (i % every === 0 || i === runs.length - 1) out += '<text x="' + (x + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(day(r.at)) + "</text>";
-    out += '<rect class="hit" tabindex="0" x="' + (44 + band * i) + '" y="8" width="' + band + '" height="' + plotH + '" data-tip="' + esc(tipOf(r)) + '"></rect>';
-  });
-  return out + "</svg>";
-}
-
-function insightsView(state, run) {
-  var runs = DATA.history[state.kind] || [];
-  var out = "";
-  if (runs.length) {
-    var keys = ["passed", "flaky", "failed", "skipped"];
-    var colors = { passed: "var(--good)", flaky: "var(--flaky)", failed: "var(--bad)", skipped: "var(--skip)" };
-    var count = function (r, k) { return (r[k] || 0) + (k === "failed" ? r.broken || 0 : 0); };
-    var most = Math.max.apply(null, runs.map(function (r) { return keys.reduce(function (s, k) { return s + count(r, k); }, 0); })) || 1;
-    most = Math.ceil(most / 2) * 2; // even, so the middle grid line is a whole number of tests
-    var tipOf = function (r) {
-      return when(r.at) + "\n" + keys.map(function (k) { return STATUS[k].label + ": " + count(r, k); }).join("\n") + (r.broken ? "\n(" + r.broken + " files did not run)" : "") + "\nTook " + dur(r.seconds);
-    };
-    out += section("Tests per run, last " + runs.length, '<div class="legend">' + keys.map(function (k) { return '<span style="--swatch:' + colors[k] + '">' + STATUS[k].label + "</span>"; }).join("") + "</div>" +
-      barChart(runs, keys, colors, count, most, function (v) { return String(Math.round(v)); }, tipOf, "Tests per run by status"));
-    var slowestRun = Math.max.apply(null, runs.map(function (r) { return r.seconds; })) || 1;
-    out += section("Time per run", barChart(runs, ["seconds"], { seconds: "var(--series)" }, function (r) { return r.seconds; }, slowestRun, dur,
-      function (r) { return when(r.at) + "\nTook " + dur(r.seconds); }, "Time per run"));
-    out += '<details><summary>Show the runs as a table</summary><table class="list"><thead><tr><th>Run</th><th class="num">Passed</th><th class="num">Flaky</th><th class="num">Failed</th><th class="num">Skipped</th><th class="num">Files that did not run</th><th class="num">Time</th></tr></thead><tbody>' +
-      runs.slice().reverse().map(function (r) {
-        return "<tr><td>" + esc(when(r.at)) + '</td><td class="num">' + (r.passed || 0) + '</td><td class="num">' + (r.flaky || 0) + '</td><td class="num">' + (r.failed || 0) + '</td><td class="num">' +
-          (r.skipped || 0) + '</td><td class="num">' + (r.broken || 0) + '</td><td class="num">' + dur(r.seconds) + "</td></tr>";
-      }).join("") + "</tbody></table></details>";
-
-    var stats = {};
-    runs.forEach(function (r) {
-      Object.keys(r.tests || {}).forEach(function (id) {
-        var t = r.tests[id];
-        var s = stats[id] || (stats[id] = { id: id, runs: 0, flaky: 0, failed: 0, changes: 0, last: null, total: 0 });
-        s.runs++; s.total += t.seconds || 0;
-        if (t.status === "flaky") s.flaky++;
-        if (t.status === "failed") s.failed++;
-        if (t.status !== "skipped") {
-          var ok = t.status !== "failed";
-          if (s.last !== null && s.last !== ok) s.changes++;
-          s.last = ok;
-        }
-      });
-    });
-    var flaky = Object.keys(stats).map(function (id) { return stats[id]; }).filter(function (s) { return s.flaky + s.changes > 0; })
-      .sort(function (a, b) { return (b.flaky + b.changes) - (a.flaky + a.changes) || b.failed - a.failed; }).slice(0, 10);
-    out += section("Flakiest tests", flaky.length ? '<table class="list"><thead><tr><th>Test</th><th class="num">Flaky</th><th class="num">Failed</th><th class="num">Changed between pass and fail</th><th class="num">Runs</th><th>History</th></tr></thead><tbody>' +
-      flaky.map(function (s) {
-        return "<tr><td>" + esc(s.id) + '</td><td class="num">' + s.flaky + '</td><td class="num">' + s.failed + '</td><td class="num">' + s.changes + '</td><td class="num">' + s.runs + '</td><td><div class="strip">' +
-          runs.filter(function (r) { return r.tests && r.tests[s.id]; }).map(function (r) {
-            var t = r.tests[s.id], st = STATUS[t.status] || STATUS.skipped;
-            return '<span class="cell ' + esc(t.status) + '" title="' + esc(when(r.at) + ": " + st.label) + '">' + st.icon + "</span>";
-          }).join("") + "</div></td></tr>";
-      }).join("") + "</tbody></table>" : '<div class="empty">No test was flaky or changed between passing and failing in the last ' + runs.length + " runs.</div>");
-    var averages = stats;
-  }
-  var all = [];
-  run.results.forEach(function (f, fi) { list(f.tests).forEach(function (x, ti) { all.push({ f: f, x: x, id: fi + "." + ti }); }); });
-  all.sort(function (a, b) { return b.x.seconds - a.x.seconds; });
-  out += section("Slowest tests in this run", all.length ? '<table class="list"><thead><tr><th>Test</th><th>File</th><th class="num">Time</th><th class="num">Average over recent runs</th></tr></thead><tbody>' +
-    all.slice(0, 10).map(function (o) {
-      var s = averages && averages[o.f.file + " › " + o.x.name];
-      return '<tr><td><a href="' + link({ view: "tests", test: o.id }) + '">' + esc(o.x.name) + "</a></td><td>" + esc(o.f.file) + '</td><td class="num">' + dur(o.x.seconds) + '</td><td class="num">' + (s && s.runs > 1 ? dur(s.total / s.runs) : "–") + "</td></tr>";
-    }).join("") + "</tbody></table>" : '<div class="empty">No tests ran.</div>');
-  var files = run.results.slice().sort(function (a, b) { return b.seconds - a.seconds; }).slice(0, 10);
-  out += section("Slowest spec files", '<table class="list"><thead><tr><th>File</th><th class="num">Tests</th><th class="num">Time</th></tr></thead><tbody>' + files.map(function (f) {
-    return "<tr><td>" + esc(f.file) + '</td><td class="num">' + list(f.tests).length + '</td><td class="num">' + dur(f.seconds) + "</td></tr>";
-  }).join("") + "</tbody></table>");
-  return out;
-}
-
-function wireTrace(x) {
-  var root = app.querySelector("[data-trace]");
-  if (!root) return;
-  var buttons = root.querySelectorAll("[data-step]");
-  var screen = root.querySelector("[data-screen]"), position = root.querySelector("[data-position]");
-  var current = 0;
-  function select(i, focus) {
-    current = Math.max(0, Math.min(x.trace.length - 1, i));
-    var e = x.trace[current];
-    buttons.forEach(function (b, j) { if (j === current) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
-    if (focus) buttons[current].focus();
-    buttons[current].scrollIntoView({ block: "nearest" });
-    position.textContent = "Command " + (current + 1) + " of " + x.trace.length + " · took " + dur(e.seconds);
-    screen.innerHTML = (e.error ? '<pre class="error">' + esc(e.error) + "</pre>" : "") +
-      (e.screen ? "<pre>" + esc(e.screen) + "</pre>" : '<p class="muted">No screen was kept for this command.</p>');
-  }
-  root.addEventListener("click", function (event) {
-    var step = event.target.closest("[data-step]"), move = event.target.closest("[data-move]");
-    if (step) select(+step.getAttribute("data-step"), false);
-    if (move) select(current + +move.getAttribute("data-move"), false);
-  });
-  root.addEventListener("keydown", function (event) {
-    if (!event.target.closest("[data-step]")) return;
-    if (event.key === "ArrowDown") { select(current + 1, true); event.preventDefault(); }
-    if (event.key === "ArrowUp") { select(current - 1, true); event.preventDefault(); }
-  });
-  var failed = x.trace.findIndex(function (e) { return !e.ok; });
-  select(failed >= 0 ? failed : x.trace.length - 1, false);
-}
-
-function showTip(text, x, y) {
-  tip.textContent = text;
-  tip.hidden = false;
-  var w = tip.offsetWidth, h = tip.offsetHeight;
-  tip.style.left = Math.min(window.innerWidth - w - 8, x + 12) + "px";
-  tip.style.top = Math.max(8, y - h - 12) + "px";
-}
-function wireTips() {
-  app.querySelectorAll("[data-tip]").forEach(function (el) {
-    el.addEventListener("mousemove", function (event) { showTip(el.getAttribute("data-tip"), event.clientX, event.clientY); });
-    el.addEventListener("focus", function () { var r = el.getBoundingClientRect(); showTip(el.getAttribute("data-tip"), r.left + r.width / 2, r.top); });
-    el.addEventListener("mouseleave", function () { tip.hidden = true; });
-    el.addEventListener("blur", function () { tip.hidden = true; });
-  });
-}
-
-function render() {
-  var state = readState();
-  var run = DATA.runs[state.kind];
-  tip.hidden = true;
-  if (!run) { app.innerHTML = '<main><div class="empty">This report has no runs.</div></main>'; return; }
-  var body;
-  if (state.view === "coverage" && run.coverage) body = coverageView(state, run);
-  else if (state.view === "insights") body = insightsView(state, run);
-  else if (state.test) body = testView(state, run);
-  else body = testsView(state, run);
-  app.innerHTML = header(state, run) + "<main>" + body + "</main>";
-  document.title = (DATA.project ? DATA.project + " · " : "") + "Playthrough report";
-  var input = app.querySelector("[data-search]");
-  if (input) input.addEventListener("input", function () {
-    history.replaceState(null, "", link({ q: input.value }));
-    render();
-    var again = app.querySelector("[data-search]");
-    again.focus();
-    again.setSelectionRange(again.value.length, again.value.length);
-  });
-  if (state.test && state.view === "tests") {
-    var parts = String(state.test).split("."), f = run.results[+parts[0]], x = f && list(f.tests)[+parts[1]];
-    if (x && x.trace && x.trace.length) wireTrace(x);
-  }
-  wireTips();
-}
-
-app.addEventListener("click", function (event) {
-  var line = event.target.closest("[data-line]");
-  if (!line) return;
-  event.preventDefault();
-  var row = document.getElementById("L" + line.getAttribute("data-line"));
-  if (row) row.scrollIntoView({ block: "center" });
-});
-document.addEventListener("keydown", function (event) {
-  var input = app.querySelector("[data-search]");
-  if (event.key === "/" && input && document.activeElement !== input) { input.focus(); event.preventDefault(); }
-});
-window.addEventListener("hashchange", function () { render(); window.scrollTo(0, 0); });
-render();
-})();
-]==]
+]==] .. `@media print \{ html:root, html:root:not([data-theme=light]), html:root[data-theme] \{ color-scheme: light;{LIGHT} } }\n`
 
 return page

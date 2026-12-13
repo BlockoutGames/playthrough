@@ -20,6 +20,7 @@ return {
 			error("name the reports to merge: playthrough merge-reports shard-1 shard-2", 0)
 		end
 		local settings = config.load(args.text(parsed, "config"))
+		site.configure(settings.report)
 		local folder = args.text(parsed, "report") or settings.report.folder
 		local byKind: { [string]: { document.Document } } = {}
 		local kinds = {}

@@ -13,6 +13,7 @@ local coverageMap = require("../studio/coverageMap")
 local document = require("../report/document")
 local embedded = require("../embedded")
 local opener = require("../util/opener")
+local outputs = require("../report/outputs")
 local paths = require("../util/paths")
 local server = require("../studio/server")
 local site = require("../report/site")
@@ -26,6 +27,7 @@ return {
 	options = { "config", "port" },
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
+		outputs.configure(settings)
 		local port = args.integer(parsed, "port", settings.serve.port, 1024, 65535)
 
 		-- What the specs and the game are made of: a save in any of these reruns specs in watch mode.
@@ -53,7 +55,7 @@ return {
 					end
 				end
 				table.insert(batch, result)
-				print(terminal.fileLine(result))
+				terminal.printFile(result)
 				print(terminal.summary({ result }, result.seconds or 0))
 			end,
 			onFinish = function(seconds)

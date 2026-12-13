@@ -68,6 +68,8 @@ export type TestResult = {
 	steps: { StepTiming },
 	logs: { LogEntry },
 	flaky: boolean?, -- set by the CLI: passed only after a retry
+	-- Set by the CLI with retries: what each earlier attempt did ("missing" when its file did not run).
+	earlier: { { status: string, seconds: number, error: string? } }?,
 	trace: { TraceEntry }?, -- a failed test's commands, when tracing
 	traceDropped: number?, -- commands past Trace.MAX_ENTRIES, counted but not kept
 }

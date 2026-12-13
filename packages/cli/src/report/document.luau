@@ -5,7 +5,9 @@
 
 local fs = require("@lune/fs")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
+local environment = require("./environment")
 local prepare = require("../coverage/prepare")
+local source = require("./source")
 local summary = require("../coverage/summary")
 
 local document = {}
@@ -30,6 +32,8 @@ export type Document = {
 	results: { Protocol.FileResult },
 	coverage: Coverage?,
 	coverageSite: string?, -- the coverage report's index, relative to the report folder
+	snippets: source.Snippets?, -- the source around each failure, read when the run ended
+	environment: environment.Environment?, -- where the run ran
 }
 
 -- The results without their raw coverage, which the document keeps once for the whole run.
@@ -74,6 +78,8 @@ function document.new(
 		shards = 1,
 		results = strip(results),
 		coverage = coverage,
+		snippets = source.collect(results),
+		environment = environment.read(),
 	}
 end
 
@@ -103,6 +109,8 @@ function document.merge(documents: { Document }): Document
 		results = {},
 		coverage = nil,
 		coverageSite = first.coverageSite,
+		snippets = {},
+		environment = first.environment,
 	}
 	local hits: Protocol.Coverage = {}
 	for _, each in documents do
@@ -112,6 +120,11 @@ function document.merge(documents: { Document }): Document
 		merged.shards += each.shards
 		for _, file in each.results do
 			table.insert(merged.results, file)
+		end
+		local snippets: source.Snippets = merged.snippets or {}
+		merged.snippets = snippets
+		for key, snippet in (each.snippets or {}) :: source.Snippets do
+			snippets[key] = snippet
 		end
 		local coverage = each.coverage
 		if coverage then

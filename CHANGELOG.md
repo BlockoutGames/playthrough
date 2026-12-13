@@ -31,6 +31,13 @@ Every notable change to Playthrough. The format follows
   branch arms and keys to step through the lines not run; and `cobertura.xml`,
   `coverage-summary.json` and `summary.md` beside `lcov.info`.
 - Branch coverage of `and`, `or` and if-expressions, beside `if` statements.
+- The HTML report shows what changed since the last run (new failures, still failing, fixed),
+  failures grouped by error, pass-rate, test and duration trends, flaky and slowest tests, each
+  test's history with when it first failed and how unstable it is, expected and received diffs
+  with the source around the failing line, retry attempts, a steps waterfall, filterable logs, a
+  copyable command to run a test again and Open in editor; a file tree, grouping, sorting and
+  keyboard shortcuts; a comparison with any kept run, an environment panel, JSON download, and
+  light and dark themes. It stays quick with thousands of tests.
 - `playthrough list` (every spec file and test with its line, as JSON), `--test` (one test by
   its full name) and `--last-failed`.
 - `playthrough completions bash|zsh|fish|powershell`.

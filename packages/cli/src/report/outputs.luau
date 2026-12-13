@@ -6,30 +6,45 @@
 local fs = require("@lune/fs")
 local json = require("../util/json")
 local args = require("../util/args")
+local config = require("../project/config")
+local site = require("./site")
 local github = require("./github")
 local junit = require("./junit")
 local terminal = require("./terminal")
 
 local outputs = {}
 
+-- The settings of this run that decide what it writes: [terminal], [ci], [report].
+local current: config.Config? = nil
+
+function outputs.configure(settings: config.Config)
+	current = settings
+	terminal.configure(settings.terminal)
+	site.configure(settings.report)
+end
+
 function outputs.finish(results: { terminal.FileResult }, parsed: args.Parsed, elapsed: number, title: string): number
 	table.sort(results, function(a, b)
 		return a.file < b.file
 	end)
 	print(terminal.summary(results, elapsed))
-	local junitFile = args.text(parsed, "junit")
+	local junitFile = args.text(parsed, "junit") or (current and current.report.junit)
 	if junitFile then
 		fs.writeFile(junitFile, junit.write(results))
 	end
-	local jsonFile = args.text(parsed, "json")
+	local jsonFile = args.text(parsed, "json") or (current and current.report.json)
 	if jsonFile then
 		fs.writeFile(jsonFile, json.encode(results, true))
 	end
 	if github.active() then
-		for _, line in github.annotations(results) do
-			print(line)
+		if not current or current.ci.annotations then
+			for _, line in github.annotations(results) do
+				print(line)
+			end
 		end
-		github.appendSummary(github.summary(results, elapsed, title))
+		if not current or current.ci.summary then
+			github.appendSummary(github.summary(results, elapsed, title))
+		end
 	end
 	local totals = terminal.totals(results)
 	return if totals.failed > 0 or totals.broken > 0 then 1 else 0
