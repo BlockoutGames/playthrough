@@ -97,7 +97,7 @@ jobs:
 
           # Generated files do not count towards the size.
           lines=$(gh api "repos/$REPO/pulls/$NUMBER/files" --paginate --jq '
-            [.[] | select(.filename | test("^(packages/cli/src/report/bundle\\.luau|packages/.*/package-lock\\.json|packages/vscode/schemas/.*|docs/configuration\\.md|CHANGELOG\\.md|.*\\.snap\\.luau)$") | not)
+            [.[] | select(.filename | test("^(packages/cli/src/report/bundle\\.luau|(.*/)?package-lock\\.json|packages/vscode/schemas/.*|docs/configuration\\.md|CHANGELOG\\.md|.*\\.snap\\.luau)$") | not)
                  | .additions + .deletions] | add // 0' | awk '{ total += $1 } END { print total + 0 }')
           if   [ "$lines" -lt 10 ];   then size='tiny'
           elif [ "$lines" -lt 50 ];   then size='small'
