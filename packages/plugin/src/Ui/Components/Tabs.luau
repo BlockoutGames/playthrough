@@ -1,5 +1,5 @@
 --!strict
--- The Tests and Coverage tabs; the chosen one shows in the accent colour.
+-- A row of tabs; the chosen one shows in the accent colour. The first is chosen at the start.
 
 local Button = require("./Button")
 local Create = require("../Create")
@@ -7,24 +7,29 @@ local Theme = require("../Theme")
 
 local Tabs = {}
 
-export type Tab = "tests" | "coverage"
+export type Tab = { id: string, label: string, width: number }
 
-function Tabs.new(order: number, onSelect: (tab: Tab) -> ()): Frame
-	local tests: TextButton, coverage: TextButton
-	local function choose(tab: Tab)
-		Button.setOn(tests, tab == "tests")
-		Button.setOn(coverage, tab == "coverage")
-		onSelect(tab)
+function Tabs.new(order: number, tabs: { Tab }, onSelect: (id: string) -> ()): Frame
+	local buttons: { [string]: TextButton } = {}
+	local function choose(id: string)
+		for other, button in buttons do
+			Button.setOn(button, other == id)
+		end
+		onSelect(id)
 	end
-	tests = Button.new("Tests", 70, function()
-		choose("tests")
-	end)
-	coverage = Button.new("Coverage", 80, function()
-		choose("coverage")
-	end)
-	coverage.Position = UDim2.fromOffset(74, 0)
-	Button.setOn(tests, true)
-	return Create.line(Theme.size.control, order, { tests, coverage })
+	local x = 0
+	local children = {}
+	for _, tab in tabs do
+		local button = Button.new(tab.label, tab.width, function()
+			choose(tab.id)
+		end)
+		button.Position = UDim2.fromOffset(x, 0)
+		x += tab.width + 4
+		buttons[tab.id] = button
+		table.insert(children, button)
+	end
+	Button.setOn(buttons[tabs[1].id], true)
+	return Create.line(Theme.size.control, order, children)
 end
 
 return Tabs

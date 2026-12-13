@@ -6,6 +6,9 @@ build and no second Studio to start, so a run starts in seconds. `playthrough se
 specs from disk, prints each result in its terminal as `playthrough run` does, and writes the
 [HTML report](report.md) of each run.
 
+It also finds the best locator for an element ([Locator picker](#locator-picker)) and writes a
+spec from what you do in a play session ([Recorder](#recorder)).
+
 ## Installing
 
 Download `Playthrough.rbxm` from the [latest release](https://github.com/BlockoutGames/playthrough/releases/latest)
@@ -75,6 +78,80 @@ The **Coverage** tab shows the coverage of the last run that measured it
 percentage, worst first. Click one to open it in Studio at its first missed line. A script the
 sourcemap cannot place in the game opens in your editor instead. The plugin does not measure
 coverage itself, because that would mean changing the game's scripts in the open place.
+
+## Locator picker
+
+The **Picker** tab finds the locators for an element. Select a GUI element in the Explorer,
+under `StarterGui` (or under `PlayerGui` while the game runs), and the tab shows up to three
+locators that match it and nothing else, best first, each with the reason it was chosen:
+
+1. its `TestId` attribute: `getByTestId("buy")`;
+2. its role and text, or its role when it is the only one of its kind:
+   `getByRole("button", { name = "Buy" })`, with `exact = true` only when the plain form also
+   matches "Buy all";
+3. its text: `getByText("Coins: 10")`;
+4. its `Name`, or a container's role filtered by a text inside it:
+   `getByRole("frame"):filter({ hasText = "Sword" })`;
+5. inside the nearest parent one of those finds alone:
+   `getByRole("frame"):filter({ hasText = "Shield" }):getByRole("button", { name = "Buy" })`;
+6. last, its place among the matches: `getByTestId("hotbar"):getByRole("button"):nth(2)`.
+
+A locator counts as unique when it matches one element in the whole `StarterGui` (or
+`PlayerGui`), searched as a spec's locators search. A `TextBox` is never named by its text, which
+is what was typed into it.
+
+Plugins cannot write to the clipboard, so each locator is in a read-only box: click it to select
+it all, then press Ctrl+C. The code starts with `player:`, the `session:client(n)` it acts on.
+
+While playing, the Recorder window (below) has a **Pick** button: press it, then click an element
+in the game.
+
+## Recorder
+
+The recorder writes a spec from a play session.
+
+1. Press **Play**. A **Playthrough Recorder** window opens in the game's client (the toolbar's
+   **Recorder** button shows or hides it).
+2. Press **Record**, then play as a player would. Each button clicked, text typed into a box,
+   `ProximityPrompt` triggered and part clicked (a `ClickDetector`) becomes a line of the spec.
+3. To check what the screen shows, press **Check text** and click the element: the spec gets
+   `expect(locator).toHaveText(...)` with the text it shows now.
+4. Press **Stop** in the window, or stop the game. The Recording tab shows the spec file; copy it
+   from there, or stop the game and open the panel's **Recorder** tab.
+
+```luau
+local kioskPrompt = workspace:WaitForChild("Kiosk"):WaitForChild("Prompt") :: ProximityPrompt
+
+return Playthrough.spec({ clients = 1 }, function()
+	test("a recorded playthrough", function(session)
+		local player = session:client(1)
+		player:getByRole("button", { name = "Shop" }):click()
+		player:getByRole("textbox"):fill("Ada", { submit = true })
+		player:moveTo(Vector3.new(24, 3, -18.6))
+		player:triggerPrompt(kioskPrompt)
+		expect(player:getByTestId("coins")).toHaveText("Coins: 2")
+	end)
+end)
+```
+
+- A click goes through the picker's best locator for the button, found as it was pressed, before
+  the game's own handler changes the screen. Typing becomes `fill` with the box's text when it
+  loses focus, and `submit = true` when Enter ended it.
+- A prompt or a part clicked walks the character to where the player stood (`moveTo`, written
+  only when the player moved more than 4 studs since the last one), then uses `triggerPrompt` or
+  `clickPart`.
+- There are no waits: each action and assertion waits for its element itself.
+- Keys pressed outside a text box, camera moves and walking with no prompt or part at the end
+  are not recorded.
+
+In the edit place, the **Recorder** tab shows the last recording (Studio keeps it in the
+plugin's settings) and **Save as script** saves it as a new `ModuleScript` in
+`ServerStorage.PlaythroughRecordings` (`Recorded.e2e`, `Recorded2.e2e`, ..., never replacing
+one), which you can undo. Specs run from disk, so save its source as `e2e/<Name>.e2e.luau` in your
+project to run it.
+
+The recorder only starts in play sessions you start yourself: the sessions of a Playthrough run
+carry the harness, and the plugin stays out of their windows.
 
 ## What a run does
 

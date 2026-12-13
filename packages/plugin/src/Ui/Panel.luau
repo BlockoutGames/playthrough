@@ -1,7 +1,7 @@
 --!strict
 -- The Playthrough panel, a test explorer: the address bar, the run controls, the status line, and
--- the Tests and Coverage tabs below them. It composes the components and passes clicks to the
--- app's handlers, holding back the run buttons while a run is going.
+-- the Tests, Coverage, Picker and Recorder tabs below them. It composes the components and passes
+-- clicks to the app's handlers, holding back the run buttons while a run is going.
 
 local AddressBar = require("./Components/AddressBar")
 local Button = require("./Components/Button")
@@ -10,6 +10,9 @@ local Create = require("./Create")
 local Label = require("./Components/Label")
 local Locations = require("../Locations")
 local Page = require("./Components/Page")
+local Picker = require("../Model/Picker")
+local PickerView = require("./Components/PickerView")
+local RecorderView = require("./Components/RecorderView")
 local SpecList = require("./Components/SpecList")
 local Tabs = require("./Components/Tabs")
 local Theme = require("./Theme")
@@ -31,6 +34,8 @@ export type Handlers = {
 	openSpec: (file: string, line: number?) -> (),
 	openScript: (location: Locations.Location) -> (),
 	openCoverage: (entry: Types.CoverageFile) -> (),
+	loadRecording: () -> (),
+	saveRecording: () -> (),
 }
 
 export type Panel = {
@@ -41,6 +46,8 @@ export type Panel = {
 	showResult: (spec: Types.Spec, result: Types.Result) -> (),
 	setToggles: (watching: boolean, tracing: boolean) -> (),
 	setCoverage: (coverage: Types.Coverage) -> (),
+	showPick: (candidates: { Picker.Candidate }?, problem: string?) -> (),
+	setRecording: (source: string?) -> (),
 	address: () -> string,
 	root: Frame,
 }
@@ -58,7 +65,13 @@ function Panel.new(parent: Instance, defaultAddress: string, handlers: Handlers)
 
 	local testsPage = Page.new("Tests")
 	local coveragePage = Page.new("Coverage")
-	coveragePage.Visible = false
+	local pickerPage = Page.new("Picker")
+	local recorderPage = Page.new("Recorder")
+	local pages: { [string]: ScrollingFrame } =
+		{ tests = testsPage, coverage = coveragePage, picker = pickerPage, recorder = recorderPage }
+	for id, page in pages do
+		page.Visible = id == "tests"
+	end
 
 	local addressBar = AddressBar.new(defaultAddress, 1, idle(handlers.connect))
 	local toolbar = Toolbar.new(2, {
@@ -69,11 +82,19 @@ function Panel.new(parent: Instance, defaultAddress: string, handlers: Handlers)
 		showReport = handlers.showReport,
 	})
 	local status = Label.new("Start `playthrough serve` in your project, then Connect.", "muted", 3)
-	local tabs = Tabs.new(4, function(tab)
-		testsPage.Visible = tab == "tests"
-		coveragePage.Visible = tab == "coverage"
+	local tabs = Tabs.new(4, {
+		{ id = "tests", label = "Tests", width = 56 },
+		{ id = "coverage", label = "Coverage", width = 74 },
+		{ id = "picker", label = "Picker", width = 60 },
+		{ id = "recorder", label = "Recorder", width = 74 },
+	}, function(tab)
+		for id, page in pages do
+			page.Visible = id == tab
+		end
 		if tab == "coverage" then
 			handlers.refreshCoverage()
+		elseif tab == "recorder" then
+			handlers.loadRecording()
 		end
 	end)
 	local specList = SpecList.new(testsPage, {
@@ -85,6 +106,19 @@ function Panel.new(parent: Instance, defaultAddress: string, handlers: Handlers)
 	local showCoverage = CoverageView.new(coveragePage, {
 		refresh = handlers.refreshCoverage,
 		open = handlers.openCoverage,
+	})
+	local showPick = PickerView.new(
+		pickerPage,
+		"Select a GUI element in the Explorer (under StarterGui, or PlayerGui while playing) for the "
+			.. "locators that find it and nothing else, best first."
+	)
+	local setRecording = RecorderView.new(recorderPage, {
+		load = function()
+			handlers.loadRecording()
+		end,
+		save = function()
+			handlers.saveRecording()
+		end,
 	})
 
 	local margin = Theme.size.margin
@@ -99,14 +133,14 @@ function Panel.new(parent: Instance, defaultAddress: string, handlers: Handlers)
 		Name = "Playthrough",
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(1, 1),
-	}, { top, testsPage, coveragePage })
+	}, { top, testsPage, coveragePage, pickerPage, recorderPage })
 	Theme.paint(root, "BackgroundColor3", "background")
 	root.Parent = parent
 
 	-- The pages fill what the top leaves.
 	local function layout()
 		local height = top.AbsoluteSize.Y + 2 * margin
-		for _, page in { testsPage, coveragePage } do
+		for _, page in pages do
 			page.Position = UDim2.fromOffset(margin, height)
 			page.Size = UDim2.new(1, -2 * margin, 1, -height - margin)
 		end
@@ -129,6 +163,8 @@ function Panel.new(parent: Instance, defaultAddress: string, handlers: Handlers)
 		showResult = specList.showResult,
 		setToggles = toolbar.setToggles,
 		setCoverage = showCoverage,
+		showPick = showPick,
+		setRecording = setRecording,
 		address = addressBar.address,
 		root = root,
 	}

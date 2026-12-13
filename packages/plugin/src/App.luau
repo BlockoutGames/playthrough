@@ -3,13 +3,20 @@
 -- project's spec files in the open place through `playthrough serve` (which reads them from disk,
 -- prints each result in its terminal and writes the HTML report). It lists each spec's tests, runs
 -- a file or a single test, reruns the failures, reruns on save (Watch), opens failures at their
--- line, and shows the last coverage.
+-- line, and shows the last coverage. Its Picker tab shows the locators for the GUI element
+-- selected in the Explorer, and its Recorder tab the last recording from a play session.
 
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local RunService = game:GetService("RunService")
+local ScriptEditorService = game:GetService("ScriptEditorService")
+local Selection = game:GetService("Selection")
+local ServerStorage = game:GetService("ServerStorage")
 local Connection = require("./Net/Connection")
 local Format = require("./Model/Format")
 local Locations = require("./Locations")
 local Panel = require("./Ui/Panel")
+local Pick = require("./Record/Pick")
+local Recorder = require("./Model/Recorder")
 local Results = require("./Model/Results")
 local Run = require("./Run/Run")
 local Types = require("./Model/Types")
@@ -17,6 +24,7 @@ local Watch = require("./Model/Watch")
 
 local ADDRESS_SETTING = "PlaythroughServeAddress"
 local TRACE_SETTING = "PlaythroughTrace"
+local RECORDINGS = "PlaythroughRecordings" -- the folder in ServerStorage saved recordings go to
 
 local App = {}
 
@@ -271,13 +279,63 @@ function App.new(host: any, parent: Instance): App
 				pcall(current.open, entry.file, first)
 			end
 		end,
+		loadRecording = function()
+			local source = host:GetSetting(Recorder.SETTING)
+			panel.setRecording(if type(source) == "string" then source else Recorder.generate({}))
+		end,
+		saveRecording = function()
+			if RunService:IsRunning() then
+				panel.setStatus("Stop the game first: a script made while it runs is gone when it stops.", "bad")
+				return
+			end
+			local source = host:GetSetting(Recorder.SETTING)
+			if type(source) ~= "string" or source == "" then
+				panel.setStatus("Nothing recorded yet: press Play, then Record in the Recorder window.", "muted")
+				return
+			end
+			local recording = ChangeHistoryService:TryBeginRecording("Save Playthrough recording")
+			local folder = ServerStorage:FindFirstChild(RECORDINGS)
+			if not folder then
+				folder = Instance.new("Folder")
+				folder.Name = RECORDINGS
+				folder.Parent = ServerStorage
+			end
+			-- Never overwrite a script: the next free name.
+			local name, count = "Recorded.e2e", 1
+			while folder:FindFirstChild(name) do
+				count += 1
+				name = `Recorded{count}.e2e`
+			end
+			local module = Instance.new("ModuleScript")
+			module.Name = name
+			module.Source = source
+			module.Parent = folder
+			if recording then
+				ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
+			end
+			pcall(ScriptEditorService.OpenScriptDocumentAsync, ScriptEditorService, module)
+			panel.setStatus(
+				`Saved ServerStorage.{RECORDINGS}.{name}. Specs run from disk: save it as e2e/<Name>.e2e.luau in your project.`,
+				"good"
+			)
+		end,
 	})
 	panel.setToggles(watching, tracing)
+
+	-- The Picker tab follows the Explorer's selection.
+	local selectionChanged = Selection.SelectionChanged:Connect(function()
+		local selected = Selection:Get()[1]
+		if selected and selected:IsA("GuiObject") then
+			local candidates, _, problem = Pick.read(selected)
+			panel.showPick(candidates, problem)
+		end
+	end)
 
 	return {
 		-- Ends watch mode: the loop stops when serve answers its waiting request.
 		destroy = function()
 			watching = false
+			selectionChanged:Disconnect()
 			panel.root:Destroy()
 		end,
 	}
