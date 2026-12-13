@@ -7,6 +7,7 @@ playthrough list                         Every spec file and test with its line,
 playthrough inspect <module>             A module's functions, their types, and which are tested
 playthrough generate <module>            Write tests for a module's untested functions into its spec
 playthrough survey [--write]             What the game has, found by playing it; --write writes specs from it
+playthrough mutate <modules...>          Put small bugs in modules and list those no unit spec catches
 playthrough mcp                          Serve Playthrough's tools to AI agents (MCP over stdio)
 playthrough show-report [folder]         Open the HTML report of the last runs in the browser
 playthrough merge-reports <paths...>     Join the reports of several runs (CI shards) into one
@@ -320,6 +321,43 @@ playthrough survey --write            # survey, then write the specs
 playthrough survey --cached --dry-run # what the last survey would write
 playthrough test generated            # run them
 ```
+
+## `playthrough mutate`
+
+Checks that the unit specs would notice a bug. For each module named (or each module in a folder
+named), it makes copies with one small bug each, a mutant, runs the unit specs that `require` the
+module against each copy, and lists the mutants no spec failed on.
+
+```text
+$ playthrough mutate src/shared/Prices.luau
+src/shared/Prices.luau: 14 of 16 mutants caught (87%) by tests/unit/Prices.spec.luau
+  line 12: < → <= survived    if amount < 10 then
+  line 20: and → or survived    return member and amount > 0
+
+Mutation score: 87% (14 of 16 caught)
+```
+
+A survivor is a change to the code that every test still passes: here no test buys exactly 10,
+and none checks a non-member. Coverage says a line ran; a survivor says no test checks what it
+does. Add the test that fails on the mutant, and it is caught next time.
+
+| Mutation           | Becomes                                   |
+| ------------------ | ----------------------------------------- |
+| `<` `<=` `>` `>=`  | the same comparison with or without `=`   |
+| `==` `~=`          | the other                                 |
+| `+` `-` `*` `/`    | `-` `+` `/` `*`, and `+=` `-=` the same   |
+| `and` `or`         | the other                                 |
+| `true` `false`     | the other                                 |
+| `not`              | dropped                                   |
+
+A mutant that does not compile (a `<` inside a type) is left out. A mutant that loops forever is
+stopped, and counts as caught. Some survivors change nothing a caller can see (`i < n` and
+`i ~= n` in a loop that counts up by one): read each before writing a test for it.
+
+Only unit specs run, and only those whose `require` names the module, so a module tested only
+through another module, or only end to end, has no spec to catch its mutants. The specs must pass
+unmutated first. `--min-score <percent>` exits with 1 when fewer mutants are caught, for CI.
+Options: `--min-score`, `--config`.
 
 ## `playthrough mcp`
 

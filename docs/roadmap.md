@@ -33,6 +33,7 @@ so the design leaves room for them, not as promises.
 - Exploit testing: `client:fuzzServer` fires a remote with hostile arguments.
 - Leak checks: `session:expectNoLeaks` finds instances an action leaves behind.
 - Property-based tests: `Playthrough.check` and `Playthrough.gen`, with shrinking.
+- Mutation testing: `playthrough mutate` lists the bugs no unit spec catches.
 
 ## 0.1.0: one framework for every level
 

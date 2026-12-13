@@ -113,6 +113,12 @@ artifact so the report is a click away from the run:
       !.playthrough/work/
 ```
 
+## Beyond coverage
+
+A line can run in a test that checks nothing about it. [`playthrough mutate`](../reference/cli.md#playthrough-mutate)
+puts small bugs in a module and lists those no unit spec catches, so it finds the lines that run but
+are not checked.
+
 ## How it works
 
 Neither Roblox nor Lune can report which lines ran, so Playthrough rewrites the code it runs.

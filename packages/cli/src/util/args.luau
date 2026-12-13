@@ -68,6 +68,11 @@ args.OPTIONS = {
 		value = "level",
 		description = "The level generate writes a spec for: unit (default) or integration",
 	},
+	{
+		name = "min-score",
+		value = "percent",
+		description = "Fail mutate when fewer than this percent of mutants are caught",
+	},
 	{ name = "dry-run", description = "Print what generate would write, and write nothing" },
 	{ name = "member", value = "name", description = "Only the tests of this function of the module (generate)" },
 	{ name = "studio", value = "path", description = "Use this RobloxStudioBeta executable" },
