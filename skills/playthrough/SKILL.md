@@ -76,8 +76,10 @@ The full API: https://github.com/BlockoutGames/playthrough/blob/main/docs/api.md
 
 Same `spec`, `test`, `describe`, hooks and `expect`, with no session. Require the module under
 test by relative path (`require("../src/shared/Price")`), or by instance
-(`require(script.Parent.Price)`, from the project's sourcemap); it must not call Roblox APIs such
-as `Instance.new`. Stand in for collaborators with `Playthrough.jest.fn()` and check them with
+(`require(script.Parent.Price)`, from the project's sourcemap). Roblox's datatypes
+(`Vector3`, `CFrame`, `Color3`, `UDim2`, `Enum`) and `Instance.new` trees with attributes work;
+signals, physics and services' methods do not. `Playthrough.timers.useFake()` makes code that
+waits run at once. Stand in for collaborators with `Playthrough.jest.fn()` and check them with
 `toHaveBeenCalledWith`. A project that already has Jest-Lua specs keeps them: `playthrough test`
 runs them unchanged; add new tests in the style the project already uses.
 

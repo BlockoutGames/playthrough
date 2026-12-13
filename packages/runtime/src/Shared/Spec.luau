@@ -25,6 +25,11 @@ export type TestOptions = { timeout: number?, skip: boolean?, only: boolean?, nu
 
 export type Hook = (context: any) -> ()
 
+-- A fixture (test.extend): sets up a value, hands it to the test with `use`, then tears it down.
+-- `context` is the test's argument: other fixtures, and the session in an end-to-end spec.
+export type Fixture = (use: (value: any) -> (), context: any) -> ()
+export type Fixtures = { [string]: Fixture }
+
 -- A describe block, or the spec file itself (the root). Hooks apply to every test inside.
 export type Scope = {
 	name: string?,
@@ -44,6 +49,7 @@ export type TestCase = {
 	fn: (context: any) -> (),
 	scope: Scope,
 	line: number?, -- the spec line that declared it, for a test explorer to link to
+	fixtures: Fixtures?, -- set for a test of a test.extend: what its argument can read
 }
 
 export type Collected = { tests: { TestCase }, root: Scope }
@@ -177,7 +183,7 @@ local function declaringLine(): number?
 	return nil
 end
 
-local function register(title: string, options: any, fn: any)
+local function register(title: string, options: any, fn: any, fixtures: Fixtures?)
 	if type(options) == "function" then
 		fn = options
 		options = {}
@@ -201,10 +207,15 @@ local function register(title: string, options: any, fn: any)
 		name = `{name} ({count})`
 	end
 	assert(not taken[name], `two tests are named {string.format("%q", name)}`)
-	table.insert(
-		state.collected.tests,
-		{ name = name, title = title, options = options or {}, fn = fn, scope = state.scope, line = declaringLine() }
-	)
+	table.insert(state.collected.tests, {
+		name = name,
+		title = title,
+		options = options or {},
+		fn = fn,
+		scope = state.scope,
+		line = declaringLine(),
+		fixtures = fixtures,
+	})
 end
 
 local function group(name: string, body: () -> (), flags: { skip: boolean?, only: boolean? })
@@ -233,27 +244,6 @@ local function hook(kind: HookKind): (fn: Hook) -> ()
 	end
 end
 
--- test(name, fn), test(name, { timeout = 60 }, fn); test.skip, test.only; the four hooks;
--- test.describe(name, body) with describe.skip and describe.only.
-local test = setmetatable({}, {
-	__call = function(_, name: string, options: any, fn: any)
-		register(name, options, fn)
-	end,
-})
-
-function test.skip(name: string, fn: (context: any) -> ())
-	register(name, { skip = true }, fn)
-end
-
-function test.only(name: string, fn: (context: any) -> ())
-	register(name, { only = true }, fn)
-end
-
-test.beforeAll = hook("beforeAll")
-test.afterAll = hook("afterAll")
-test.beforeEach = hook("beforeEach")
-test.afterEach = hook("afterEach")
-
 local describe = setmetatable({}, {
 	__call = function(_, name: string, body: () -> ())
 		group(name, body, {})
@@ -268,7 +258,42 @@ function describe.only(name: string, body: () -> ())
 	group(name, body, { only = true })
 end
 
-test.describe = describe
+-- test(name, fn), test(name, { timeout = 60 }, fn); test.skip, test.only; the four hooks;
+-- test.describe(name, body) with describe.skip and describe.only; test.extend(fixtures), a test
+-- whose tests also receive those fixtures.
+local function testFunction(fixtures: Fixtures?): any
+	local made: any = setmetatable({}, {
+		__call = function(_, name: string, options: any, fn: any)
+			register(name, options, fn, fixtures)
+		end,
+	})
+	function made.skip(name: string, fn: (context: any) -> ())
+		register(name, { skip = true }, fn, fixtures)
+	end
+	function made.only(name: string, fn: (context: any) -> ())
+		register(name, { only = true }, fn, fixtures)
+	end
+	made.beforeAll = hook("beforeAll")
+	made.afterAll = hook("afterAll")
+	made.beforeEach = hook("beforeEach")
+	made.afterEach = hook("afterEach")
+	made.describe = describe
+	function made.extend(more: Fixtures): any
+		assert(type(more) == "table", "test.extend(fixtures): fixtures is a table of name = function(use, context)")
+		local merged = table.clone(fixtures or {})
+		for name, fixture in more do
+			assert(
+				type(name) == "string" and type(fixture) == "function",
+				"test.extend(fixtures): fixtures is a table of name = function(use, context)"
+			)
+			merged[name] = fixture
+		end
+		return testFunction(merged)
+	end
+	return made
+end
+
+local test = testFunction(nil)
 
 Spec.test = test
 

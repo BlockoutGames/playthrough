@@ -28,6 +28,8 @@ export type Request = {
 	trace: boolean?,
 	-- Network values an earlier, stopped run left applied: put back before anything else.
 	restoreNetwork: { [string]: number }?,
+	-- The spec's saved snapshots, for the runner to compare with; the result says what to write.
+	snapshots: { saved: { [string]: string }, update: boolean?, ci: boolean? }?,
 }
 
 function boot.script(request: Request): string
@@ -91,7 +93,7 @@ function boot.script(request: Request): string
 		`		print({string.format("%q", boot.NETWORK_RESTORED)})`,
 		"	end",
 		"end",
-		"local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, names = request.names, coverage = request.coverage, trace = request.trace, dataStores = spec.options.dataStores }",
+		"local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, names = request.names, coverage = request.coverage, trace = request.trace, snapshots = request.snapshots, dataStores = spec.options.dataStores }",
 		"local function start()",
 		"	return pcall(function()",
 		-- No players: a Run session, the server alone, with no client windows to open.

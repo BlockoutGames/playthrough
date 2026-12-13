@@ -41,6 +41,21 @@ return Playthrough.spec(function()
 		})
 	end)
 
+	test("game modules run on Lune's datatypes and instances, and follow Jest's fake timers", function()
+		local tree = instances.new(place.sourcemap("fixtures/jest/default.project.json", "rojo"))
+		local results = unit.run({
+			{ file = `{ROOT}/Spawner.spec.lua`, path = {} },
+			{ file = `{ROOT}/Cooldown.spec.lua`, path = {} },
+		}, { runtime = "packages/runtime/src", tree = tree })
+		expect(statuses(results)).toEqual({
+			["Spawner › finds the point ahead with Vector3 and CFrame math"] = "passed",
+			["Spawner › faces a target as Roblox's CFrame.lookAt does"] = "passed",
+			["Spawner › builds an instance tree with attributes in the Workspace"] = "passed",
+			["Cooldown › recharges after its delay, without waiting"] = "passed",
+			["Cooldown › runs every pending timer at once"] = "passed",
+		})
+	end)
+
 	test("without a sourcemap, script says why", function()
 		local results = unit.run(
 			{ { file = `{ROOT}/Price.spec.lua`, path = {} } },
@@ -68,6 +83,9 @@ return Playthrough.spec(function()
 		expect(module.Parent:FindFirstChild("Nope")).toBeNil()
 		expect(#tree.game.ReplicatedStorage:GetChildren()).toBe(1)
 		expect(tree.fileOf(module)).toBe("src/M.luau")
-		expect(module.Parent.Nope).toBeNil()
+		-- As in Roblox, an unknown member is an error, not nil.
+		expect(function()
+			return module.Parent.Nope
+		end).toThrow("Nope is not a valid member")
 	end)
 end)

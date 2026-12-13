@@ -1,16 +1,18 @@
 --!strict
 -- Jest-Lua's globals on Playthrough's runner, so specs written for Jest-Lua run unchanged under
 -- `playthrough test`: describe and it/test (with each, skip, only and todo), xit, fit, xdescribe
--- and fdescribe, the four hooks, expect with Jest's matchers, and jest.fn / jest.spyOn.
+-- and fdescribe, the four hooks, expect with Jest's matchers and toMatchSnapshot, jest.fn /
+-- jest.spyOn, and fake timers.
 -- `playthrough test` hands this table to a spec that requires JestGlobals, and puts it in every
 -- spec file's globals, as Jest-Lua's injectGlobals does.
 --
--- shortcut: no snapshots, fake timers, module mocks or `done` callbacks; a spec that uses one
--- fails with its name. Add them when a real suite needs them.
+-- shortcut: no module mocks or `done` callbacks; a spec that uses one fails with its name. Add
+-- them when a real suite needs them.
 
 local Expect = require("./Expect")
 local Mock = require("./Mock")
 local Spec = require("./Spec")
+local Timers = require("./Timers")
 local Values = require("./Values")
 
 local test = Spec.test
@@ -153,6 +155,18 @@ local jest = setmetatable({
 	clearAllMocks = Mock.clearAllMocks,
 	resetAllMocks = Mock.resetAllMocks,
 	restoreAllMocks = Mock.restoreAllMocks,
+	-- Fake timers, in Jest's milliseconds; Timers counts in seconds.
+	useFakeTimers = Timers.useFake,
+	useRealTimers = Timers.useReal,
+	advanceTimersByTime = function(ms: number)
+		Timers.advance(ms / 1000)
+	end,
+	runAllTimers = Timers.runAll,
+	runOnlyPendingTimers = Timers.runOnlyPending,
+	getTimerCount = Timers.pending,
+	setSystemTime = function(ms: number)
+		Timers.setSystemTime(ms / 1000)
+	end,
 }, {
 	__index = function(_, key)
 		error(`jest.{tostring(key)} is not supported by playthrough test yet`, 2)

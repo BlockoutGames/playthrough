@@ -49,6 +49,7 @@ playthrough run --junit results.xml --json results.json
 | `--trace`          |                               | Trace every spec: a failed test's commands and screens, in the [report](report.md) and `.playthrough/trace.html`. |
 | `--report <folder>` | `report` in the config, or `.playthrough` | Where the [HTML report](report.md) is written. |
 | `--keep`           |                               | Keep each spec's boot script and Studio log in `.playthrough/work/`. |
+| `--update-snapshots` |                             | Rewrite snapshots that do not match, and remove those of tests that are gone ([Snapshots](#snapshots)). |
 
 Each worker needs its own Studio window and memory (about 1 to 2 GB per session with its
 players). Two to four workers suit most machines.
@@ -119,7 +120,7 @@ playthrough test price --grep "level"
 playthrough test --junit unit.xml
 ```
 
-Options: `--grep`, `--test`, `--last-failed`, `--junit`, `--json`, `--config`, `--coverage` and `--report`, as for `run`.
+Options: `--grep`, `--test`, `--last-failed`, `--junit`, `--json`, `--config`, `--coverage`, `--report` and `--update-snapshots`, as for `run`.
 Exit codes as for `run`.
 
 A unit spec requires the code under test by relative path, as Roblox's require-by-string does
@@ -129,10 +130,30 @@ file Wally puts there only works inside Roblox.
 
 Code written for Roblox requires by instance (`require(script.Parent.Module)`,
 `game:GetService("ReplicatedStorage").Shared.Price`). `playthrough test` asks the builder for
-the project's sourcemap and gives each file a `script` and a `game` from it, so those requires
-load the same files. Only the instance tree is there (names, `Parent`, children,
-`FindFirstChild`, `WaitForChild`, `GetChildren`, `GetService`); code that calls other Roblox APIs
-(`Instance.new`, services' methods) needs Studio: test it end to end instead.
+the project's sourcemap and builds its instances with Lune's own Roblox library, so each file
+gets a `script`, a `game` and a `workspace` with Roblox's members, and those requires load the
+same files.
+
+Every module also gets Roblox's datatypes: `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim`,
+`UDim2`, `Enum`, `Instance.new` and the rest, which behave and print as Roblox's do; `typeof`
+knows them. An instance made with `Instance.new` has its class's properties and attributes, and
+can be parented to `workspace`, found, cloned and destroyed. What is not there is the engine
+behind them: no signals (`Changed`, `ChildAdded`, `GetPropertyChangedSignal`), no physics, no
+services' methods beyond `GetService`, and a part's `Position` and `CFrame` are not linked. Code
+that needs those runs end to end. What a test parents to `workspace` stays there for the rest of
+the run, so destroy it after the test.
+
+In unit specs, `Playthrough.timers` (or Jest's `jest.useFakeTimers()`) puts the modules a spec
+requires on a fake clock ([Fake timers](api.md#fake-timers)).
+
+### Snapshots
+
+`expect(value).toMatchSnapshot()` keeps each spec's snapshots in `__snapshots__/<spec>.snap.luau`
+beside it, for both commands ([Snapshots](api.md#snapshots)). A new snapshot is written when the
+run ends, and the run says so: `  2 snapshots written, 1 updated`. With `CI` set in the
+environment, a missing snapshot fails the test instead. `--update-snapshots` rewrites the ones
+that no longer match and removes those of tests that are gone; snapshots of skipped and failed
+tests are kept.
 
 Specs written for Jest-Lua run unchanged ([Jest-Lua](jest.md)).
 

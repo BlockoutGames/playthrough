@@ -19,6 +19,7 @@
 local Expect = require("@self/Shared/Expect")
 local Mock = require("@self/Shared/Mock")
 local Spec = require("@self/Shared/Spec")
+local Timers = require("@self/Shared/Timers")
 
 local Playthrough = {}
 
@@ -33,6 +34,8 @@ Playthrough.spec = Spec.define
 
 -- test(name, fn), test(name, { timeout = 60 }, fn), test.skip, test.only, test.beforeAll,
 -- test.afterAll, test.beforeEach, test.afterEach. Each test receives the session.
+-- test.extend({ name = function(use, context) ... end }) makes a test whose tests also receive
+-- those fixtures, each set up when a test first reads it and torn down after the test.
 Playthrough.test = Spec.test
 
 -- expect(value) for plain values; expect(locator) for elements, retried until they pass;
@@ -55,6 +58,18 @@ Playthrough.jest = {
 	clearAllMocks = Mock.clearAllMocks,
 	resetAllMocks = Mock.resetAllMocks,
 	restoreAllMocks = Mock.restoreAllMocks,
+}
+
+-- Fake timers for unit specs: task.delay, task.wait, task.defer, os.clock and os.time in the
+-- modules a spec requires follow a clock the spec moves. In seconds; reset after each test.
+Playthrough.timers = {
+	useFake = Timers.useFake,
+	useReal = Timers.useReal,
+	advance = Timers.advance,
+	runAll = Timers.runAll,
+	runOnlyPending = Timers.runOnlyPending,
+	pending = Timers.pending,
+	setSystemTime = Timers.setSystemTime,
 }
 
 -- The session's in-memory DataStoreService, seeded from the spec's dataStores option. The test

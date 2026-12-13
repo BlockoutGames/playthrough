@@ -6,6 +6,7 @@
 
 local Locator = require("./Locator")
 local Mock = require("./Mock")
+local Snapshots = require("./Snapshots")
 local Values = require("./Values")
 
 local Expect = {}
@@ -259,6 +260,15 @@ local valueMatchers: { [string]: Matcher } = {
 				else `expected an error containing {string.format("%q", pattern)}, got {string.format("%q", text)}`,
 			`expected the function not to throw, it threw {string.format("%q", text)}`
 	end,
+	-- toMatchSnapshot(hint?), or Jest-Lua's toMatchSnapshot(propertyMatchers?, hint?).
+	toMatchSnapshot = function(actual, first, second)
+		if type(first) == "table" then
+			error("toMatchSnapshot: property matchers are not supported yet; pass a hint string or nothing", 0)
+		end
+		local hint = if type(first) == "string" then first elseif type(second) == "string" then second else nil
+		local pass, message = Snapshots.match(actual, hint)
+		return pass, message, "toMatchSnapshot cannot be negated"
+	end,
 }
 
 -- Jest's other names for the same matchers.
@@ -381,6 +391,7 @@ export type Expectation = {
 	toHaveBeenCalledWith: (...any) -> (),
 	toHaveBeenLastCalledWith: (...any) -> (),
 	toHaveBeenNthCalledWith: (nth: number, ...any) -> (),
+	toMatchSnapshot: (hint: string?) -> (),
 	-- Jest's names: toStrictEqual, toBeUndefined, toThrowError, toBeCalled, toBeCalledTimes,
 	-- toBeCalledWith, lastCalledWith, nthCalledWith.
 	[string]: (...any) -> (),

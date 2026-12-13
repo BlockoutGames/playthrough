@@ -16,6 +16,7 @@ local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough
 | `Playthrough.describe`                   | Groups tests ([below](#describe)). The same function as `test.describe`. |
 | `Playthrough.expect`                     | Assertions (below).                                                   |
 | `Playthrough.jest`                       | `fn`, `spyOn` and the other mock helpers ([Mocks](#mocks)); Jest-Lua specs get it as the global `jest`. |
+| `Playthrough.timers`                     | Fake timers for unit specs ([Fake timers](#fake-timers)).             |
 | `Playthrough.dataStores()`               | The session's in-memory DataStoreService on the server ([Saves](#saves)). |
 | `Playthrough.clientFunction(name, fn)`   | Declares code a test can run on one client with `client:call`. Call it at the top level of the spec module; `name` is unique across the session. |
 | `Playthrough.version`                    | The runtime's version, such as `"0.1.0"`.                             |
@@ -44,6 +45,7 @@ local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough
 | `test.skip(name, fn)`                  | Reported as skipped, not run.                                |
 | `test.beforeAll(fn)` / `test.afterAll(fn)` | Once, before the first test of its block and after the last. |
 | `test.beforeEach(fn)` / `test.afterEach(fn)` | Around every test in its block. `afterEach` runs even when the test failed. |
+| `test.extend(fixtures)`                | A `test` whose tests also receive these fixtures ([Fixtures](#fixtures)). |
 
 A test's full name is its `describe` blocks' names and its own, joined by ` › `
 (`"shop › buying › takes the coins"`); full names are unique within a file, and `--grep`
@@ -75,6 +77,103 @@ Order: `beforeAll` runs when the first selected test of its block is reached and
 after its last; `beforeEach` hooks run outer to inner before each test, `afterEach` inner to
 outer after it. A block with no selected test runs none of its hooks. When a `beforeAll` fails,
 every test in its block fails with that error and the rest of the file still runs.
+
+## Fixtures
+
+`test.extend(fixtures)` returns a `test` whose tests receive values set up for them and torn
+down after them. A fixture is a function `(use, context)`: it sets up a value, hands it to the
+test with `use(value)`, and tears it down when `use` returns. That is after the test and its
+`afterEach` hooks, even when the test failed.
+
+```luau
+local shopTest = Playthrough.test.extend({
+	coins = function(use)
+		use(500)
+	end,
+	shop = function(use, context)
+		local shop = Shop.new({ coins = context.coins })
+		use(shop)
+		shop:Destroy()
+	end,
+})
+
+shopTest("buys a sword", function(context)
+	local shop = context.shop
+	shop:buy("sword")
+	expect(shop.coins).toBe(400)
+end)
+```
+
+- A test receives one table: its fixtures and, in an end-to-end spec, the session's members
+  beside them (`context:client(1)` is `session:client(1)`). Its `beforeEach` and `afterEach`
+  hooks receive the same table.
+- A fixture is set up the first time the test, a hook or another fixture reads it, once per
+  test. A test that never reads `shop` never builds one.
+- A fixture reads the fixtures it needs from its own `context`. Teardown goes in reverse: a
+  fixture comes down before the ones it read.
+- `shopTest.extend({ ... })` adds more, and replaces a fixture of the same name. An extended
+  test has `skip`, `only`, `describe` and the four hooks, as `test` does.
+- A fixture that fails, or returns without calling `use`, fails the test with its name:
+  `fixture "shop" failed: ...`.
+
+**Fixtures that wait.** Luau cannot wait inside a table read. So when a fixture has to wait while
+it sets up (a session command, `task.wait`), reading it stops the test, hook or fixture that read
+it; that one waits for the fixture to be ready, then starts again from its first line. Read
+fixtures first, before anything else, and starting again repeats nothing:
+
+```luau
+local shopTest = Playthrough.test.extend({
+	shopOpen = function(use, session)
+		local player = session:client(1)
+		player:getByRole("button", { name = "Shop" }):click()
+		use(player)
+		player:press("Escape")
+	end,
+})
+
+shopTest("buys a sword", function(context)
+	local player = context.shopOpen -- first line: nothing before it runs twice
+	player:getByText("Sword"):click()
+end)
+```
+
+A fixture that reads another after its `use(value)` fails: read it before.
+
+## Fake timers
+
+In a unit spec, `Playthrough.timers` takes over time for the modules the spec requires:
+`task.delay`, `task.wait`, `task.defer`, `os.clock` and `os.time` follow a clock the test moves,
+so code that waits runs at once. Times are seconds. Every test starts with real time.
+
+| Call                            | Does                                                            |
+| ------------------------------- | --------------------------------------------------------------- |
+| `timers.useFake()`              | Starts fake time.                                               |
+| `timers.useReal()`              | Back to real time; timers still pending are dropped.            |
+| `timers.advance(seconds)`       | Moves the clock on, running each timer that falls due, in order. |
+| `timers.runAll()`               | Runs timers until none are left, those they schedule included.  |
+| `timers.runOnlyPending()`       | Runs the timers pending now, not the ones they schedule.        |
+| `timers.pending()`              | How many timers are waiting.                                    |
+| `timers.setSystemTime(seconds)` | What `os.time()` returns from now on.                           |
+
+```luau
+local timers = Playthrough.timers
+
+test("the ability recharges after five seconds", function()
+	timers.useFake()
+	local cooldown = Cooldown.new(5)
+	cooldown:use()
+	timers.advance(4.9)
+	expect(cooldown.ready).toBe(false)
+	timers.advance(0.1)
+	expect(cooldown.ready).toBe(true)
+end)
+```
+
+`playthrough test` gives every module except the runtime's own a `task` and an `os` that check
+the fake clock, so Playthrough's timeouts keep real time. A `task.wait` in the test itself waits
+until the clock moves: start the code that waits with `task.spawn`, then advance. In Studio the
+engine's own `task` is used, so fake timers are for unit specs. Jest-Lua specs have
+`jest.useFakeTimers()` and the rest, in milliseconds ([Jest-Lua](jest.md)).
 
 ## Session
 
@@ -382,6 +481,39 @@ expect.soft(player.player:GetAttribute("Tutorial")).toBe(true)
 ```
 
 Matchers are called with a dot: `expect(x).toBe(1)`. A colon also works.
+
+### Snapshots
+
+`expect(value).toMatchSnapshot(hint?)` compares a value with the one saved the first time the
+test ran. A spec's snapshots live beside it, in `__snapshots__/<spec>.snap.luau`
+(`tests/__snapshots__/Shop.spec.snap.luau` for `tests/Shop.spec.luau`). The file is a module that
+returns a table. Each key is the test's full name and a count within the test, as in Jest
+(`"shop › lists the items 1"`; with a hint, `"shop › lists the items: price 2"`), and each value
+is readable text:
+
+```luau
+return {
+	["shop › lists the items 1"] = [[
+{
+	coins = 5,
+	items = {
+		"sword",
+	},
+}]],
+}
+```
+
+Keys are sorted, strings quoted and tables indented; a table inside itself shows as `<cycle>`,
+an engine value with its type (`Vector3(1, 2, 3)`), a function as `<function>`. Commit the files
+and review their changes as you would code.
+
+- A new snapshot is written when the run ends. In CI (the `CI` environment variable is set) it
+  fails instead: run the spec on your machine and commit the file.
+- A value that changed fails the test with the lines that differ, `- ` in the snapshot and `+ `
+  received. `--update-snapshots` accepts the new values and removes the snapshots of tests that
+  are gone.
+- The run ends with a line such as `  2 snapshots written, 1 updated`.
+- They work in `playthrough test` and `playthrough run`. The Studio plugin does not save them yet.
 
 ## Element states
 

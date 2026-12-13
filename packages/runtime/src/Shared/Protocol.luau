@@ -9,7 +9,7 @@
 local Protocol = {}
 
 -- Raised when a message or a result changes shape.
-Protocol.version = 1
+Protocol.version = 2
 
 -- Where the runner puts things in the test place (packages/cli/src/project/place.luau).
 Protocol.FOLDER = "Playthrough" -- in ReplicatedStorage
@@ -80,6 +80,7 @@ export type FileResult = {
 	seconds: number,
 	coverage: EncodedCoverage?, -- with --coverage: the hits on the server and every client
 	attempts: number?, -- set by the CLI when the file ran more than once (--retries)
+	snapshots: { [string]: string }?, -- what the spec's snapshot file should hold for those its tests checked
 }
 
 -- Coverage: instrumented code counts its statements' lines in _G[COVERAGE_GLOBAL][file][line].

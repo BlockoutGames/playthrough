@@ -14,6 +14,7 @@ local outputs = require("../report/outputs")
 local prepare = require("../coverage/prepare")
 local selection = require("../project/selection")
 local site = require("../report/site")
+local snapshots = require("../project/snapshots")
 local terminal = require("../report/terminal")
 local unit = require("../unit/run")
 
@@ -21,7 +22,7 @@ return {
 	name = "test",
 	usage = "test [filters...]",
 	summary = "Run the unit specs (*.spec.luau, Jest-Lua's too) in Lune, no Studio needed",
-	options = { "grep", "test", "last-failed", "junit", "json", "config", "coverage", "report" },
+	options = { "grep", "test", "last-failed", "junit", "json", "config", "coverage", "report", "update-snapshots" },
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
 		local specs = discover.specs(settings.unit, parsed.positional, "unit")
@@ -58,11 +59,18 @@ return {
 			names = chosen.names,
 			replace = replace,
 			globals = globals,
+			updateSnapshots = parsed.flags["update-snapshots"] == true,
+			ci = snapshots.ci(),
 		}, function(result)
 			print(terminal.fileLine(result))
 		end)
 		local elapsed = os.clock() - started
+		local updating = parsed.flags["update-snapshots"] == true
+		local snapshotLine = snapshots.summary(snapshots.save(results, updating), updating)
 		local code = outputs.finish(results, parsed, elapsed, "unit")
+		if snapshotLine then
+			print(snapshotLine)
+		end
 		local hits: Protocol.Coverage = globals[Protocol.COVERAGE_GLOBAL] or {}
 		local coverageIndex: string? = nil
 		if measuring then

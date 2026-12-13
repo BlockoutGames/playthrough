@@ -9,7 +9,9 @@
 -- Code written for Roblox requires instances instead: with the project's sourcemap (`tree`),
 -- each module gets `script` and `game`, and `require(script.Parent.Module)` loads the file the
 -- instance was built from. A require of JestGlobals, by instance or by path, gets `jest()`:
--- Jest-Lua's globals on Playthrough's runner.
+-- Jest-Lua's globals on Playthrough's runner. Every module also gets Roblox's datatypes
+-- (engine.luau), and `task` and `os` from the runtime's Timers, so a spec's fake timers reach
+-- the code it requires; the runtime's own modules keep the real ones.
 --
 -- The runtime is special: a Wally install puts a link file at `runtime`
 -- (DevPackages/Playthrough.lua) that only works inside Roblox, so a require that lands on the
@@ -18,6 +20,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local task = require("@lune/task")
+local engine = require("./engine")
 local instances = require("./instances")
 local paths = require("../util/paths")
 
@@ -31,6 +34,7 @@ export type Options = {
 	tree: instances.Tree?, -- the project's instances, for `script`, `game` and requires by instance
 	treeProblem: string?, -- why there is no tree, for the error of a spec that needs one
 	jest: (() -> any)?, -- the JestGlobals stand-in
+	timers: (() -> any)?, -- the runtime's Timers, whose task and os stand in for the real ones
 }
 
 export type Loader = {
@@ -71,6 +75,11 @@ function loader.new(options: Options): Loader
 	local cache: { [string]: { value: any } } = {}
 	local loading: { [string]: boolean } = {}
 	local shared = options.globals or {}
+	local timers: any = nil -- the Timers module, once a module outside the runtime needs it
+
+	local function inRuntime(file: string): boolean
+		return string.sub(file, 1, #runtimeRoot + 1) == runtimeRoot .. "/"
+	end
 
 	-- The source of a file, from the built-in runtime when it lies under the runtime's path.
 	local function read(file: string): string?
@@ -170,9 +179,14 @@ function loader.new(options: Options): Loader
 		-- "@" makes tracebacks show the path as it is, so a failure's line can be found.
 		local tree = options.tree
 		local noTree = `script and game need the project's sourcemap: {options.treeProblem or "none was made"}`
+		if timers == nil and not inRuntime(file) then
+			timers = (options.timers and options.timers()) or false
+		end
+		local clock = if timers and not inRuntime(file) then timers else { task = task, os = os }
 		local environment: { [string]: any } = {
 			require = requireFrom(file),
-			task = task,
+			task = clock.task,
+			os = clock.os,
 			_G = shared,
 			script = if tree
 				then tree.scriptOf(file) or absent(`{file} is not in the project's sourcemap, so it has no script`)
@@ -180,6 +194,9 @@ function loader.new(options: Options): Loader
 			game = if tree then tree.game else absent(noTree),
 			workspace = if tree then tree.game:GetService("Workspace") else absent(noTree),
 		}
+		for name, value in engine.globals do
+			environment[name] = value
+		end
 		for name, value in (extra or {}) :: { [string]: any } do
 			environment[name] = value
 		end

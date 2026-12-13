@@ -13,6 +13,7 @@ local Spec = require("../../../runtime/src/Shared/Spec")
 local discover = require("../project/discover")
 local instances = require("./instances")
 local loader = require("./loader")
+local snapshotFiles = require("../project/snapshots")
 
 local unit = {}
 
@@ -25,6 +26,8 @@ export type Options = {
 	globals: { [any]: any }?, -- the shared `_G`, where coverage counters land
 	tree: instances.Tree?, -- the project's sourcemap, for specs that require by instance
 	treeProblem: string?,
+	updateSnapshots: boolean?, -- rewrite snapshots that do not match
+	ci: boolean?, -- a missing snapshot fails instead of being written
 }
 
 local scheduler: Runner.Scheduler = {
@@ -58,6 +61,9 @@ local function environment(options: Options): Environment
 		treeProblem = options.treeProblem,
 		jest = function()
 			return modules.require(`{options.runtime}/Shared/Jest.luau`)
+		end,
+		timers = function()
+			return fromRuntime("Shared/Timers.luau", nil)
 		end,
 	})
 	-- The Runner of the runtime the specs load, not the CLI's own copy: they must share one
@@ -105,16 +111,18 @@ function unit.run(
 		local started = os.clock()
 		local result: Protocol.FileResult = { file = file.file, tests = {}, logs = {}, seconds = 0 }
 		local tests, timeout, problem = collect(env, file)
-		if problem then
-			result.error = problem
+		local saved, snapshotProblem = snapshotFiles.read(file.file)
+		if problem or snapshotProblem then
+			result.error = problem or snapshotProblem
 		else
-			result.tests = env.runner.run(tests, {
+			result.tests, result.snapshots = env.runner.run(tests, {
 				scheduler = scheduler,
 				context = nil,
 				timeout = timeout,
 				grep = options.grep,
 				names = if options.names then options.names[file.file] else nil,
 				chunkName = file.file,
+				snapshots = { saved = saved, update = options.updateSnapshots, ci = options.ci },
 			})
 		end
 		result.seconds = os.clock() - started

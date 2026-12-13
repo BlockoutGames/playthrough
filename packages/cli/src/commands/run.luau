@@ -19,6 +19,7 @@ local place = require("../project/place")
 local prepare = require("../coverage/prepare")
 local selection = require("../project/selection")
 local site = require("../report/site")
+local snapshots = require("../project/snapshots")
 local studio = require("../studio/studio")
 local terminal = require("../report/terminal")
 local traceReport = require("../report/trace")
@@ -45,6 +46,7 @@ return {
 		"coverage",
 		"trace",
 		"report",
+		"update-snapshots",
 	},
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
@@ -113,6 +115,10 @@ return {
 
 		-- One run of one spec file in its own Studio session.
 		local function attempt(spec: discover.SpecFile, placeFile: string): terminal.FileResult
+			local saved, snapshotProblem = snapshots.read(spec.file)
+			if not saved then
+				return { file = spec.file, tests = {}, logs = {}, seconds = 0, error = snapshotProblem }
+			end
 			local name = string.gsub(spec.file, "[^%w]+", "-")
 			local bootFile = paths.join(place.WORK, `boot-{name}.luau`)
 			local logFile = paths.join(place.WORK, `log-{name}.txt`)
@@ -126,6 +132,11 @@ return {
 					coverage = measuring,
 					trace = parsed.flags.trace == true,
 					restoreNetwork = pending,
+					snapshots = {
+						saved = saved,
+						update = parsed.flags["update-snapshots"] == true,
+						ci = snapshots.ci(),
+					},
 				})
 			)
 			local fileStarted = os.clock()
@@ -196,7 +207,12 @@ return {
 		end
 
 		local elapsed = os.clock() - started
+		local updating = parsed.flags["update-snapshots"] == true
+		local snapshotLine = snapshots.summary(snapshots.save(results, updating), updating)
 		local code = outputs.finish(results, parsed, elapsed, "end-to-end")
+		if snapshotLine then
+			print(snapshotLine)
+		end
 		-- Traces come from --trace or a spec's own trace option, so look for them either way.
 		local page = traceReport.html(results)
 		if page then

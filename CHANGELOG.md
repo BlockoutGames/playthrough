@@ -90,5 +90,21 @@ Every notable change to Playthrough. The format follows
   visible, enabled, still and not covered.
 - Failure reports with the spec line, the player's screen as text, and the game's errors.
 - Roblox's chat window and bar are hidden during tests unless a spec sets `showChat`.
+- Fixtures: `test.extend({ name = function(use, context) ... end })` makes a `test` whose tests
+  receive values set up the first time they are read and torn down after the test, even when it
+  failed. Fixtures read each other, `extend` chains, and a failing fixture is named. In unit and
+  end-to-end specs.
+- Snapshots: `expect(value).toMatchSnapshot(hint?)` in Playthrough and Jest-Lua specs, kept
+  beside each spec in `__snapshots__/<spec>.snap.luau` as readable text, with a line diff when a
+  value changes. `--update-snapshots` on `test` and `run` rewrites them; in CI a missing snapshot
+  fails.
+- Fake timers in unit specs: `Playthrough.timers` (seconds) and Jest's `jest.useFakeTimers`,
+  `advanceTimersByTime`, `runAllTimers`, `runOnlyPendingTimers`, `getTimerCount` and
+  `setSystemTime` (milliseconds). `task.delay`, `task.wait`, `task.defer`, `os.clock` and
+  `os.time` in the modules a spec requires follow the fake clock.
+- Engine stand-ins in unit specs: `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim`, `UDim2`,
+  `Enum`, `Instance.new` and the other datatypes from Lune's Roblox library, and `script`,
+  `game` and `workspace` built as real instances from the sourcemap, so `Instance.new` trees with
+  attributes can be parented into the game.
 
 [Unreleased]: https://github.com/BlockoutGames/playthrough/commits/main

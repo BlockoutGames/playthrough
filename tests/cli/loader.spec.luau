@@ -18,6 +18,7 @@ local FILES: { [string]: string } = {
 	["src/Aliased.luau"] = 'return require("@game/Thing")',
 	["src/Global.luau"] = "_G.seen = (_G.seen or 0) + 1\nreturn _G.seen",
 	["src/Lune.luau"] = 'return require("@lune/serde").encode("json", { 1 })',
+	["src/Clock.luau"] = "return { task = task, os = os, length = Vector3.new(3, 4, 0).Magnitude }",
 	["DevPackages/Playthrough.lua"] = 'return require(script.Parent._Index["x"]["playthrough"])',
 	["tests/Uses.spec.luau"] = 'return require("../DevPackages/Playthrough").marker',
 }
@@ -37,8 +38,12 @@ local function make(): any
 		runtimeFiles = {
 			["init.luau"] = 'return { marker = require("@self/Shared/Marker") }',
 			["Shared/Marker.luau"] = 'return "built-in"',
+			["Shared/Clock.luau"] = "return task",
 		},
 		globals = {},
+		timers = function()
+			return { task = "fake task", os = "fake os" }
+		end,
 	})
 end
 
@@ -74,6 +79,15 @@ return Playthrough.spec(function()
 		expect(function()
 			modules.require(`{ROOT}/src/Missing.luau`)
 		end).toThrow("no file at")
+	end)
+
+	test("modules get Roblox's datatypes and the timers' task and os; the runtime keeps the real ones", function()
+		local modules = make()
+		local clock = modules.require(`{ROOT}/src/Clock.luau`)
+		expect(clock.task).toBe("fake task")
+		expect(clock.os).toBe("fake os")
+		expect(clock.length).toBe(5)
+		expect(modules.require(`{ROOT}/DevPackages/Playthrough/Shared/Clock.luau`)).toBe(require("@lune/task"))
 	end)
 
 	test("a replaced source is loaded in place of the file", function()

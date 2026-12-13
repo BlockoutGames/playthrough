@@ -40,6 +40,7 @@ args.OPTIONS = {
 	{ name = "config", value = "file", description = "Read this file instead of playthrough.toml" },
 	{ name = "coverage", description = "Measure line and branch coverage; write the coverage site and lcov.info" },
 	{ name = "trace", description = "Keep each failed test's commands and screens; write .playthrough/trace.html" },
+	{ name = "update-snapshots", description = "Rewrite snapshots that do not match, and remove obsolete ones" },
 	{
 		name = "report",
 		value = "folder",

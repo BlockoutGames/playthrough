@@ -1,11 +1,15 @@
 --!strict
--- Roblox's instance tree as unit specs in Lune see it, from the Rojo (or Argon) sourcemap: enough
--- for code written for Roblox to find its modules. `script`, `game`, `.Name`, `.ClassName`,
--- `.Parent`, a child by name, FindFirstChild, WaitForChild, GetChildren, GetService, IsA and
--- GetFullName; `require` of an instance found that way loads the file it was built from.
--- Nothing else of an instance is there: pure modules need no more.
+-- Roblox's instance tree as unit specs in Lune see it: the project's instances from the Rojo (or
+-- Argon) sourcemap, built as Lune's own Roblox instances (@lune/roblox). `script`, `game` and
+-- `workspace` have Roblox's members (names, Parent, children, attributes, FindFirstChild,
+-- GetChildren, GetDescendants, IsA, Clone, Destroy), and `Instance.new` trees can be parented
+-- into them. `require` of a module instance loads the file it was built from.
+--
+-- Lune's instances hold properties, not the engine behind them: no signals (Changed, ChildAdded,
+-- GetPropertyChangedSignal), no physics, and a part's Position and CFrame are not linked.
 
 local fs = require("@lune/fs")
+local roblox = require("@lune/roblox")
 local paths = require("../util/paths")
 local place = require("../project/place")
 
@@ -20,150 +24,82 @@ export type Tree = {
 	nameOf: (instance: any) -> string?, -- the instance's name, or nil for anything else
 }
 
--- `lenient` (for listing tests, which must not depend on what the game builds as it runs): a
--- WaitForChild of a missing child gets an empty one instead of an error.
-function instances.new(root: Node, lenient: boolean?): Tree
-	local nodeOf: { [any]: Node } = {}
-	local proxyOf: { [Node]: any } = {}
-	local parentOf: { [Node]: Node } = {}
-	local byFile: { [string]: Node } = {}
+-- Set on a game whose WaitForChild gives an empty child for one that is missing (for listing
+-- tests, which must not depend on what the game builds as it runs).
+local LENIENT = "PlaythroughLenient"
 
-	local function sourceFile(node: Node): string?
-		for _, file in (node.filePaths or {}) :: { string } do
-			if string.match(file, "%.luau?$") then
-				return paths.normalize(file)
-			end
-		end
-		return nil
-	end
-
-	local function index(node: Node)
-		local file = sourceFile(node)
-		if file then
-			byFile[file] = node
-		end
-		for _, child in (node.children or {}) :: { Node } do
-			parentOf[child] = node
-			index(child)
-		end
-	end
-	index(root)
-
-	local function fullName(node: Node): string
-		local names = {}
-		local current: Node? = node
-		while current and current ~= root do
-			table.insert(names, 1, current.name)
-			current = parentOf[current]
-		end
-		return if #names == 0 then root.name else table.concat(names, ".")
-	end
-
-	local function childNamed(node: Node, name: string): Node?
-		for _, child in (node.children or {}) :: { Node } do
-			if child.name == name then
-				return child
-			end
-		end
-		return nil
-	end
-
-	local proxy: (node: Node) -> any
-
-	local function add(node: Node, name: string, className: string): Node
-		local made: Node = { name = name, className = className, children = {} }
-		node.children = node.children or {}
-		table.insert(node.children :: { Node }, made)
-		parentOf[made] = node
-		return made
-	end
-
-	local function found(self: any, name: string, method: string): Node
-		local node = nodeOf[self]
-		local child = childNamed(node, name)
-		if not child then
-			error(`{method}: {name} is not a child of {fullName(node)} in the sourcemap`, 3)
-		end
+-- Lune's instances have no WaitForChild. Nothing appears later in Lune: a child that is not there
+-- now never will be. Registered once per process: a spec may load this module again.
+pcall(roblox.implementMethod, "Instance", "WaitForChild", function(self: any, name: string): any
+	local child = self:FindFirstChild(name)
+	if child then
 		return child
 	end
+	if (self:FindFirstAncestorWhichIsA("DataModel") or self):GetAttribute(LENIENT) then
+		local made = roblox.Instance.new("Folder")
+		made.Name = name
+		made.Parent = self
+		return made
+	end
+	error(`WaitForChild: {name} is not a child of {self:GetFullName()}`, 2)
+end)
 
-	local methods = {
-		FindFirstChild = function(self: any, name: string): any?
-			local child = childNamed(nodeOf[self], name)
-			return if child then proxy(child) else nil
-		end,
-		-- Nothing appears later in Lune: a child that is not there now never will be.
-		WaitForChild = function(self: any, name: string): any
-			if lenient then
-				return proxy(childNamed(nodeOf[self], name) or add(nodeOf[self], name, "Instance"))
-			end
-			return proxy(found(self, name, "WaitForChild"))
-		end,
-		-- A service the sourcemap leaves out (Players, RunService) is there, empty, as in Roblox.
-		GetService = function(self: any, name: string): any
-			return proxy(childNamed(nodeOf[self], name) or add(nodeOf[self], name, name))
-		end,
-		GetChildren = function(self: any): { any }
-			local children = {}
-			for _, child in (nodeOf[self].children or {}) :: { Node } do
-				table.insert(children, proxy(child))
-			end
-			return children
-		end,
-		IsA = function(self: any, className: string): boolean
-			return nodeOf[self].className == className
-		end,
-		GetFullName = function(self: any): string
-			return fullName(nodeOf[self])
-		end,
-	}
-
-	function proxy(node: Node): any
-		local existing = proxyOf[node]
-		if existing then
-			return existing
+local function sourceFile(node: Node): string?
+	for _, file in (node.filePaths or {}) :: { string } do
+		if string.match(file, "%.luau?$") then
+			return paths.normalize(file)
 		end
-		local object = setmetatable({}, {
-			__index = function(_, key: any): any
-				if key == "Name" then
-					return node.name
-				elseif key == "ClassName" then
-					return node.className
-				elseif key == "Parent" then
-					local parent = parentOf[node]
-					return if parent then proxy(parent) else nil
-				end
-				local method = (methods :: any)[key]
-				if method then
-					return method
-				end
-				-- Roblox errors on an unknown member; nil here, so code that probes a value's fields
-				-- (expect does) works, and a require of it says the module is missing.
-				local child = childNamed(node, tostring(key))
-				return if child then proxy(child) else nil
-			end,
-			__tostring = function(): string
-				return node.name
-			end,
-		})
-		proxyOf[node] = object
-		nodeOf[object] = node
-		return object
+	end
+	return nil
+end
+
+-- An instance of the node's class: the service, under the game; a Folder for a class Lune
+-- cannot make.
+local function make(node: Node, parent: any): any
+	if parent.ClassName == "DataModel" then
+		local found, service = pcall(parent.GetService, parent, node.className)
+		if found then
+			return service
+		end
+	end
+	local made, instance = pcall(roblox.Instance.new, node.className)
+	return if made then instance else roblox.Instance.new("Folder")
+end
+
+function instances.new(root: Node, lenient: boolean?): Tree
+	local game = roblox.Instance.new("DataModel")
+	game.Name = root.name
+	local byFile: { [string]: any } = {}
+	local fileOf: { [any]: string } = {}
+	game:SetAttribute(LENIENT, lenient == true)
+
+	local function build(node: Node, parent: any)
+		local instance = make(node, parent)
+		instance.Name = node.name
+		instance.Parent = parent
+		local file = sourceFile(node)
+		if file then
+			byFile[file] = instance
+			fileOf[instance] = file
+		end
+		for _, child in (node.children or {}) :: { Node } do
+			build(child, instance)
+		end
+	end
+	for _, child in (root.children or {}) :: { Node } do
+		build(child, game)
 	end
 
 	return {
-		game = proxy(root),
+		game = game,
 		scriptOf = function(file: string): any?
-			local node = byFile[paths.normalize(file)]
-			return if node then proxy(node) else nil
+			return byFile[paths.normalize(file)]
 		end,
 		fileOf = function(instance: any): string?
-			local node = nodeOf[instance]
-			return if node then sourceFile(node) else nil
+			return fileOf[instance]
 		end,
 		nameOf = function(instance: any): string?
-			local node = nodeOf[instance]
-			return if node then node.name else nil
+			return if typeof(instance) == "Instance" then instance.Name else nil
 		end,
 	}
 end

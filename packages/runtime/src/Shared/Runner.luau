@@ -1,13 +1,17 @@
 --!strict
 -- Runs the tests a spec collected: picks which run (only, skip, grep), runs each describe
 -- block's beforeAll and afterAll around its tests, beforeEach and the test inside one timeout,
--- then afterEach, and records a result per test. The same scheduler runs end-to-end specs on the
+-- then afterEach and the test's fixtures' teardown, and records a result per test. Fake timers go
+-- back to real time after each test. The same scheduler runs end-to-end specs on the
 -- Studio server and unit specs in Lune; what differs (threads, frames, the clock) is injected.
 -- Pure.
 
 local Expect = require("./Expect")
+local Fixtures = require("./Fixtures")
 local Protocol = require("./Protocol")
+local Snapshots = require("./Snapshots")
 local Spec = require("./Spec")
+local Timers = require("./Timers")
 
 local Runner = {}
 
@@ -30,15 +34,19 @@ export type Options = {
 	grep: string?, -- run only tests whose full name contains this, case ignored
 	names: { string }?, -- run only the tests with these exact full names (one test, or the failed ones)
 	chunkName: string?, -- the spec's chunk name in tracebacks, to find the failing line
+	snapshots: Snapshots.Options?, -- the spec's saved snapshots, for toMatchSnapshot
 	onTestStart: ((case: Spec.TestCase, result: Protocol.TestResult) -> ())?,
 	onTestEnd: ((case: Spec.TestCase, result: Protocol.TestResult) -> ())?,
 }
 
--- Calls fn, catching an error with its traceback.
+-- Calls fn, catching an error with its traceback (one caught and raised again by a test's
+-- fixtures, Fixtures.call, as it was first caught).
 function Runner.protect(fn: () -> ()): (boolean, Caught?)
 	local caught: Caught? = nil
 	local ok = xpcall(fn, function(problem)
-		caught = { problem = problem, trace = debug.traceback(nil, 2) }
+		caught = if type(problem) == "table" and problem.playthroughCaught
+			then problem.playthroughCaught
+			else { problem = problem, trace = debug.traceback(nil, 2) }
 		return nil
 	end)
 	return ok, caught
@@ -126,12 +134,14 @@ local function newResult(case: Spec.TestCase): Protocol.TestResult
 	return { name = case.name, status = "passed", seconds = 0, steps = {}, logs = {} }
 end
 
--- Runs every test of a collected spec, in order, and returns their results.
-function Runner.run(collected: Spec.Collected, options: Options): { Protocol.TestResult }
+-- Runs every test of a collected spec, in order, and returns their results and, given
+-- `snapshots`, what the spec's snapshot file should hold for the snapshots its tests checked.
+function Runner.run(collected: Spec.Collected, options: Options): ({ Protocol.TestResult }, { [string]: string }?)
 	local scheduler = options.scheduler
 	local timeout = options.timeout or Runner.DEFAULT_TIMEOUT
 	local context = options.context
 	local results = {}
+	local outerSnapshots = Snapshots.begin(options.snapshots)
 
 	local function runHook(hook: Spec.Hook, limit: number): (boolean, Caught?)
 		return Runner.withTimeout(scheduler, function()
@@ -196,25 +206,45 @@ function Runner.run(collected: Spec.Collected, options: Options): { Protocol.Tes
 		end
 		local limit = case.options.timeout or timeout
 		local started = scheduler.clock()
+		Snapshots.startTest(case.name)
+		-- A test of a test.extend receives its fixtures, with the context showing through.
+		local fixtures = if case.fixtures then Fixtures.new(case.fixtures, context, scheduler) else nil
+		local argument = if fixtures then fixtures.argument else context
+		local function invoke(fn: (argument: any) -> ())
+			if fixtures then
+				fixtures.call(fn)
+			else
+				fn(argument)
+			end
+		end
 		-- Each test gets its own list; the outer one comes back after (a runner can run in a test).
 		local outerSoft = Expect.softFailures
 		Expect.softFailures = {}
 		local ok, caught = Runner.withTimeout(scheduler, function()
 			for _, scope in chain do
 				for _, hook in scope.beforeEach do
-					hook(context)
+					invoke(hook)
 				end
 			end
-			case.fn(context)
+			invoke(case.fn)
 		end, limit)
 		for index = #chain, 1, -1 do
 			for _, hook in chain[index].afterEach do
-				local hookOk, hookCaught = runHook(hook, limit)
+				local hookOk, hookCaught = Runner.withTimeout(scheduler, function()
+					invoke(hook)
+				end, limit)
 				if ok and not hookOk then
 					ok, caught = hookOk, hookCaught
 				end
 			end
 		end
+		if fixtures then
+			local tornDown, tornCaught = Runner.withTimeout(scheduler, fixtures.teardown, limit)
+			if ok and not tornDown then
+				ok, caught = tornDown, tornCaught
+			end
+		end
+		Timers.useReal()
 		result.seconds = scheduler.clock() - started
 		local soft = Expect.softFailures
 		Expect.softFailures = outerSoft
@@ -244,7 +274,7 @@ function Runner.run(collected: Spec.Collected, options: Options): { Protocol.Tes
 		end
 	end
 	leave(0)
-	return results
+	return results, Snapshots.finish(outerSnapshots)
 end
 
 return Runner

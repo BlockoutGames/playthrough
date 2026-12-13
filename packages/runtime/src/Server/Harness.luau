@@ -104,13 +104,14 @@ function Harness.run(folder: Instance)
 	-- A spec's own trace option, or --trace on the command line for every spec.
 	local tracing = options.trace == true or args.trace == true
 	local logsBefore = 0
-	result.tests = Runner.run(collected, {
+	result.tests, result.snapshots = Runner.run(collected, {
 		scheduler = scheduler,
 		context = session,
 		timeout = options.timeout,
 		grep = args.grep,
 		names = if type(args.names) == "table" then args.names else nil,
 		chunkName = module:GetFullName(),
+		snapshots = if type(args.snapshots) == "table" then args.snapshots else nil,
 		onTestStart = function(_, test)
 			session._steps = test.steps
 			session._testStarted = workspace:GetServerTimeNow()
