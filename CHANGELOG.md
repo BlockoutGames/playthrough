@@ -16,6 +16,9 @@ Every notable change to Playthrough. The format follows
   matchers, locator matchers that retry, and `expect.poll`.
 - `playthrough test`: unit specs (`*.spec.luau`) in Lune with the same API and the same
   scheduler as end-to-end specs; requires resolve as Roblox's require-by-string does.
+- Line coverage with `--coverage` on `run` and `test`: a Luau instrumenter that keeps line
+  numbers, counters gathered from the server and every client, a terminal table, `lcov.info`,
+  an HTML report and `coverageThreshold`.
 - Sessions with 1 to 8 players, `addClients` for late joiners, `leave`, `waitFor`, `step`, and
   client functions that run on one player's client.
 - Locators: `getByText`, `getByRole`, `getByTestId`, `getByName`, Roblox selectors, `nth`,

@@ -114,10 +114,47 @@ local function child(parent: any, className: string, name: string): any
 	return created
 end
 
-export type Built = { file: string, runtimeFrom: string }
+export type Built = { file: string, runtimeFrom: string, instrumented: number }
 
--- Builds the test place and returns its path.
-function place.build(projectFile: string, specs: string, runtime: string): Built
+-- Swaps the source of each script built from a file in `replace` (coverage's instrumented
+-- copies). Rojo's sourcemap says which file each instance came from; returns how many changed.
+local function replaceSources(game: any, projectFile: string, replace: { [string]: string }): number
+	local mapFile = paths.join(place.WORK, "sourcemap.json")
+	local ok, result = pcall(process.exec, "rojo", { "sourcemap", projectFile, "--output", mapFile })
+	if not ok or not result.ok then
+		error(`rojo sourcemap {projectFile} failed: {if ok then result.stderr else result}`, 0)
+	end
+	local changed = 0
+	local function visit(node: any, instance: any)
+		for _, filePath in node.filePaths or {} do
+			local source = replace[paths.normalize(filePath)]
+			if source and instance:IsA("LuaSourceContainer") then
+				instance.Source = source
+				changed += 1
+			end
+		end
+		local used: { [any]: boolean } = {}
+		for _, childNode in node.children or {} do
+			for _, candidate in instance:GetChildren() do
+				if
+					not used[candidate]
+					and candidate.Name == childNode.name
+					and candidate.ClassName == childNode.className
+				then
+					used[candidate] = true
+					visit(childNode, candidate)
+					break
+				end
+			end
+		end
+	end
+	visit(serde.decode("json", fs.readFile(mapFile)), game)
+	return changed
+end
+
+-- Builds the test place and returns its path. `replace` swaps the sources of the game's own
+-- scripts (for --coverage); the specs and the runtime are never changed.
+function place.build(projectFile: string, specs: string, runtime: string, replace: { [string]: string }?): Built
 	if not fs.isFile(projectFile) then
 		error(`the Rojo project {projectFile} does not exist (set project in playthrough.toml)`, 0)
 	end
@@ -135,6 +172,7 @@ function place.build(projectFile: string, specs: string, runtime: string): Built
 	rojo(mountFile, mountModel)
 
 	local game = roblox.deserializePlace(fs.readFile(gameFile))
+	local instrumented = if replace then replaceSources(game, projectFile, replace) else 0
 	local root = roblox.deserializeModel(fs.readFile(mountModel))[1]
 	local replicated = game:GetService("ReplicatedStorage")
 	local old = replicated:FindFirstChild("Playthrough")
@@ -162,7 +200,7 @@ function place.build(projectFile: string, specs: string, runtime: string): Built
 
 	local output = paths.join(place.WORK, "test.rbxl")
 	fs.writeFile(output, roblox.serializePlace(game))
-	return { file = output, runtimeFrom = runtimeFrom }
+	return { file = output, runtimeFrom = runtimeFrom, instrumented = instrumented }
 end
 
 return place

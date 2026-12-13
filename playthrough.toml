@@ -3,3 +3,4 @@
 # fixtures/demo.
 unit = "tests"
 runtime = "packages/runtime/src"
+coverage = ["packages"]

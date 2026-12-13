@@ -7,6 +7,7 @@
 | [API reference](api.md)                   | Look up every function, option and matcher                |
 | [Command line](cli.md)                    | Know every command, option and exit code                  |
 | [Configuration](configuration.md)         | Set up `playthrough.toml`                                 |
+| [Coverage](coverage.md)                   | Measure which lines your tests run, in Lune and in Studio |
 | [Continuous integration](ci.md)           | Run tests on every push with a self-hosted Studio runner  |
 | [How it works](how-it-works.md)           | Understand the build, the session and the protocol        |
 | [Troubleshooting](troubleshooting.md)     | Fix a test that will not start, click or pass             |

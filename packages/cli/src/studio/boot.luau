@@ -14,7 +14,7 @@ boot.MARKER = "PLAYTHROUGH_RESULT "
 -- Studio cuts log lines at 1022 characters, its own prefix included.
 boot.CHUNK = 800
 
-export type Request = { file: string, path: { string }, grep: string? }
+export type Request = { file: string, path: { string }, grep: string?, coverage: boolean? }
 
 function boot.script(request: Request): string
 	local payload = serde.encode("json", request)
@@ -50,7 +50,7 @@ function boot.script(request: Request): string
 		'	return fail(if loaded then "the spec module does not return Playthrough.spec(...)" else "the spec failed to load: " .. tostring(spec))',
 		"end",
 		"local clients = spec.options.clients or 1",
-		"local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep }",
+		"local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, coverage = request.coverage }",
 		"local function start()",
 		"	return pcall(function()",
 		"		return StudioTestService:ExecuteMultiplayerTestAsync(clients, args)",

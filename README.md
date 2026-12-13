@@ -70,6 +70,7 @@ Running 2 spec files with 2 Studio instances
 | 🧠 **Server-side tests**               | Tests run on the server, so they read and change the real game state: attributes, services, DataStores in Studio. Code can also run on one client.          |
 | 🧾 **Failures you can read**           | The failing line, what was expected and found, the player's screen as text at that moment, and the errors the game logged during the test.                   |
 | 🧪 **Unit specs too**                  | `playthrough test` runs `*.spec.luau` files in Lune with the same `spec`, `describe`, `test` and `expect`, in milliseconds, no Studio needed.             |
+| 📊 **Coverage**                        | `--coverage` on either command measures which lines ran, on the server and every client, and writes lcov and an HTML report. Thresholds fail the run. |
 | ⚡ **Parallel**                        | `--workers 4` runs spec files in four Studio instances side by side.                                                                                     |
 | 🤖 **Built for CI**                    | JUnit and JSON reports, exit codes, a GitHub Action, and a guide to running Studio on a self-hosted runner.                                              |
 

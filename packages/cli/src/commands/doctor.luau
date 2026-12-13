@@ -1,0 +1,57 @@
+--!strict
+-- playthrough doctor: checks that everything a run needs is here (the config, Studio, Rojo, the
+-- Rojo project, the spec folders, the runtime) and says what to do about what is missing.
+
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local args = require("../util/args")
+local config = require("../project/config")
+local discover = require("../project/discover")
+local embedded = require("../embedded")
+local studio = require("../studio/studio")
+
+return {
+	name = "doctor",
+	usage = "doctor",
+	summary = "Check that everything a run needs is here",
+	options = { "config", "studio" },
+	run = function(parsed: args.Parsed): number
+		local problems = 0
+		local function line(ok: boolean, text: string)
+			print(`  {if ok then "ok  " else "FAIL"}  {text}`)
+			if not ok then
+				problems += 1
+			end
+		end
+		local loaded, settings = pcall(config.load, args.text(parsed, "config"))
+		line(
+			loaded,
+			if loaded
+				then `config ({if fs.isFile(config.FILE) then config.FILE else "defaults"})`
+				else tostring(settings)
+		)
+		local found, executable = pcall(studio.find, args.text(parsed, "studio") or (loaded and settings.studio or nil))
+		line(found, if found then `Roblox Studio at {executable}` else tostring(executable))
+		local ran, rojo = pcall(process.exec, "rojo", { "--version" })
+		line(
+			ran and rojo.ok,
+			if ran and rojo.ok
+				then `rojo {string.gsub(rojo.stdout, "%s+$", "")}`
+				else "rojo is not installed (rokit add rojo-rbx/rojo)"
+		)
+		if loaded then
+			line(fs.isFile(settings.project), `Rojo project {settings.project}`)
+			local listed, specs = pcall(discover.specs, settings.specs)
+			line(listed, if listed then `{#specs} spec file(s) in {settings.specs}` else tostring(specs))
+			local fromProject = fs.isFile(settings.runtime .. ".luau") or fs.isDir(settings.runtime)
+			line(
+				fromProject or embedded.runtime ~= nil,
+				if fromProject
+					then `runtime from the project ({settings.runtime})`
+					else `runtime built into playthrough {embedded.version} (install the Wally package for editor types)`
+			)
+		end
+		print(if problems == 0 then "\nready to run" else `\n{problems} problem(s)`)
+		return if problems == 0 then 0 else 2
+	end,
+}

@@ -1,0 +1,124 @@
+--!strict
+-- A connected player, as tests see it: `session:client(1)`. Every method that touches the screen
+-- is a command to that player's client harness, sent and awaited through the session.
+
+local Players = game:GetService("Players")
+local Locator = require("../Shared/Locator")
+local Spec = require("../Shared/Spec")
+
+local ClientHandle = {}
+ClientHandle.__index = ClientHandle
+
+-- How long a player has to leave the test after `leave`.
+local LEAVE_TIMEOUT = 30
+
+export type ClientHandle = typeof(setmetatable(
+	{} :: {
+		player: Player,
+		index: number,
+		_session: any, -- the Session; typed any because Session requires this module
+	},
+	ClientHandle
+))
+
+function ClientHandle.new(session: any, player: Player, index: number): ClientHandle
+	return setmetatable({ player = player, index = index, _session = session }, ClientHandle)
+end
+
+function ClientHandle._actionTimeout(self: ClientHandle): number
+	return self._session._actionTimeout
+end
+
+function ClientHandle._send(self: ClientHandle, name: string, args: { [string]: any }, timeout: number?): any
+	return self._session:_send(self, name, args, timeout)
+end
+
+-- The whole screen, to start a locator from.
+function ClientHandle.screen(self: ClientHandle): Locator.Locator
+	-- A ClientHandle is a Locator.Owner; the checker cannot match a metatable type to it.
+	return Locator.new(self :: any, {})
+end
+
+function ClientHandle.locator(self: ClientHandle, selector: string): Locator.Locator
+	return self:screen():locator(selector)
+end
+
+function ClientHandle.getByText(self: ClientHandle, text: string, options: Locator.TextOptions?): Locator.Locator
+	return self:screen():getByText(text, options)
+end
+
+function ClientHandle.getByTestId(self: ClientHandle, id: string): Locator.Locator
+	return self:screen():getByTestId(id)
+end
+
+function ClientHandle.getByRole(
+	self: ClientHandle,
+	role: string,
+	options: (Locator.TextOptions & { name: string? })?
+): Locator.Locator
+	return self:screen():getByRole(role, options)
+end
+
+function ClientHandle.getByName(self: ClientHandle, name: string): Locator.Locator
+	return self:screen():getByName(name)
+end
+
+-- Keyboard and mouse at the level of the whole screen.
+function ClientHandle.press(self: ClientHandle, key: string)
+	self:_send("press", { key = key })
+end
+
+function ClientHandle.keyDown(self: ClientHandle, key: string)
+	self:_send("keyDown", { key = key })
+end
+
+function ClientHandle.keyUp(self: ClientHandle, key: string)
+	self:_send("keyUp", { key = key })
+end
+
+-- Holds a key, for walking (`hold("W", 1)`) or a charged action.
+function ClientHandle.hold(self: ClientHandle, key: string, seconds: number)
+	self:_send("hold", { key = key, seconds = seconds }, seconds + self:_actionTimeout())
+end
+
+-- Types into whatever has focus.
+function ClientHandle.type(self: ClientHandle, text: string)
+	self:_send("type", { text = text })
+end
+
+-- Points are in GUI space, as AbsolutePosition reports them.
+function ClientHandle.mouseMove(self: ClientHandle, point: Vector2)
+	self:_send("mouseMove", { point = point })
+end
+
+function ClientHandle.mouseClick(self: ClientHandle, point: Vector2, options: { button: string?, count: number? }?)
+	self:_send("mouseClick", { point = point, button = options and options.button, count = options and options.count })
+end
+
+function ClientHandle.wheel(self: ClientHandle, point: Vector2, delta: number)
+	self:_send("wheel", { point = point, delta = delta })
+end
+
+-- What the player sees, as an outline of the interface (see Client/Snapshot.luau).
+function ClientHandle.snapshot(self: ClientHandle): string
+	return self:_send("snapshot", {})
+end
+
+-- Runs a client function (Playthrough.clientFunction) on this client; returns its results.
+function ClientHandle.call(self: ClientHandle, fn: Spec.ClientFunction, ...: any): ...any
+	assert(type(fn) == "table" and fn.kind == "PlaythroughClientFunction", "call expects a Playthrough.clientFunction")
+	local results = self:_send("call", { spec = self._session._specPath, name = fn.name, params = table.pack(...) })
+	return table.unpack(results, 1, results.n)
+end
+
+-- Disconnects this player from the test and waits until the server sees them leave.
+function ClientHandle.leave(self: ClientHandle)
+	self:_send("leave", {})
+	local deadline = os.clock() + LEAVE_TIMEOUT
+	while self.player.Parent == Players and os.clock() < deadline do
+		task.wait(0.1)
+	end
+	assert(self.player.Parent ~= Players, `{self.player.Name} did not leave the test`)
+end
+
+return ClientHandle

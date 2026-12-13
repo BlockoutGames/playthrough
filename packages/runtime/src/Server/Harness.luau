@@ -29,6 +29,20 @@ local scheduler: Runner.Scheduler = {
 	clock = os.clock,
 }
 
+-- Every counter instrumented code kept, on the server and on each client still in the test.
+local function collectCoverage(session: Session.Session): Protocol.EncodedCoverage
+	local merged: Protocol.Coverage = {}
+	-- selene: allow(global_usage) -- instrumented code counts into _G, shared by every script
+	Protocol.mergeCoverage(merged, Protocol.encodeCoverage((_G :: any)[Protocol.COVERAGE_GLOBAL] or {}))
+	for _, client in session.clients do
+		local ok, encoded = pcall(session._send, session, client, "coverage", {})
+		if ok then
+			Protocol.mergeCoverage(merged, encoded)
+		end
+	end
+	return Protocol.encodeCoverage(merged)
+end
+
 local function resolve(root: Instance, path: { string }): Instance
 	local node = root
 	for _, name in path do
@@ -104,6 +118,9 @@ function Harness.run(folder: Instance)
 			end
 		end,
 	})
+	if args.coverage then
+		result.coverage = collectCoverage(session)
+	end
 	finish()
 end
 

@@ -8,6 +8,9 @@
 --   runtime = "DevPackages/Playthrough" # where specs require Playthrough from
 --   timeout = 300                      # seconds per spec file, Studio's start included
 --   workers = 1                        # Studio instances run side by side
+--   coverage = ["src"]                 # what --coverage measures
+--   coverageThreshold = 0              # --coverage fails the run below this percentage
+--   coverageDir = "coverage"           # where lcov.info and index.html are written
 
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
@@ -22,6 +25,9 @@ export type Config = {
 	timeout: number,
 	workers: number,
 	studio: string?,
+	coverage: { string },
+	coverageThreshold: number,
+	coverageDir: string,
 }
 
 config.FILE = "playthrough.toml"
@@ -34,6 +40,9 @@ local DEFAULTS: Config = {
 	timeout = 300,
 	workers = 1,
 	studio = nil,
+	coverage = { "src" },
+	coverageThreshold = 0,
+	coverageDir = "coverage",
 }
 
 local KINDS: { [string]: string } = {
@@ -44,6 +53,9 @@ local KINDS: { [string]: string } = {
 	timeout = "number",
 	workers = "number",
 	studio = "string",
+	coverage = "table",
+	coverageThreshold = "number",
+	coverageDir = "string",
 }
 
 -- Reads and checks the file (or `path`); a missing file means the defaults.
@@ -73,6 +85,14 @@ function config.load(path: string?): Config
 	end
 	if loaded.timeout <= 0 then
 		error(`{file}: timeout must be above 0`, 0)
+	end
+	for _, entry in loaded.coverage do
+		if type(entry) ~= "string" then
+			error(`{file}: coverage must be a list of paths, such as ["src"]`, 0)
+		end
+	end
+	if loaded.coverageThreshold < 0 or loaded.coverageThreshold > 100 then
+		error(`{file}: coverageThreshold must be from 0 to 100`, 0)
 	end
 	if loaded.workers < 1 or loaded.workers % 1 ~= 0 then
 		error(`{file}: workers must be a whole number of at least 1`, 0)

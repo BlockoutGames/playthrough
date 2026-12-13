@@ -1,0 +1,98 @@
+--!strict
+-- The contract between the pieces of Playthrough: the names the runner gives instances in the
+-- test place, the messages the server and clients exchange over the channel, and the shape of
+-- a result, which the command line reads back out of Studio. Pure; the CLI requires it too.
+--
+-- A change to a message or a result is a change to that contract: bump `Protocol.version`, and
+-- keep the CLI's reader in step (packages/cli/src/studio/boot.luau).
+
+local Protocol = {}
+
+-- Raised when a message or a result changes shape.
+Protocol.version = 1
+
+-- Where the runner puts things in the test place (packages/cli/src/project/place.luau).
+Protocol.FOLDER = "Playthrough" -- in ReplicatedStorage
+Protocol.ROOT = "Root" -- in the folder: the specs and the runtime, at their project paths
+Protocol.CHANNEL = "Channel" -- in the folder: the RemoteEvent, made by the server harness
+
+-- Attributes on the folder the server sets for the clients.
+Protocol.SHOW_CHAT = "ShowChat"
+
+-- The attribute getByTestId reads. A game tags an element with SetAttribute("TestId", "shop.buy").
+Protocol.TEST_ID = "TestId"
+
+-- Client to server.
+export type Ready = { kind: "ready" }
+export type Log = { kind: "log", level: "error" | "warning", message: string }
+export type Reply = { kind: "reply", id: number, ok: boolean, value: any, error: string?, snapshot: string? }
+
+-- Server to client.
+export type Command = { kind: "command", id: number, name: string, args: { [string]: any } }
+
+-- One line the game printed as an error or a warning, and where.
+export type LogEntry = { source: string, level: string, message: string, at: number }
+
+export type StepTiming = { name: string, seconds: number }
+
+export type TestStatus = "passed" | "failed" | "skipped"
+
+export type TestResult = {
+	name: string, -- with its describe blocks: "shop › buying › takes the coins"
+	status: TestStatus,
+	seconds: number,
+	error: string?,
+	line: number?, -- the line in the spec file the failure came from
+	snapshot: string?, -- the failing player's screen, as text
+	steps: { StepTiming },
+	logs: { LogEntry },
+}
+
+export type FileResult = {
+	file: string, -- relative to the project: "e2e/Shop.e2e.luau"
+	tests: { TestResult },
+	error: string?, -- set when the file did not run at all
+	logs: { LogEntry },
+	seconds: number,
+	coverage: EncodedCoverage?, -- with --coverage: the hits on the server and every client
+}
+
+-- Coverage: instrumented code counts its statements' lines in _G[COVERAGE_GLOBAL][file][line].
+Protocol.COVERAGE_GLOBAL = "__PT_COV"
+
+export type Hits = { [number]: number } -- line -> times run
+export type Coverage = { [string]: Hits } -- file -> hits
+-- As it crosses Roblox's JSON (which mangles sparse arrays): file -> "line:count,line:count".
+export type EncodedCoverage = { [string]: string }
+
+function Protocol.encodeCoverage(coverage: Coverage): EncodedCoverage
+	local encoded = {}
+	for file, hits in coverage do
+		local parts = {}
+		for line, count in hits do
+			table.insert(parts, `{line}:{count}`)
+		end
+		encoded[file] = table.concat(parts, ",")
+	end
+	return encoded
+end
+
+-- Adds encoded hits into `into`, summing counts for a line seen twice.
+function Protocol.mergeCoverage(into: Coverage, encoded: EncodedCoverage)
+	for file, text in encoded do
+		local hits = into[file] or {}
+		into[file] = hits
+		for line, count in string.gmatch(text, "(%d+):(%d+)") do
+			local number = tonumber(line) :: number
+			hits[number] = (hits[number] or 0) + (tonumber(count) :: number)
+		end
+	end
+end
+
+-- Roblox's own scripts (CoreGui, chat, the player list) log errors in a test session, prefixed
+-- "[Roblox]". They are kept in the logs, but they are not the game's.
+function Protocol.isRobloxMessage(message: string): boolean
+	return string.sub(message, 1, 8) == "[Roblox]"
+end
+
+return Protocol

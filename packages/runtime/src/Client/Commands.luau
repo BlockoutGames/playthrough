@@ -1,0 +1,102 @@
+--!strict
+-- The commands a client harness carries out for the server, by name. Each takes the command's
+-- arguments and returns the reply's value; an error becomes a refused reply with the screen.
+
+local StudioTestService = game:GetService("StudioTestService")
+local Actions = require("./Actions")
+local Input = require("./Input")
+local Matchers = require("./Matchers")
+local Protocol = require("../Shared/Protocol")
+local Reads = require("./Reads")
+local Snapshot = require("./Snapshot")
+local Spec = require("../Shared/Spec")
+
+local Commands = {}
+
+local SPEC_TIMEOUT = 10 -- seconds for a spec module to replicate to the client
+
+export type Handler = (args: any) -> any
+
+local function findSpec(root: Instance, path: { string }): ModuleScript
+	local node: Instance = root
+	for _, name in path do
+		node = node:WaitForChild(name, SPEC_TIMEOUT) :: Instance
+		assert(node, `spec module {table.concat(path, "/")} is missing on the client`)
+	end
+	return node :: ModuleScript
+end
+
+-- The handlers, given the folder the specs were copied into (Playthrough.Root).
+function Commands.new(root: Instance): { [string]: Handler }
+	return {
+		action = function(args)
+			return Actions.run(args.action, args.steps, args.params or {}, args.timeout)
+		end,
+		waitFor = function(args)
+			Actions.waitFor(args.steps, args.state or "visible", args.timeout)
+			return nil
+		end,
+		assert = function(args)
+			return Matchers.check(args)
+		end,
+		query = function(args)
+			return Reads.read(args.query, args.steps, args.params or {})
+		end,
+		press = function(args)
+			Input.press(args.key)
+			return nil
+		end,
+		hold = function(args)
+			Input.hold(args.key, args.seconds)
+			return nil
+		end,
+		keyDown = function(args)
+			Input.key(Input.keyCode(args.key), true)
+			return nil
+		end,
+		keyUp = function(args)
+			Input.key(Input.keyCode(args.key), false)
+			return nil
+		end,
+		type = function(args)
+			Input.text(args.text)
+			return nil
+		end,
+		mouseMove = function(args)
+			Input.move(args.point)
+			return nil
+		end,
+		mouseClick = function(args)
+			Input.click(args.point, args.button, args.count)
+			return nil
+		end,
+		wheel = function(args)
+			Input.wheel(args.point, args.delta)
+			return nil
+		end,
+		snapshot = function()
+			return Snapshot.capture()
+		end,
+		call = function(args)
+			-- Loading the spec registers its client functions.
+			local _ = require(findSpec(root, args.spec)) :: any
+			local fn = Spec.findClientFunction(args.name)
+			assert(fn, `no client function {string.format("%q", args.name)} in {table.concat(args.spec, "/")}`)
+			return table.pack(fn(table.unpack(args.params, 1, args.params.n)))
+		end,
+		-- What this client's instrumented code counted (a run with --coverage).
+		coverage = function()
+			-- selene: allow(global_usage) -- instrumented code counts into _G, shared by every script
+			return Protocol.encodeCoverage((_G :: any)[Protocol.COVERAGE_GLOBAL] or {})
+		end,
+		leave = function()
+			assert(StudioTestService:CanLeaveTest(), "this client cannot leave the test right now")
+			task.defer(function()
+				StudioTestService:LeaveTest()
+			end)
+			return nil
+		end,
+	}
+end
+
+return Commands

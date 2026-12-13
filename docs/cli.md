@@ -77,7 +77,8 @@ playthrough test price --grep "level"
 playthrough test --junit unit.xml
 ```
 
-Options: `--grep`, `--junit`, `--json`, `--config`, as for `run`. Exit codes as for `run`.
+Options: `--grep`, `--junit`, `--json`, `--config` and `--coverage`, as for `run`. Exit codes as
+for `run`.
 
 A unit spec requires the code under test by relative path, as Roblox's require-by-string does
 (`./`, `../`, `@self/` in an `init.luau`; `@lune/` for Lune's libraries). Requiring the runtime's

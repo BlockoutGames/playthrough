@@ -17,6 +17,7 @@ so the design leaves room for them, not as promises.
 - `describe` blocks with their own hooks, `only` and `skip`.
 - `playthrough test`: unit specs in Lune with the same API and scheduler as end-to-end specs.
 - A self-test game, and unit specs that test Playthrough with its own `playthrough test`.
+- Line coverage on both commands: terminal table, lcov, HTML report, threshold.
 
 ## Next: one framework for every level of test
 
@@ -53,19 +54,11 @@ installed. Each comes with a spec in the self-test.
 | **TopbarPlus**       | Locators for top-bar icons (research: whether `VirtualInput` may click inside the top-bar area). |
 | **Lune, Jest-Lua**   | Run existing Jest-Lua unit suites under `playthrough test`, so a project needs one runner. |
 
-## Next: coverage
+## Next: more coverage
 
-Line and branch coverage of the game's own code, measured during any kind of run, unit to
-end-to-end.
-
-- The CLI instruments the scripts in the test place (a Luau parser adds a counter at each
-  statement); the game's files are never changed.
-- Reports as **lcov** (VS Code's Coverage Gutters and every CI service read it), a summary in the
-  terminal, an HTML report, and thresholds that fail a run (`--coverage-min 80`).
-- In the Studio plugin, below.
-
-The parser is the largest piece of work here: it must handle all of Luau's syntax, types
-included, and keep line numbers exact.
+Line coverage ships today ([Coverage](coverage.md)). Next: **branch** coverage (which side of
+each `if`, `and`/`or` and if-expression ran), **function** coverage, coverage in pull request
+comments and annotations, and coverage in the Studio plugin, below.
 
 ## Next: the Studio plugin
 

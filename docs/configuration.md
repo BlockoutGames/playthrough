@@ -12,6 +12,9 @@ unit = "tests"                      # the folder searched for *.spec.luau files
 runtime = "DevPackages/Playthrough" # where specs require Playthrough from
 timeout = 300                       # seconds per spec file, Studio's start included
 workers = 1                         # Studio instances run side by side
+coverage = ["src"]                  # what --coverage measures
+coverageThreshold = 0               # --coverage fails the run below this percentage
+coverageDir = "coverage"            # where lcov.info and index.html are written
 # studio = "C:/path/to/RobloxStudioBeta.exe"   # only to pin a Studio build
 ```
 
@@ -31,6 +34,11 @@ The path specs require Playthrough from, relative to the project. When the folde
 install), it is mounted beside the specs. When it does not, the copy of the runtime built into the
 `playthrough` executable is mounted there instead, so a project without Wally works too. Keep the
 spec folder and the runtime apart: neither may sit inside the other.
+
+### `coverage`, `coverageThreshold`, `coverageDir`
+
+What `--coverage` measures, the total below which it fails the run, and where it writes its
+reports. See [Coverage](coverage.md).
 
 ## Spec options
 

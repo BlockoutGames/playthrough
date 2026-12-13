@@ -1,0 +1,216 @@
+--!strict
+-- Runs the tests a spec collected: picks which run (only, skip, grep), runs each describe
+-- block's beforeAll and afterAll around its tests, beforeEach and the test inside one timeout,
+-- then afterEach, and records a result per test. The same scheduler runs end-to-end specs on the
+-- Studio server and unit specs in Lune; what differs (threads, frames, the clock) is injected.
+-- Pure.
+
+local Expect = require("./Expect")
+local Protocol = require("./Protocol")
+local Spec = require("./Spec")
+
+local Runner = {}
+
+Runner.DEFAULT_TIMEOUT = 30
+
+-- What a host gives the runner to run code on its own thread and wait for it.
+export type Scheduler = {
+	spawn: (fn: () -> ()) -> thread,
+	cancel: (thread: thread) -> (),
+	step: () -> (), -- yields one frame
+	clock: () -> number,
+}
+
+export type Caught = { problem: any, trace: string }
+
+export type Options = {
+	scheduler: Scheduler,
+	context: any, -- what every test and hook receives: the session, or nothing in a unit spec
+	timeout: number?, -- seconds per test and per hook
+	grep: string?, -- run only tests whose full name contains this, case ignored
+	chunkName: string?, -- the spec's chunk name in tracebacks, to find the failing line
+	onTestStart: ((case: Spec.TestCase, result: Protocol.TestResult) -> ())?,
+	onTestEnd: ((case: Spec.TestCase, result: Protocol.TestResult) -> ())?,
+}
+
+-- Calls fn, catching an error with its traceback.
+function Runner.protect(fn: () -> ()): (boolean, Caught?)
+	local caught: Caught? = nil
+	local ok = xpcall(fn, function(problem)
+		caught = { problem = problem, trace = debug.traceback(nil, 2) }
+		return nil
+	end)
+	return ok, caught
+end
+
+-- A failure's message and the screen it carries; a Lua error keeps its traceback.
+function Runner.describe(caught: Caught): (string, string?)
+	local problem = caught.problem
+	if Expect.isFailure(problem) then
+		return problem.message, problem.snapshot
+	end
+	if caught.trace == "" then
+		return tostring(problem), nil
+	end
+	return `{tostring(problem)}\n{caught.trace}`, nil
+end
+
+-- The first line of `chunkName` in a traceback: the spec line a failure came from.
+function Runner.lineIn(trace: string, chunkName: string): number?
+	local escaped = string.gsub(chunkName, "%p", "%%%0")
+	for line in string.gmatch(trace, "[^\n]+") do
+		local found = string.match(line, `{escaped}:(%d+)`)
+		if found then
+			return tonumber(found)
+		end
+	end
+	return nil
+end
+
+-- Runs fn on its own thread for at most `timeout` seconds.
+function Runner.withTimeout(scheduler: Scheduler, fn: () -> (), timeout: number): (boolean, Caught?)
+	local finished = false
+	local ok, caught = true, nil
+	local thread = scheduler.spawn(function()
+		ok, caught = Runner.protect(fn)
+		finished = true
+	end)
+	local deadline = scheduler.clock() + timeout
+	while not finished and scheduler.clock() < deadline do
+		scheduler.step()
+	end
+	if not finished then
+		pcall(scheduler.cancel, thread)
+		return false, { problem = { playthroughFailure = true, message = `timed out after {timeout}s` }, trace = "" }
+	end
+	return ok, caught
+end
+
+-- Whether a test runs: nothing on its way up is skipped, it or a block around it is `only` when
+-- anything in the file is, and its full name matches grep.
+function Runner.selects(collected: Spec.Collected, case: Spec.TestCase, grep: string?): boolean
+	local anyOnly = false
+	for _, other in collected.tests do
+		for _, scope in Spec.chain(other.scope) do
+			anyOnly = anyOnly or scope.only
+		end
+		anyOnly = anyOnly or other.options.only == true
+	end
+	local only = case.options.only == true
+	for _, scope in Spec.chain(case.scope) do
+		if scope.skip then
+			return false
+		end
+		only = only or scope.only
+	end
+	if case.options.skip or (anyOnly and not only) then
+		return false
+	end
+	return grep == nil or string.find(string.lower(case.name), string.lower(grep), 1, true) ~= nil
+end
+
+local function newResult(case: Spec.TestCase): Protocol.TestResult
+	return { name = case.name, status = "passed", seconds = 0, steps = {}, logs = {} }
+end
+
+-- Runs every test of a collected spec, in order, and returns their results.
+function Runner.run(collected: Spec.Collected, options: Options): { Protocol.TestResult }
+	local scheduler = options.scheduler
+	local timeout = options.timeout or Runner.DEFAULT_TIMEOUT
+	local context = options.context
+	local results = {}
+
+	local function runHook(hook: Spec.Hook, limit: number): (boolean, Caught?)
+		return Runner.withTimeout(scheduler, function()
+			hook(context)
+		end, limit)
+	end
+
+	-- The blocks entered so far, outermost first, and the beforeAll failure of each.
+	local open: { Spec.Scope } = {}
+	local broken: { [Spec.Scope]: string } = {}
+
+	local function leave(depth: number)
+		while #open > depth do
+			local scope = table.remove(open) :: Spec.Scope
+			for _, hook in scope.afterAll do
+				runHook(hook, timeout)
+			end
+		end
+	end
+
+	local function enter(chain: { Spec.Scope })
+		local shared = 0
+		while shared < #open and open[shared + 1] == chain[shared + 1] do
+			shared += 1
+		end
+		leave(shared)
+		for index = shared + 1, #chain do
+			local scope = chain[index]
+			table.insert(open, scope)
+			local parent = open[index - 1]
+			local problem = parent and broken[parent]
+			if not problem then
+				for _, hook in scope.beforeAll do
+					local ok, caught = runHook(hook, timeout)
+					if not ok and caught then
+						problem = `beforeAll failed: {(Runner.describe(caught))}`
+						break
+					end
+				end
+			end
+			broken[scope] = problem
+		end
+	end
+
+	for _, case in collected.tests do
+		local result = newResult(case)
+		table.insert(results, result)
+		if not Runner.selects(collected, case, options.grep) then
+			result.status = "skipped"
+			continue
+		end
+		local chain = Spec.chain(case.scope)
+		enter(chain)
+		local problem = broken[chain[#chain]]
+		if problem then
+			result.status = "failed"
+			result.error = problem
+			continue
+		end
+		if options.onTestStart then
+			options.onTestStart(case, result)
+		end
+		local limit = case.options.timeout or timeout
+		local started = scheduler.clock()
+		local ok, caught = Runner.withTimeout(scheduler, function()
+			for _, scope in chain do
+				for _, hook in scope.beforeEach do
+					hook(context)
+				end
+			end
+			case.fn(context)
+		end, limit)
+		for index = #chain, 1, -1 do
+			for _, hook in chain[index].afterEach do
+				local hookOk, hookCaught = runHook(hook, limit)
+				if ok and not hookOk then
+					ok, caught = hookOk, hookCaught
+				end
+			end
+		end
+		result.seconds = scheduler.clock() - started
+		if not ok and caught then
+			result.status = "failed"
+			result.error, result.snapshot = Runner.describe(caught)
+			result.line = if options.chunkName then Runner.lineIn(caught.trace, options.chunkName) else nil
+		end
+		if options.onTestEnd then
+			options.onTestEnd(case, result)
+		end
+	end
+	leave(0)
+	return results
+end
+
+return Runner

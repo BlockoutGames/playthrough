@@ -1,0 +1,161 @@
+--!strict
+-- Which files coverage measures, and what the counters add up to: per file and in total, the
+-- lines missed as ranges, the terminal table, and the threshold check.
+
+local fs = require("@lune/fs")
+local Protocol = require("../../../runtime/src/Shared/Protocol")
+local paths = require("../util/paths")
+
+local summary = {}
+
+export type FileSummary = {
+	file: string,
+	lines: { number }, -- the lines that hold a statement
+	hits: Protocol.Hits,
+	covered: number,
+	total: number,
+	percent: number,
+	missed: { number },
+}
+
+export type Summary = { files: { FileSummary }, covered: number, total: number, percent: number }
+
+-- Spec files and installed packages are never measured.
+local function excluded(file: string): boolean
+	return string.match(file, "%.spec%.luau?$") ~= nil
+		or string.match(file, "%.e2e%.luau?$") ~= nil
+		or string.find(file, "/_Index/", 1, true) ~= nil
+		or string.match(file, "^_Index/") ~= nil
+end
+
+-- Whether `file` (relative to the project) lies under one of the measured paths.
+function summary.measures(file: string, include: { string }): boolean
+	file = paths.normalize(file)
+	if not string.match(file, "%.luau?$") or excluded(file) then
+		return false
+	end
+	for _, path in include do
+		local root = paths.normalize(path)
+		if root == "." or file == root or string.sub(file, 1, #root + 1) == root .. "/" then
+			return true
+		end
+	end
+	return false
+end
+
+-- Every measured file under the include paths, sorted.
+function summary.files(include: { string }): { string }
+	local found = {}
+	local function walk(path: string)
+		if fs.isDir(path) then
+			for _, name in fs.readDir(path) do
+				walk(if path == "." then name else paths.join(path, name))
+			end
+		elseif fs.isFile(path) and summary.measures(path, include) then
+			table.insert(found, paths.normalize(path))
+		end
+	end
+	for _, path in include do
+		walk(paths.normalize(path))
+	end
+	table.sort(found)
+	return found
+end
+
+-- Adds up the hits of every instrumented file; a file no run loaded counts as not covered.
+function summary.build(instrumented: { [string]: { number } }, coverage: Protocol.Coverage): Summary
+	local files = {}
+	local covered, total = 0, 0
+	for file, lines in instrumented do
+		local hits = coverage[file] or {}
+		local missed = {}
+		for _, line in lines do
+			if (hits[line] or 0) == 0 then
+				table.insert(missed, line)
+			end
+		end
+		local fileCovered = #lines - #missed
+		table.insert(files, {
+			file = file,
+			lines = lines,
+			hits = hits,
+			covered = fileCovered,
+			total = #lines,
+			percent = if #lines == 0 then 100 else fileCovered / #lines * 100,
+			missed = missed,
+		})
+		covered += fileCovered
+		total += #lines
+	end
+	table.sort(files, function(a, b)
+		return a.file < b.file
+	end)
+	return {
+		files = files,
+		covered = covered,
+		total = total,
+		percent = if total == 0 then 100 else covered / total * 100,
+	}
+end
+
+-- Lines as ranges: { 3, 4, 5, 9 } -> "3-5, 9". `lines` holds every statement line, so a range
+-- skips the blank and comment lines between them.
+function summary.ranges(missed: { number }, lines: { number }): string
+	local isMissed = {}
+	for _, line in missed do
+		isMissed[line] = true
+	end
+	local parts = {}
+	local first: number? = nil
+	local last: number? = nil
+	local function close()
+		if first and last then
+			table.insert(parts, if first == last then tostring(first) else `{first}-{last}`)
+		end
+		first, last = nil, nil
+	end
+	for _, line in lines do
+		if isMissed[line] then
+			first = first or line
+			last = line
+		else
+			close()
+		end
+	end
+	close()
+	return table.concat(parts, ", ")
+end
+
+local function percent(value: number): string
+	return string.format("%.1f%%", value)
+end
+
+-- The terminal table: each file's line coverage and the lines it missed.
+function summary.table(result: Summary): string
+	local width = #"All files"
+	for _, file in result.files do
+		width = math.max(width, #file.file)
+	end
+	local lines = {
+		`  {"File"}{string.rep(" ", width - 4)}   Lines    Missed`,
+		`  {string.rep("-", width + 30)}`,
+	}
+	for _, file in result.files do
+		local missed = summary.ranges(file.missed, file.lines)
+		if #missed > 60 then
+			missed = string.sub(missed, 1, 57) .. "..."
+		end
+		table.insert(
+			lines,
+			`  {file.file}{string.rep(" ", width - #file.file)}  {string.format("%6s", percent(file.percent))}    {missed}`
+		)
+	end
+	table.insert(lines, `  {string.rep("-", width + 30)}`)
+	table.insert(
+		lines,
+		`  All files{string.rep(" ", width - 9)}  {string.format("%6s", percent(result.percent))}    {result.covered}/{result.total} lines`
+	)
+	return table.concat(lines, "\n")
+end
+
+return summary
