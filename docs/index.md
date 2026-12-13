@@ -6,7 +6,8 @@ hero:
   text: Tests for Roblox games
   tagline: Real players, real clicks, a real server, in Roblox Studio. Unit, integration and end-to-end, written like Playwright, run from one command.
   image:
-    src: /logo.png
+    light: /logo-light.png
+    dark: /logo.png
     alt: Playthrough
   actions:
     - theme: brand
