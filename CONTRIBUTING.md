@@ -25,6 +25,7 @@ cd playthrough
 rokit install        # Lune, Rojo, StyLua, Selene, luau-lsp and Wally, pinned in rokit.toml
 lune run check       # format, lint, strict types, unit specs: what CI runs
 lune run selftest    # builds the executable and runs fixtures/demo in Studio
+lune run plugincheck # runs three specs through the Studio plugin's modules and playthrough serve
 ```
 
 `lune run bundle` builds `build/playthrough(.exe)` on its own, and
@@ -36,11 +37,14 @@ runtime, so a project needs the Wally package installed).
 ```text
 packages/runtime/  The Wally package: spec, describe, test, expect, locators, the harnesses
 packages/cli/      The playthrough command (a Lune program, bundled into one executable)
+packages/plugin/   The Studio plugin: a panel that runs specs through `playthrough serve`
 tests/             Unit specs for both, run by the CLI's own `test` command (lune run test)
 fixtures/demo/     A small game and its specs: the end-to-end self-test
+fixtures/jest/     A project written for Jest-Lua, run unchanged by `playthrough test`
 docs/              The documentation the README links to
 skills/            The agent skill, built into the executable for `init` (docs/ai.md)
-.lune/             check, test, bundle, selftest, and corpus (the instrumenter against real code)
+.lune/             check, test, bundle, selftest, plugincheck, and corpus (the instrumenter against
+                   real code)
 ```
 
 Each part is described in [How it works](docs/how-it-works.md).

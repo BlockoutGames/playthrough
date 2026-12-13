@@ -66,19 +66,18 @@ Line, function and branch coverage ship today ([Coverage](coverage.md)); branche
 `if` statements. Next: branches of `and`/`or` and if-expressions, coverage in pull request
 comments and annotations, and coverage in the Studio plugin, below.
 
-## Next: the Studio plugin
+## The Studio plugin
 
-A **Playthrough** panel in Studio, free on the Creator Store, for working on tests where the game
-is:
+The **Playthrough** panel ships today ([Studio plugin](plugin.md)): `playthrough serve` and the
+panel list the spec files, run one or all in the open Studio with a click, and show each test's
+result there and in the terminal. Next:
 
-- **Test explorer**: the spec files and tests in the open place, run one with a click (the plugin
-  starts the session itself), see each result live, and jump from a failure to its line.
+- **Test explorer**: each test as its own row, run one test, and jump from a failure to its line.
+- **Creator Store**: publish the plugin so it installs with a click.
 - **Coverage**: each script's coverage from the last run, and the uncovered lines one click away.
 - **Locator picker**: point at an element in a running test client and get the best locator for
   it (`getByRole("button", { name = "Buy" })`), ready to paste.
 - **Recorder** (research): play the game and get a spec of what you did.
-- **Connected to the CLI**: `playthrough serve` shares results and coverage with the plugin over
-  localhost, the way Rojo's plugin talks to `rojo serve`.
 
 ## Next: CI and runners
 

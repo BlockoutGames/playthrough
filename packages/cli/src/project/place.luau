@@ -120,6 +120,45 @@ end
 
 export type Built = { file: string, runtimeFrom: string, instrumented: number }
 
+-- What Playthrough adds to a game, unparented: the folder for ReplicatedStorage (Root, with the
+-- specs and the runtime, and the DataStores module), and the two harness scripts. The test build
+-- puts them in the place file; the Studio plugin puts them in the open place for a run.
+export type Harness = { folder: any, server: any, client: any, runtimeFrom: string }
+
+function place.harness(builder: string, specs: string, runtime: string): Harness
+	if not fs.isDir(place.WORK) then
+		fs.writeDir(place.WORK)
+	end
+	local runtimeMount, runtimeFrom = place.runtimeMount(runtime)
+	local mounts = { { segments = paths.segments(specs), source = specs }, runtimeMount }
+	local mountFile = paths.join(place.WORK, "mount.project.json")
+	fs.writeFile(mountFile, mountProject(mounts))
+	local mountModel = paths.join(place.WORK, "mount.rbxm")
+	exec(builder, { "build", mountFile, "--output", mountModel })
+
+	local folder = roblox.Instance.new("Folder")
+	folder.Name = "Playthrough"
+	local root = roblox.deserializeModel(fs.readFile(mountModel))[1]
+	root.Name = "Root"
+	root.Parent = folder
+
+	local runtimePath = paths.segments(runtime)
+	local server = roblox.Instance.new("Script")
+	server.Name = "PlaythroughServer"
+	server.Source = harness(runtimePath, "require(node).runServer(folder)")
+	local client = roblox.Instance.new("LocalScript")
+	client.Name = "PlaythroughClient"
+	client.Source = harness(runtimePath, "require(node).runClient(folder)")
+
+	-- The saves the game uses in a test build: ReplicatedStorage.Playthrough.DataStores.
+	local dataStores = roblox.Instance.new("ModuleScript")
+	dataStores.Name = "DataStores"
+	dataStores.Source = harness(runtimePath, "return require(node).dataStores()")
+	dataStores.Parent = folder
+
+	return { folder = folder, server = server, client = client, runtimeFrom = runtimeFrom }
+end
+
 -- The project's sourcemap from the builder: each instance with the files it came from, as paths
 -- from the current folder (the builder gives them from the project file's folder).
 function place.sourcemap(projectFile: string, builder: string): any
@@ -193,49 +232,21 @@ function place.build(
 	local gameFile = paths.join(place.WORK, "game.rbxl")
 	exec(builder, { "build", projectFile, "--output", gameFile })
 
-	local runtimeMount, runtimeFrom = place.runtimeMount(runtime)
-	local mounts = { { segments = paths.segments(specs), source = specs }, runtimeMount }
-	local mountFile = paths.join(place.WORK, "mount.project.json")
-	fs.writeFile(mountFile, mountProject(mounts))
-	local mountModel = paths.join(place.WORK, "mount.rbxm")
-	exec(builder, { "build", mountFile, "--output", mountModel })
-
 	local game = roblox.deserializePlace(fs.readFile(gameFile))
 	local instrumented = if replace then replaceSources(game, builder, projectFile, replace) else 0
-	local root = roblox.deserializeModel(fs.readFile(mountModel))[1]
+	local made = place.harness(builder, specs, runtime)
 	local replicated = game:GetService("ReplicatedStorage")
 	local old = replicated:FindFirstChild("Playthrough")
 	if old then
 		old:Destroy()
 	end
-	local folder = roblox.Instance.new("Folder")
-	folder.Name = "Playthrough"
-	folder.Parent = replicated
-	root.Name = "Root"
-	root.Parent = folder
-
-	local runtimePath = paths.segments(runtime)
-	local server = roblox.Instance.new("Script")
-	server.Name = "PlaythroughServer"
-	server.Source = harness(runtimePath, "require(node).runServer(folder)")
-	server.Parent = game:GetService("ServerScriptService")
-
-	local starterPlayer = game:GetService("StarterPlayer")
-	local scripts = child(starterPlayer, "StarterPlayerScripts", "StarterPlayerScripts")
-	local client = roblox.Instance.new("LocalScript")
-	client.Name = "PlaythroughClient"
-	client.Source = harness(runtimePath, "require(node).runClient(folder)")
-	client.Parent = scripts
-
-	-- The saves the game uses in a test build: ReplicatedStorage.Playthrough.DataStores.
-	local dataStores = roblox.Instance.new("ModuleScript")
-	dataStores.Name = "DataStores"
-	dataStores.Source = harness(runtimePath, "return require(node).dataStores()")
-	dataStores.Parent = folder
+	made.folder.Parent = replicated
+	made.server.Parent = game:GetService("ServerScriptService")
+	made.client.Parent = child(game:GetService("StarterPlayer"), "StarterPlayerScripts", "StarterPlayerScripts")
 
 	local output = paths.join(place.WORK, "test.rbxl")
 	fs.writeFile(output, roblox.serializePlace(game))
-	return { file = output, runtimeFrom = runtimeFrom, instrumented = instrumented }
+	return { file = output, runtimeFrom = made.runtimeFrom, instrumented = instrumented }
 end
 
 return place

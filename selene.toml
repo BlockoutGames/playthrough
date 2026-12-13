@@ -1,6 +1,6 @@
 # Linter configuration (`lune run check`).
 std = "roblox"
-exclude = [".playthrough/**", "build/**", "Packages/**", "DevPackages/**"]
+exclude = [".playthrough/**", "**/.playthrough/**", "build/**", "Packages/**", "DevPackages/**"]
 
 [rules]
 shadowing = "warn"

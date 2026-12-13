@@ -39,6 +39,7 @@ args.OPTIONS = {
 	{ name = "coverage", description = "Measure line coverage; write lcov.info and index.html" },
 	{ name = "trace", description = "Keep each failed test's commands and screens; write .playthrough/trace.html" },
 	{ name = "keep", description = "Keep each spec's Studio log in .playthrough/" },
+	{ name = "port", value = "n", description = "The port serve listens on, on localhost (default 34873)" },
 	{ name = "help", description = "Show the help" },
 	{ name = "version", description = "Print the version" },
 } :: { Option }

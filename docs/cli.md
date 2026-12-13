@@ -3,6 +3,7 @@
 ```text
 playthrough run [filters...] [options]   Run the end-to-end specs (*.e2e.luau) in Roblox Studio
 playthrough test [filters...] [options]  Run the unit specs (*.spec.luau) in Lune, no Studio needed
+playthrough serve [--port n]             Let the Studio plugin run the specs in an open Studio
 playthrough init                         Add playthrough.toml and an example spec
 playthrough doctor                       Check that everything a run needs is here
 playthrough help                         Show the help
@@ -121,6 +122,13 @@ load the same files. Only the instance tree is there (names, `Parent`, children,
 (`Instance.new`, services' methods) needs Studio: test it end to end instead.
 
 Specs written for Jest-Lua run unchanged ([Jest-Lua](jest.md)).
+
+## `playthrough serve`
+
+Lets the [Studio plugin](plugin.md) run this project's end-to-end specs in the Studio you have
+open. It listens on `localhost:34873` (`--port` to change it), reads the spec files and the
+runtime from disk for each run, and prints each spec file's result as `playthrough run` does.
+It runs until stopped with Ctrl+C. Options: `--config`, `--port`.
 
 ## `playthrough init`
 

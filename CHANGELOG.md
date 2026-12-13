@@ -25,6 +25,9 @@ Every notable change to Playthrough. The format follows
   executable.
 - `--shard i/n` to split spec files across machines, and `--retries n` (or `retries` in
   `playthrough.toml`) to run a failed file again and report tests that then pass as flaky.
+- The Studio plugin and `playthrough serve`: a Playthrough panel that runs spec files in the
+  open Studio against the game as it is, showing each test's result there and in the terminal.
+  Releases attach `Playthrough.rbxm`.
 - Jest-Lua compatibility: `playthrough test` runs specs written for Jest-Lua unchanged (`*.spec.lua`,
   `*.test.lua(u)`, files that return nothing, `JestGlobals` by instance or as globals,
   `it.each`, `it.todo`, `xit`/`fit`), and gives every file a `script` and `game` from the

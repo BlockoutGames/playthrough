@@ -71,6 +71,8 @@ Running 2 spec files with 2 Studio instances
 | 🧾 **Failures you can read**           | The failing line, what was expected and found, the player's screen as text at that moment, and the errors the game logged during the test.                   |
 | 🧪 **Unit specs too**                  | `playthrough test` runs `*.spec.luau` files in Lune with the same `spec`, `describe`, `test` and `expect`, in milliseconds, no Studio needed.             |
 | 📊 **Coverage**                        | `--coverage` on either command measures which lines ran, on the server and every client, and writes lcov and an HTML report. Thresholds fail the run. |
+| 🧩 **Studio plugin**                   | `playthrough serve` and the Playthrough panel run specs in the Studio you have open, against the game as it is, and show each result there. |
+| 🃏 **Jest-Lua suites**                 | Existing Jest-Lua specs run unchanged under `playthrough test`, `require(script.Parent...)` included. |
 | ⚡ **Parallel**                        | `--workers 4` runs spec files in four Studio instances side by side.                                                                                     |
 | 🤖 **Built for CI**                    | JUnit and JSON reports, exit codes, a GitHub Action, and a guide to running Studio on a self-hosted runner.                                              |
 
@@ -134,7 +136,8 @@ Your game's files are never changed: everything Playthrough builds goes in `.pla
 | 🌱  | [Getting started](docs/getting-started.md)        | Install, write a first test, run it                 |
 | ✍️  | [Writing tests](docs/writing-tests.md)            | Sessions, locators, actions, assertions, patterns   |
 | 📖  | [API reference](docs/api.md)                      | Every function, option and matcher                  |
-| ⌨️  | [Command line](docs/cli.md)                       | `run`, `init`, `doctor`, options and exit codes     |
+| ⌨️  | [Command line](docs/cli.md)                       | `run`, `test`, `serve`, `init`, `doctor`, options and exit codes |
+| 🧩  | [Studio plugin](docs/plugin.md)                   | Run specs from a panel in the Studio you have open  |
 | ⚙️  | [Configuration](docs/configuration.md)            | `playthrough.toml` and spec options                 |
 | 🏗️  | [Continuous integration](docs/ci.md)              | GitHub Actions and a self-hosted Studio runner      |
 | 🤖  | [AI agents](docs/ai.md)                           | The agent skill, and what helps an agent test       |

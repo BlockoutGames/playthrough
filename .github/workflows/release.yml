@@ -1,6 +1,7 @@
 # Releases a version when a maintainer pushes a tag vX.Y.Z on main:
 #   1. builds the executable for each platform and attaches them to a GitHub Release, named so
-#      Rokit picks the right one (rokit add BlockoutGames/playthrough);
+#      Rokit picks the right one (rokit add BlockoutGames/playthrough), with the Studio plugin
+#      (Playthrough.rbxm);
 #   2. moves the major tag (v0, v1, ...) to this release, for `uses: BlockoutGames/playthrough@v0`;
 #   3. publishes the runtime to Wally (needs the WALLY_AUTH_TOKEN secret).
 # The tag must match the version in packages/runtime/wally.toml.
@@ -60,10 +61,13 @@ jobs:
             (cd "$folder" && zip -q "../playthrough-$VERSION-$target.zip" ./*)
           done
 
+      - name: Build the Studio plugin
+        run: rojo build packages/plugin/default.project.json --output dist/Playthrough.rbxm
+
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/Playthrough.rbxm --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
 
       - name: Move the major tag for the action
         env:

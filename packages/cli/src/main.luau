@@ -21,6 +21,7 @@ export type Command = {
 local COMMANDS: { Command } = {
 	require("./commands/run") :: Command,
 	require("./commands/test") :: Command,
+	require("./commands/serve") :: Command,
 	require("./commands/initialize") :: Command,
 	require("./commands/doctor") :: Command,
 }

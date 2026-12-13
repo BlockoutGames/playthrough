@@ -7,10 +7,12 @@ The `playthrough` command: a Lune program that `lune run bundle` turns into one 
 src/
   main.luau       Dispatch and the generated help
   embedded.luau   The runtime's sources and the version, filled in by the bundler
-  commands/       One module per command: run, test, init (initialize.luau), doctor
+  commands/       One module per command: run, test, serve, init (initialize.luau), doctor
   project/        playthrough.toml, finding spec files, building the test place
-  studio/         Finding and running Studio, the boot script, reading results from its log
-  unit/           Running unit specs in Lune: the module loader and the runner
+  studio/         Finding and running Studio, the boot script, reading results from its log,
+                  and what `serve` answers the Studio plugin
+  unit/           Running unit specs in Lune: the module loader, the runner, and the instance
+                  tree from the sourcemap for specs that require by instance
   report/         The terminal report, JUnit XML, GitHub annotations and job summary, and how a
                   run ends (files, exit code)
   coverage/       --coverage: the Luau lexer and statement finder, the instrumenter, the
