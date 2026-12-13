@@ -129,8 +129,8 @@ report shows them all, with a switch at the top. Each keeps its own history.
 The history is kept for as long as the folder is, so keep `.playthrough/` between runs for the
 trend to grow. `playthrough init` adds the folder to `.gitignore`.
 
-To write the report somewhere else, use `report = "folder"` in `playthrough.toml`, or `--report
-<folder>` on `run`, `test` and `merge-reports`.
+To write the report somewhere else, use `report = "folder"` in `playthrough.toml`, or `--report <folder>`
+on `run`, `test` and `merge-reports`.
 
 ## Shards: merging reports
 

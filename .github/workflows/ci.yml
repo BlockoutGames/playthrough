@@ -52,25 +52,49 @@ jobs:
           path: .playthrough/coverage/
       - name: The HTML report, for the live page
         if: ${{ !cancelled() && github.event_name == 'push' }}
-        run: rsync -a --exclude work/ .playthrough/ "$RUNNER_TEMP/site/"
-      - if: ${{ !cancelled() && github.event_name == 'push' }}
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ runner.temp }}/site
+          name: report
+          path: |
+            .playthrough/
+            !.playthrough/work/
 
-  # Main's latest unit run, as a page anyone can open: the Pages site and the "github-pages" deployment.
+  # The documentation site, with main's latest unit report at /report/: the "github-pages" deployment.
   pages:
     if: ${{ !cancelled() && github.event_name == 'push' }}
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: docs
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Build the site
+        run: npm run build
+      - name: The report, at /report/
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: report
+          path: docs/.vitepress/dist/report
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docs/.vitepress/dist
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
