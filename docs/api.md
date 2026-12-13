@@ -714,6 +714,38 @@ take the option and ignore it: they have no clients. Studio runs every client on
 the editor, so set frame-time budgets from what a run on your machine (or CI's) shows, not from a
 phone's.
 
+### Leaks
+
+`session:expectNoLeaks(action, options?)` runs `action` twice to warm up, counts the instances on
+the server and on every client, runs it `rounds` more times and counts again. A side whose
+instances grew by at least one per round fails the test, with the groups that grew most:
+
+```luau
+test("the shop does not leak", function(session)
+	local player = session:client(1)
+	session:expectNoLeaks(function()
+		player:getByRole("button", { name = "Shop" }):click()
+		player:getByTestId("close-shop"):click()
+	end)
+end)
+```
+
+```text
+leak: instances kept growing
+  client 1: 10 more instances after 10 rounds
+    Players.Player1.PlayerGui.Shop.List › Frame +10
+```
+
+| Option   | Is                                                                                 |
+| -------- | ---------------------------------------------------------------------------------- |
+| `rounds` | Times the action runs between the two counts (default 10).                         |
+| `warmup` | Times it runs before the first count, so caches and first-time setup are not counted (default 2). |
+| `settle` | Seconds to wait before each count, for `Debris` and fades to finish (default 1).   |
+
+Instances are counted, not memory: a script cannot force a garbage collection, so memory moves
+with the collector, while an instance left behind stays. A leak that holds only Lua tables or
+connections is not seen. Integration specs have no clients, so only the server is counted.
+
 ## Element states
 
 | State         | Means                                                                              |

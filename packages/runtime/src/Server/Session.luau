@@ -9,6 +9,7 @@ local StudioTestService = game:GetService("StudioTestService")
 local ClientHandle = require("./ClientHandle")
 local DataStores = require("./DataStores")
 local Expect = require("../Shared/Assertions/Expect")
+local Leaks = require("../Shared/Leaks")
 local Network = require("../Roblox/Network")
 local Protocol = require("../Shared/Protocol")
 local Trace = require("../Shared/Trace")
@@ -187,6 +188,60 @@ function Session.step(self: Session, name: string, body: () -> ())
 	local started = os.clock()
 	body()
 	table.insert(self._steps, { name = name, seconds = os.clock() - started })
+end
+
+export type LeakOptions = {
+	rounds: number?, -- times the action runs after the warm-up (default 10)
+	warmup: number?, -- times it runs first, so caches and first-time setup are not counted (default 2)
+	settle: number?, -- seconds after the last round before counting, for Debris and fades (default 1)
+}
+
+-- Runs `action` a few times to warm up, counts the instances on the server and on every client,
+-- runs it `rounds` more times and counts again. A side whose instances grew by at least one per
+-- round leaks: the test fails with the groups that grew most.
+function Session.expectNoLeaks(self: Session, action: () -> (), options: LeakOptions?)
+	local rounds = (options and options.rounds) or 10
+	local warmup = (options and options.warmup) or 2
+	local settle = (options and options.settle) or 1
+	assert(rounds >= 1, "expectNoLeaks: rounds must be at least 1")
+	local function count(): { { side: string, census: Leaks.Census } }
+		task.wait(settle)
+		local list = { { side = "server", census = Leaks.census(game) } }
+		for _, handle in self.clients do
+			if not self._left[handle.player] then
+				table.insert(list, { side = `client {handle.index}`, census = self:_send(handle, "census", {}) })
+			end
+		end
+		return list
+	end
+	for _ = 1, warmup do
+		action()
+	end
+	local before = count()
+	for _ = 1, rounds do
+		action()
+	end
+	local after = count()
+	local problems = {}
+	for index, side in after do
+		local start = before[index]
+		if start and start.side == side.side then
+			local growth = Leaks.compare(start.census, side.census)
+			if growth.total >= rounds then
+				local groups = {}
+				for position = 1, math.min(#growth.grew, 5) do
+					table.insert(groups, `    {growth.grew[position].group} +{growth.grew[position].by}`)
+				end
+				table.insert(
+					problems,
+					`  {side.side}: {growth.total} more instances after {rounds} rounds\n{table.concat(groups, "\n")}`
+				)
+			end
+		end
+	end
+	if #problems > 0 then
+		Expect.fail(`leak: instances kept growing\n{table.concat(problems, "\n")}`)
+	end
 end
 
 -- A remote event as a test sees it: `at` is seconds since the test started.
