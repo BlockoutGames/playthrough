@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.0-2f81f7?style=flat-square" alt="Version 0.1.0">
+  <a href="https://marketplace.visualstudio.com/items?itemName=blockoutgames.playthrough"><img src="https://img.shields.io/visual-studio-marketplace/v/blockoutgames.playthrough?style=flat-square&label=marketplace&color=2f81f7" alt="Visual Studio Marketplace version"></a>
   <img src="https://img.shields.io/badge/license-MIT-3fb950?style=flat-square" alt="MIT license">
   <img src="https://img.shields.io/badge/Roblox-Luau-e2231a?style=flat-square" alt="Roblox and Luau">
   <img src="https://img.shields.io/badge/VS%20Code-1.90%2B-007acc?style=flat-square" alt="VS Code 1.90 or later">
