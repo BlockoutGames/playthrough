@@ -18,6 +18,7 @@
 
 local Expect = require("@self/Shared/Assertions/Expect")
 local Mock = require("@self/Shared/Doubles/Mock")
+local Property = require("@self/Shared/Property")
 local Spec = require("@self/Shared/Spec/Spec")
 local Timers = require("@self/Shared/Doubles/Timers")
 
@@ -66,6 +67,12 @@ Playthrough.jest = {
 	resetAllMocks = Mock.resetAllMocks,
 	restoreAllMocks = Mock.restoreAllMocks,
 }
+
+-- Property-based tests: check(gens, fn, { runs?, seed? }) runs fn on generated inputs and shrinks a
+-- failing one to the smallest that still fails. gen: integer, number, boolean, string, oneOf,
+-- array, record.
+Playthrough.check = Property.check
+Playthrough.gen = Property.gen
 
 -- Fake timers for unit specs: task.delay, task.wait, task.defer, os.clock and os.time in the
 -- modules a spec requires follow a clock the spec moves. In seconds; reset after each test.

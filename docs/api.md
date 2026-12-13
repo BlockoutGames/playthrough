@@ -208,6 +208,41 @@ until the clock moves: start the code that waits with `task.spawn`, then advance
 engine's own `task` is used, so fake timers are for unit specs. Jest-Lua specs have
 `jest.useFakeTimers()` and the rest, in milliseconds ([Jest-Lua](jest.md)).
 
+## Property-based tests
+
+`Playthrough.check(gens, fn, options?)` calls `fn` with values from `gens`, 100 times by default,
+from small values to larger ones. When a call fails, it tries smaller values until none fails,
+and fails the test with the smallest input and the seed that repeats the run. Pure Luau, so it
+works at every level.
+
+```luau
+local check, gen = Playthrough.check, Playthrough.gen
+
+test("sorting keeps every item", function()
+	check({ gen.array(gen.integer(-100, 100)) }, function(list)
+		expect(#Inventory.sort(list)).toBe(#list)
+	end)
+end)
+```
+
+```text
+property failed after 37 cases (repeat it with seed = 81231): smallest failing input: { -1, 0 }
+expected 1 to be 2
+```
+
+| Generator                     | Makes                                              | Shrinks toward          |
+| ----------------------------- | -------------------------------------------------- | ----------------------- |
+| `gen.integer(min?, max?)`     | Whole numbers, -1000 to 1000 by default             | 0, or the nearest bound |
+| `gen.number(min?, max?)`      | Numbers, -1000 to 1000 by default                   | 0, then whole numbers   |
+| `gen.boolean()`               | `true` or `false`                                   | `false`                 |
+| `gen.string(maxLength?)`      | Letters, digits, spaces and `_-!?`, up to 20 long   | shorter, then earlier letters |
+| `gen.oneOf(...)`              | One of the values given                             | the first value         |
+| `gen.array(gen, maxLength?)`  | Arrays up to 20 long                                | shorter, then smaller items |
+| `gen.record({ key = gen })`   | Tables with a value for each key                    | each value              |
+
+`options.runs` sets how many calls (default 100); `options.seed` repeats a failed run exactly.
+Without a seed each run draws new inputs, so a property keeps looking for new failures.
+
 ## Session
 
 The value every test and hook receives.
