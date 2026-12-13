@@ -4,6 +4,7 @@
 -- missed and how many times it ran. No scripts from elsewhere; it opens straight from disk.
 
 local summary = require("./summary")
+local icon = require("../util/icon")
 
 local html = {}
 
@@ -62,6 +63,7 @@ function html.write(result: summary.Summary, source: (file: string) -> string?, 
 		"<!DOCTYPE html>",
 		'<html lang="en"><head><meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
+		icon,
 		`<title>Coverage · {escape(title or "Playthrough")}</title>`,
 		`<style>{STYLE}</style></head><body>`,
 		"<header>",

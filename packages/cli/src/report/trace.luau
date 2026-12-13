@@ -5,6 +5,7 @@
 -- open with a click. No scripts; it opens straight from disk.
 
 local Protocol = require("../../../runtime/src/Shared/Protocol")
+local icon = require("../util/icon")
 
 local trace = {}
 
@@ -82,6 +83,7 @@ function trace.html(results: { Protocol.FileResult }): string?
 	return table.concat({
 		'<!doctype html><html lang="en"><head><meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
+		icon,
 		`<title>Playthrough trace</title><style>{STYLE}</style></head><body>`,
 		`<header><h1>Playthrough trace</h1><div class="muted">{count} failed test{if count == 1 then "" else "s"} · each command, its client, its time and the screen after it</div></header>`,
 		`<main>{table.concat(sections, "\n")}</main></body></html>`,

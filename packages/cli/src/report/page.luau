@@ -8,6 +8,7 @@
 local serde = require("@lune/serde")
 local document = require("./document")
 local history = require("./history")
+local icon = require("../util/icon")
 
 local page = {}
 
@@ -73,6 +74,7 @@ function page.html(project: string, runs: Runs, past: history.History): string
 		"<!DOCTYPE html>",
 		'<html lang="en"><head><meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
+		icon,
 		"<title>Playthrough report</title>",
 		`<style>{page.STYLE}</style></head><body>`,
 		'<div id="app"><p class="loading">Loading the report…</p></div>',
@@ -100,7 +102,7 @@ a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: un
 code, pre, .mono { font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
 header { padding: 20px 32px 0; border-bottom: 1px solid var(--line); background: var(--panel); }
 header .top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
-h1 { margin: 0; font-size: 20px; } h2 { font-size: 18px; margin: 16px 0 6px; } h3 { font-size: 15px; margin: 28px 0 8px; }
+h1 { margin: 0; font-size: 20px; } h1 .logo { width: 24px; height: 24px; vertical-align: -5px; margin-right: 8px; } h2 { font-size: 18px; margin: 16px 0 6px; } h3 { font-size: 15px; margin: 28px 0 8px; }
 .muted { color: var(--muted); } .meta { margin: 4px 0 0; }
 nav.kinds, nav.views { display: flex; gap: 4px; }
 nav.kinds a { padding: 3px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); }
@@ -257,7 +259,8 @@ function header(state, run) {
     return '<a href="' + link({ view: v[0], test: null, file: null }) + '"' + (state.view === v[0] ? ' aria-current="page"' : "") + ">" + v[1] + "</a>";
   }).join("") + "</nav>";
   var verdict = t.failed + t.broken > 0 ? '<span class="status failed">' + (t.failed + t.broken) + " failed</span>" : '<span class="status passed">All passed</span>';
-  return "<header><div class=\"top\"><h1>" + esc(DATA.project) + ' <span class="muted">· ' + esc(LABEL[state.kind] || state.kind) + " tests</span></h1>" + kinds + "</div>" +
+  var icon = document.querySelector('link[rel="icon"]');
+  return "<header><div class=\"top\"><h1>" + (icon ? '<img class="logo" src="' + icon.href + '" alt="">' : "") + esc(DATA.project) + ' <span class="muted">· ' + esc(LABEL[state.kind] || state.kind) + " tests</span></h1>" + kinds + "</div>" +
     '<div class="meta">' + verdict + ' <span class="muted">· ' + esc(when(run.startedAt)) + " · took " + dur(run.seconds) +
     (run.shards > 1 ? " · " + run.shards + " shards merged" : "") + " · " + t.all + " tests in " + run.results.length + " files</span></div>" + nav + "</header>";
 }

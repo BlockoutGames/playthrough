@@ -1,4 +1,4 @@
-# packages/runtime
+# <img src="https://raw.githubusercontent.com/BlockoutGames/playthrough/main/docs/assets/icon-128.png" width="32" align="top" alt=""> packages/runtime
 
 The runtime: the Wally package `blockoutgames/playthrough` (this folder is what `wally publish`
 sends), and the code that runs inside Roblox during a test session. Specs require it; the CLI

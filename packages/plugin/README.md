@@ -1,4 +1,4 @@
-# packages/plugin
+# <img src="https://raw.githubusercontent.com/BlockoutGames/playthrough/main/docs/assets/icon-128.png" width="32" align="top" alt=""> packages/plugin
 
 The Playthrough Studio plugin: a panel that runs a project's spec files in the open Studio,
 through `playthrough serve` ([docs/plugin.md](../../docs/plugin.md)). Build it with

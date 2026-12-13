@@ -1,8 +1,9 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/BlockoutGames/playthrough/main/docs/assets/logo.png" width="120" alt="Playthrough">
-
-# Playthrough
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BlockoutGames/playthrough/main/docs/assets/header.png">
+  <img src="https://raw.githubusercontent.com/BlockoutGames/playthrough/main/docs/assets/header-light.png" width="520" alt="Playthrough">
+</picture>
 
 **End-to-end tests for Roblox games.**<br>
 Real players, real clicks, a real server, in Roblox Studio. Written like Playwright, run from one
