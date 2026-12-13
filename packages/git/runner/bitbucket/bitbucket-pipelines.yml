@@ -1,0 +1,67 @@
+# Playthrough's Bitbucket Pipelines steps: unit specs on Bitbucket's cloud runners, and end-to-end
+# specs on your own Windows runner with Roblox Studio.
+#
+# Copy this file to bitbucket-pipelines.yml in your project.
+#
+# The e2e step needs a self-hosted Windows runner (Repository settings > Runners > Add runner,
+# Windows) with the label studio, on a machine where Studio is installed and signed in. Start the
+# runner in that user's desktop session at logon (a scheduled task "at log on" that runs its
+# start.ps1), never as a service, which runs in session 0 where Studio has no desktop. See
+# docs/ci.md.
+#
+# Both steps run the playthrough your rokit.toml pins (rokit add BlockoutGames/playthrough@0.1.0),
+# so they always run the same version.
+#
+# Bitbucket reads JUnit files from test-results/ by itself and shows them on the pipeline. It has
+# no coverage view: the coverage site is in the .playthrough artifact.
+#
+# Never let pull requests from forks reach the studio runner: their specs are code, and they would
+# run on your machine with your Studio account. The e2e step runs only on main and by hand
+# (Run pipeline > custom: e2e). See docs/ci.md.
+
+image: ubuntu:24.04
+
+definitions:
+  steps:
+    - step: &unit
+        name: playthrough unit
+        script:
+          - apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl unzip > /dev/null
+          - curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          - export PATH="$HOME/.rokit/bin:$PATH"
+          - rokit install --no-trust-check
+          - playthrough test --coverage --junit test-results/playthrough-unit.xml
+        # The HTML report, without the large test places in work/.
+        artifacts:
+          - .playthrough/*.html
+          - .playthrough/coverage/**
+          - .playthrough/data/**
+    # Runs in PowerShell on the Windows runner.
+    - step: &e2e
+        name: playthrough e2e
+        runs-on:
+          - self.hosted
+          - windows
+          - studio
+        max-time: 30
+        script:
+          - rokit install --no-trust-check
+          - if (Test-Path wally.toml) { wally install }
+          - playthrough doctor --runner
+          - playthrough run --coverage --junit test-results/playthrough-e2e.xml
+        artifacts:
+          - .playthrough/*.html
+          - .playthrough/coverage/**
+          - .playthrough/data/**
+
+pipelines:
+  default:
+    - step: *unit
+  branches:
+    main:
+      - parallel:
+          - step: *unit
+          - step: *e2e
+  custom:
+    e2e:
+      - step: *e2e

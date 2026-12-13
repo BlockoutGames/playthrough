@@ -13,7 +13,9 @@ Studio), in a PowerShell window opened with "Run as administrator". It:
      -Provider gitlab) and registers it with -Url and -Token, NOT as a service: a service runs
      in session 0, where Studio has no desktop and hangs;
   4. adds a scheduled task that starts the runner whenever this user logs on, and starts it now;
-  5. turns off sleep, hibernation and the screen saver's lock, so the session stays open.
+  5. turns off sleep, hibernation and the screen saver's lock, so the session stays open;
+  6. copies the job hooks (hooks\job-started.ps1 and job-completed.ps1) into -RunnerFolder and has
+     the runner run them around each job: they close a Studio a crashed job left open.
 
 Automatic sign-in after a reboot stores the password, so it is left to you: see docs/ci.md.
 -DryRun prints every step without changing anything.
@@ -166,11 +168,26 @@ Invoke-Change "limit $RunnerFolder to $user, SYSTEM and Administrators" {
 
 $gitlabRunner = Join-Path $RunnerFolder "gitlab-runner.exe"
 $gitlabConfig = Join-Path $RunnerFolder "config.toml"
+$hooks = Join-Path $RunnerFolder "hooks"
+
+Write-Step "Job hooks in $hooks"
+# Copied into the locked folder, so the runner never runs a hook from a folder others can change.
+Invoke-Change "copy job-started.ps1 and job-completed.ps1 there" {
+	New-Item -ItemType Directory -Force -Path $hooks | Out-Null
+	foreach ($name in "job-started.ps1", "job-completed.ps1") {
+		Copy-Item -LiteralPath (Join-Path $PSScriptRoot "hooks\$name") -Destination (Join-Path $hooks $name) -Force
+		# A downloaded copy carries the internet mark, which RemoteSigned refuses to run.
+		Unblock-File -LiteralPath (Join-Path $hooks $name)
+	}
+}
 
 if ($gitlab) {
 	Write-Step "GitLab Runner in $RunnerFolder"
 	if (Test-Path -LiteralPath $gitlabConfig) {
 		Write-Host "    already registered; to register again, run gitlab-runner.exe unregister --all-runners --config config.toml there and delete config.toml"
+		if (-not (Select-String -LiteralPath $gitlabConfig -Pattern "pre_build_script" -SimpleMatch -Quiet)) {
+			Write-Host "    it has no job hooks: register it again as above to add them" -ForegroundColor Yellow
+		}
 	} else {
 		Invoke-Change "download the latest GitLab Runner for Windows x64 and check its SHA-256" {
 			$downloads = "https://gitlab-runner-downloads.s3.amazonaws.com/latest"
@@ -201,14 +218,20 @@ if ($gitlab) {
 		# default) when it is installed: Windows PowerShell 5.1 can fail a step when a tool writes to
 		# stderr. Without pwsh, Windows PowerShell, which every Windows has.
 		$shell = if (Get-Command pwsh -ErrorAction SilentlyContinue) { "pwsh" } else { "powershell" }
-		Invoke-Change "register it with $Url as $env:COMPUTERNAME, running jobs in $shell" {
+		# pre_build_script and post_build_script are commands run in the job's shell, which GitLab
+		# Runner starts with -ExecutionPolicy Bypass. Single quotes: no double quote survives
+		# Windows PowerShell's native argument passing.
+		$started = "& '" + (Join-Path $hooks "job-started.ps1").Replace("'", "''") + "'"
+		$completed = "& '" + (Join-Path $hooks "job-completed.ps1").Replace("'", "''") + "'"
+		Invoke-Change "register it with $Url as $env:COMPUTERNAME, running jobs in $shell, with the job hooks" {
 			# The token goes through the environment, which gitlab-runner reads --token from
 			# (CI_SERVER_TOKEN), so it never shows in the process list.
 			$env:CI_SERVER_TOKEN = $Token
 			try {
 				& $gitlabRunner register --non-interactive --config $gitlabConfig --url $Url --executor shell `
 					--shell $shell --builds-dir (Join-Path $RunnerFolder "builds") `
-					--cache-dir (Join-Path $RunnerFolder "cache") --description $env:COMPUTERNAME
+					--cache-dir (Join-Path $RunnerFolder "cache") --description $env:COMPUTERNAME `
+					--pre-build-script $started --post-build-script $completed
 			} finally {
 				Remove-Item Env:CI_SERVER_TOKEN -ErrorAction SilentlyContinue
 			}
@@ -248,6 +271,35 @@ if ($gitlab) {
 			}
 		}
 	}
+
+	# GitHub's runner runs a .ps1 hook with pwsh (or powershell) -command ". '<file>'", without
+	# -ExecutionPolicy, so a policy that refuses local scripts would fail every job: check it first,
+	# in a fresh process, without this one's -ExecutionPolicy.
+	$hookShell = if (Get-Command pwsh -ErrorAction SilentlyContinue) { "pwsh" } else { "powershell" }
+	$saved = $env:PSExecutionPolicyPreference
+	Remove-Item Env:PSExecutionPolicyPreference -ErrorAction SilentlyContinue
+	try {
+		$policy = "$(& $hookShell -NoProfile -NonInteractive -Command Get-ExecutionPolicy)".Trim()
+	} finally {
+		if ($saved) {
+			$env:PSExecutionPolicyPreference = $saved
+		}
+	}
+	if (@("Restricted", "AllSigned") -contains $policy) {
+		Write-Host "    $hookShell's execution policy for $user is $policy, so the runner could not run the job hooks: left out." -ForegroundColor Yellow
+		Write-Host "    To add them: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned, then run this again." -ForegroundColor Yellow
+	} else {
+		Invoke-Change "have the runner run the job hooks (its .env file)" {
+			$envFile = Join-Path $RunnerFolder ".env"
+			$lines = @(if (Test-Path -LiteralPath $envFile) {
+				Get-Content -LiteralPath $envFile | Where-Object { $_ -notmatch '^ACTIONS_RUNNER_HOOK_JOB_(STARTED|COMPLETED)=' }
+			})
+			$lines += "ACTIONS_RUNNER_HOOK_JOB_STARTED=" + (Join-Path $hooks "job-started.ps1")
+			$lines += "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=" + (Join-Path $hooks "job-completed.ps1")
+			# UTF-8 without a byte order mark, which would become part of the first name.
+			[IO.File]::WriteAllLines($envFile, [string[]] $lines)
+		}
+	}
 }
 
 Write-Step "Start the runner at log on"
@@ -263,9 +315,13 @@ Invoke-Change "add the scheduled task '$TaskName' for $user, and start it" {
 	$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 	$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries `
 		-DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+	$running = (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue).State -eq "Running"
 	Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal `
 		-Settings $settings -Force | Out-Null
 	Start-ScheduledTask -TaskName $TaskName
+	if ($running) {
+		Write-Host "    it was already running: restart it (sign out and in again) so it reads its new job hooks" -ForegroundColor Yellow
+	}
 }
 
 Write-Step "Keep the session open"

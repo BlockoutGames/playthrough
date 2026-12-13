@@ -14,6 +14,7 @@
 | [Coverage](coverage.md)                   | Measure which lines your tests run, in Lune and in Studio |
 | [HTML report](report.md)                  | Read each run's results, coverage and trends in one page  |
 | [Continuous integration](ci.md)           | Run tests on every push with a self-hosted Studio runner  |
+| [Git hooks](git.md)                       | Run the unit specs you changed before each commit or push |
 | [AI agents](ai.md)                        | Let coding agents write, run and fix your tests           |
 | [How it works](how-it-works.md)           | Understand the build, the session and the protocol        |
 | [Troubleshooting](troubleshooting.md)     | Fix a test that will not start, click or pass             |

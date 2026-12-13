@@ -53,6 +53,10 @@ Every notable change to Playthrough. The format follows
   `packages/git/runner/gitlab/playthrough.gitlab-ci.yml` adds `playthrough:unit` and
   `playthrough:e2e` jobs to include, with JUnit results, Cobertura coverage in merge request
   diffs and the coverage total.
+- The runner kit gains `update` and `remove` scripts and job hooks that close a Studio a crashed
+  job left open and clear old work folders, plus CI files for GitHub Actions, Azure Pipelines,
+  Bitbucket and Forgejo or Gitea. Git hooks (`packages/git/hooks`, and ids for the pre-commit
+  framework) run the unit specs before each commit and push.
 - GitHub Actions: failures annotated on their spec line, a job summary with results and
   coverage, and a composite action (`BlockoutGames/playthrough@v0`) that installs and runs the
   executable and, on a pull request, keeps one comment with the coverage summary up to date.

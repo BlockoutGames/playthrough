@@ -2,7 +2,8 @@
 
 Unit specs (`playthrough test`) run anywhere, GitHub's hosted runners included. End-to-end specs
 (`playthrough run`) drive real Roblox Studio, so they need a machine where Studio is installed,
-signed in, and able to open windows: a **self-hosted runner** you control.
+signed in, and able to open windows: a **self-hosted runner** you control. To run the unit specs
+before each commit or push as well, see [Git hooks](git.md).
 
 ## The GitHub Action
 
@@ -114,6 +115,28 @@ macOS System Settings > Users & Groups, with FileVault off.
 Then make `playthrough doctor --runner` the first step of the e2e job: it fails the job early,
 with the reason, when the runner has no desktop session or a tool is missing.
 
+Setup also installs two **job hooks** in the runner folder, which the runner runs before and after
+every job. They close any Studio a crashed or cancelled job left open, and only those: a Studio
+whose command line opens a place in a `.playthrough/work` folder under that runner's folder. They
+also delete `.playthrough/work` folders unused for a day in the job's workspace. They print
+nothing when there is nothing to do, and never fail a job. On Windows, GitHub's runner needs an
+execution policy that runs local scripts (`RemoteSigned`); setup checks it and leaves the hooks
+out, with the command to fix it, if not.
+
+To update or take down a runner:
+
+```powershell
+.\update.ps1 -Provider gitlab          # GitLab Runner: the latest release, SHA-256 checked
+.\remove.ps1                           # unregister; asks for GitHub's removal token
+.\remove.ps1 -Force                    # and delete the runner folder
+```
+
+On macOS, `bash update.sh` and `bash remove.sh` take the same options (`--provider`, `--force`,
+`--dry-run`). GitHub's runner updates itself, so `update` only says so, unless `-Force` asks for a
+fresh download. `remove` deletes the folder only with `-Force`, and only when it holds a runner
+(`.runner`, or `config.toml`, next to the runner's program), so a mistyped path deletes nothing.
+The kit's [README](../packages/git/runner/README.md#remove) has every option.
+
 ## Setting up a runner machine
 
 1. **A dedicated Windows or macOS machine or VM**, with a desktop session. Studio draws windows,
@@ -136,6 +159,19 @@ with the reason, when the runner has no desktop session or a tool is missing.
 
 ## A workflow
 
+[`packages/git/runner/github/playthrough.yml`](../packages/git/runner/github/playthrough.yml) is a
+complete workflow to copy into `.github/workflows/`. It has two jobs:
+
+- **`unit`** runs `playthrough test --coverage` on `ubuntu-latest`, with `pull-requests: write` for
+  the coverage comment.
+- **`e2e`** runs on `[self-hosted, studio]`: `rokit install`, `wally install` when the project has
+  a `wally.toml`, `playthrough doctor --runner`, then `playthrough run --coverage`. It runs on
+  pushes to the default branch, by hand, and on pull requests from a branch of the same
+  repository. Never on a fork's.
+
+Both upload `.playthrough/` without `.playthrough/work/`, and their JUnit file. `PLAYTHROUGH_VERSION`
+at its top pins the release both use. A smaller workflow with only the e2e job:
+
 ```yaml
 # .github/workflows/e2e.yml
 name: e2e
@@ -145,11 +181,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency: e2e-${{ github.ref }}
+
 jobs:
   e2e:
     runs-on: [self-hosted, studio]
     timeout-minutes: 30
-    concurrency: studio-${{ runner.name }} # one Studio suite per machine at a time
     steps:
       - uses: actions/checkout@v4
       - name: Tools
@@ -221,6 +258,39 @@ A merge request from a fork runs its pipeline in the fork's project by default, 
 project's runner is not available. Keep it so, and don't run a fork's pipeline in your project
 before you have read its changes: see [Keep forks off your runner](#keep-forks-off-your-runner).
 
+## Other services
+
+[`packages/git/runner`](../packages/git/runner/README.md) has a file to copy for three more
+services. Each runs the unit specs on the service's hosted machines and the end-to-end specs on a
+self-hosted Windows machine with Studio, only on pushes to the main branch and by hand.
+
+| Service | File | Copy it to | What it shows |
+| ------- | ---- | ---------- | ------------- |
+| Azure Pipelines | [`azure/azure-pipelines.yml`](../packages/git/runner/azure/azure-pipelines.yml) | `azure-pipelines.yml` | JUnit in the run's **Tests** tab, Cobertura in its **Code Coverage** tab, `.playthrough/` as an artifact. |
+| Bitbucket Pipelines | [`bitbucket/bitbucket-pipelines.yml`](../packages/git/runner/bitbucket/bitbucket-pipelines.yml) | `bitbucket-pipelines.yml` | JUnit from `test-results/` on the pipeline, the report as an artifact. Bitbucket has no coverage view. |
+| Forgejo, Gitea | [`forgejo/playthrough.yml`](../packages/git/runner/forgejo/playthrough.yml) | `.forgejo/workflows/` or `.gitea/workflows/` | The artifacts and job summary, as on GitHub. |
+
+The setup scripts install GitHub and GitLab runners only. For these services, install the
+service's own agent on the Studio machine, by its own instructions, with one rule that does not
+change: **run it in the signed-in user's desktop session, never as a service.**
+
+- **Azure Pipelines**: a self-hosted agent in a pool named `Studio`, configured interactively
+  (`config.cmd` without `--runAsService`; `--runAsAutoLogon` sets up the logon start for you).
+- **Bitbucket**: a Windows runner with the label `studio`, its `start.ps1` started by a scheduled
+  task at logon.
+- **Forgejo and Gitea**: Forgejo Runner (or Gitea's `act_runner`) with the label `studio:host`,
+  so jobs run on the machine itself rather than in a container, started at logon.
+
+Then follow [Setting up a runner machine](#setting-up-a-runner-machine) for the rest: Rokit,
+sleep, the screen saver and automatic sign-in.
+
+Forgejo and Gitea read GitHub-style workflows, so their file is the GitHub one with a few
+changes. The action is named by its full URL, `uses: https://github.com/BlockoutGames/playthrough@v0`.
+It downloads Playthrough with `gh` from GitHub, so the runner needs `gh`, and a GitHub token in the
+repository secret `PLAYTHROUGH_GITHUB_TOKEN` (a fine-grained token for public repositories, with
+no permissions): the forge's own token is refused by GitHub. The coverage comment is off, since it
+goes through GitHub's API, and artifacts use `upload-artifact@v3`, which older servers need.
+
 ## Several machines
 
 With more than one runner, give each a part of the spec files with `--shard i/n`. Each shard
@@ -282,11 +352,22 @@ uploads of one commit.
 **Never run pull requests from forks on a self-hosted runner.** A pull request's specs are code,
 and they would run on your machine with your Studio account. GitHub's own advice is to use
 self-hosted runners only with private repositories, or with workflows forks cannot trigger. The
-workflow above runs only on pushes to `main` and by hand, never on `pull_request`.
+smaller workflow above runs only on pushes to `main` and by hand, never on `pull_request`. The
+template's e2e job also runs for pull requests whose branch is in your repository, which only
+people with write access can push, and never for a fork's:
 
-For a private repository whose contributors you trust, you can add `pull_request:` too. For a
-public one, run the suite on `main` after merging, or have a maintainer start it by hand for a
-pull request they have read.
+```yaml
+if: >-
+  github.event_name == 'workflow_dispatch' ||
+  (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
+  (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+```
+
+Never use `pull_request_target` for the e2e job: it runs with your repository's secrets, and
+checking out the pull request's code in it would run a fork's specs on your machine. For a public
+repository, run the suite on `main` after merging, or have a maintainer start it by hand for a
+pull request they have read. Azure Pipelines, Bitbucket, Forgejo and Gitea follow the same rule
+in their files.
 
 ## How long a run takes
 

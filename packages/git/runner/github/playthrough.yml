@@ -1,0 +1,99 @@
+# Playthrough's GitHub Actions jobs: unit specs on GitHub's hosted Linux runners, and end-to-end
+# specs on your own runner with Roblox Studio (packages/git/runner/setup.ps1 or setup.sh).
+#
+# Copy this file to .github/workflows/playthrough.yml in your project.
+#
+# Both jobs run the same playthrough, the release PLAYTHROUGH_VERSION names: pin one, such as
+# v0.1.0, for repeatable runs. To change a job, edit it here: this file is yours once copied.
+#
+# Never let pull requests from forks reach the studio runner: their specs are code, and they would
+# run on your machine with your Studio account. The e2e job's if: keeps them off, and so does using
+# pull_request, never pull_request_target. See docs/ci.md.
+
+name: playthrough
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  PLAYTHROUGH_VERSION: latest
+
+permissions:
+  contents: read
+
+# One run per branch or pull request at a time. A new push cancels a pull request's older run; on
+# a branch, runs queue instead, so every push to the default branch gets its results.
+concurrency:
+  group: playthrough-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # for the coverage comment
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        if: hashFiles('rokit.toml') != ''
+        run: |
+          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          "$HOME/.rokit/bin/rokit" install --no-trust-check
+      - name: Unit tests
+        uses: BlockoutGames/playthrough@v0
+        with:
+          version: ${{ env.PLAYTHROUGH_VERSION }}
+          args: test --coverage --junit playthrough-unit.xml
+      # The HTML report, without the large test places in work/, and the JUnit file.
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playthrough-unit
+          path: |
+            playthrough-unit.xml
+            .playthrough/
+            !.playthrough/work/
+
+  # Runs in PowerShell on Windows and bash on macOS, so every line works in both.
+  e2e:
+    runs-on: [self-hosted, studio]
+    timeout-minutes: 30
+    # Pushes to the default branch, runs started by hand (Actions > playthrough > Run workflow), and
+    # pull requests from a branch of this repository. Never a fork's.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: rokit install --no-trust-check
+      - name: Packages
+        if: hashFiles('wally.toml') != ''
+        run: wally install
+      - name: Runner check
+        uses: BlockoutGames/playthrough@v0
+        with:
+          version: ${{ env.PLAYTHROUGH_VERSION }}
+          args: doctor --runner
+      - name: End-to-end tests
+        uses: BlockoutGames/playthrough@v0
+        with:
+          version: ${{ env.PLAYTHROUGH_VERSION }}
+          args: run --coverage --junit playthrough-e2e.xml
+          # The unit job posts the pull request's coverage comment; one is enough.
+          coverage-comment: "false"
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playthrough-e2e
+          path: |
+            playthrough-e2e.xml
+            .playthrough/
+            !.playthrough/work/

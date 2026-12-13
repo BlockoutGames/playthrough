@@ -1,0 +1,16 @@
+#!/bin/sh
+# playthrough-hook
+# Runs the unit specs that changed, or whose modules changed, before each commit:
+# playthrough test --only-changed. See docs/git.md.
+#
+# Skip it once with PLAYTHROUGH_SKIP_HOOKS=1 git commit ..., or git commit --no-verify.
+
+[ "${PLAYTHROUGH_SKIP_HOOKS:-}" = 1 ] && exit 0
+if ! command -v playthrough >/dev/null 2>&1; then
+	echo "playthrough is not on PATH, so its pre-commit check is skipped (rokit install installs it)." >&2
+	exit 0
+fi
+playthrough test --only-changed && exit 0
+status=$?
+echo "playthrough: unit specs failed. To commit anyway: PLAYTHROUGH_SKIP_HOOKS=1 git commit ..." >&2
+exit "$status"

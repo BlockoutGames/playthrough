@@ -12,7 +12,9 @@
 #      daemon runs outside the desktop session, where Studio cannot open its windows;
 #   4. adds a LaunchAgent, --task-name, that starts the runner whenever this user logs in, under
 #      caffeinate so the Mac stays awake while it runs, and starts it now;
-#   5. prints the power and lock settings to change by hand: it does not change them itself.
+#   5. prints the power and lock settings to change by hand: it does not change them itself;
+#   6. copies the job hooks (hooks/job-started.sh and job-completed.sh) into --runner-folder and
+#      has the runner run them around each job: they close a Studio a crashed job left open.
 #
 # Automatic login after a restart stores the password, so it is left to you: see docs/ci.md.
 # --dry-run prints every step without changing anything.
@@ -160,9 +162,9 @@ case $runner_folder in
 	/*) ;;
 	*) fail "--runner-folder must be a full path, such as $HOME/$provider-runner" ;;
 esac
-# The folder goes into the LaunchAgent's XML as is.
+# The folder goes into the LaunchAgent's XML as is, and in single quotes into GitLab's hook commands.
 case $runner_folder in
-	*[\&\<]*) fail "--runner-folder must not contain & or <" ;;
+	*[\&\<\']*) fail "--runner-folder must not contain &, < or '" ;;
 esac
 
 [ "$(uname -s)" = Darwin ] || fail "this script is for macOS; on Windows, run setup.ps1"
@@ -311,6 +313,35 @@ else
 	fi
 fi
 
+hooks="$runner_folder/hooks"
+
+copy_hooks() {
+	local name
+	mkdir -p -- "$hooks"
+	for name in job-started.sh job-completed.sh; do
+		cp -f -- "$(dirname -- "$0")/hooks/$name" "$hooks/$name"
+		chmod 700 "$hooks/$name"
+	done
+}
+
+step "Job hooks in $hooks"
+# Copied into the runner folder, open only to this user, so the runner never runs a hook from a
+# folder others can change.
+change "copy job-started.sh and job-completed.sh there" copy_hooks
+
+# GitHub's runner reads the hooks from its .env file when it starts.
+wire_github_hooks() {
+	local env="$runner_folder/.env"
+	{
+		if [ -f "$env" ]; then
+			grep -Ev '^ACTIONS_RUNNER_HOOK_JOB_(STARTED|COMPLETED)=' "$env" || true
+		fi
+		printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\n' "$hooks/job-started.sh"
+		printf 'ACTIONS_RUNNER_HOOK_JOB_COMPLETED=%s\n' "$hooks/job-completed.sh"
+	} >"$env.new"
+	mv -f "$env.new" "$env"
+}
+
 install_runner() {
 	local asset
 	asset=$(latest_asset actions/runner "/actions-runner-osx-$runner_arch-[0-9.]+[.]tar[.]gz\$")
@@ -347,11 +378,14 @@ install_gitlab_runner() {
 register_gitlab_runner() {
 	# The token goes through the environment, which gitlab-runner reads --token from
 	# (CI_SERVER_TOKEN), so it never shows in the process list. The shell executor runs jobs as
-	# this user, in this session, with bash.
+	# this user, in this session, with bash. pre_build_script and post_build_script are commands run
+	# in the job's shell.
 	CI_SERVER_TOKEN="$token" "$runner_folder/gitlab-runner" register --non-interactive \
 		--config "$runner_folder/config.toml" --url "$url" --executor shell --shell bash \
 		--builds-dir "$runner_folder/builds" --cache-dir "$runner_folder/cache" \
-		--description "$runner_name" --env "PATH=$PATH" ||
+		--description "$runner_name" --env "PATH=$PATH" \
+		--pre-build-script "bash '$hooks/job-started.sh'" \
+		--post-build-script "bash '$hooks/job-completed.sh'" ||
 		fail "gitlab-runner register failed; its output above says why"
 }
 
@@ -359,10 +393,12 @@ if [ "$provider" = gitlab ]; then
 	step "GitLab Runner in $runner_folder"
 	if [ -f "$runner_folder/config.toml" ]; then
 		note "already registered; to register again, run ./gitlab-runner unregister --all-runners --config config.toml there and delete config.toml"
+		grep -q pre_build_script "$runner_folder/config.toml" ||
+			note "it has no job hooks: register it again as above to add them"
 	else
 		change "download the latest GitLab Runner for macOS $gitlab_arch and check its SHA-256" install_gitlab_runner
 		# Not gitlab-runner install: that makes a launch daemon. The LaunchAgent below runs it.
-		change "register it with $url as $runner_name" register_gitlab_runner
+		change "register it with $url as $runner_name, with the job hooks" register_gitlab_runner
 	fi
 	program=("$runner_folder/gitlab-runner" run --config "$runner_folder/config.toml" --working-directory "$runner_folder")
 else
@@ -374,6 +410,7 @@ else
 		# Not ./svc.sh install: the LaunchAgent below starts it, wrapped in caffeinate.
 		change "register it with $url as $runner_name, labelled $labels" register_runner
 	fi
+	change "have the runner run the job hooks (its .env file)" wire_github_hooks
 	program=("$runner_folder/run.sh")
 fi
 
