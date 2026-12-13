@@ -94,20 +94,7 @@ $trusted = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, "S-1
 # Folders under C:\ inherit Modify for every signed-in user, who could then replace run.cmd. So the
 # folder is created locked, and an existing one is used only if it is locked the same way already.
 Invoke-Change "limit $RunnerFolder to $user, SYSTEM and Administrators" {
-	if (Test-Path -LiteralPath $RunnerFolder) {
-		$item = Get-Item -LiteralPath $RunnerFolder -Force
-		$locked = -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
-		if ($locked) {
-			$current = Get-Acl -LiteralPath $RunnerFolder
-			$others = $current.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
-				Where-Object { $trusted -notcontains $_.IdentityReference.Value }
-			$locked = $current.AreAccessRulesProtected -and -not $others -and
-				($trusted -contains $current.GetOwner([Security.Principal.SecurityIdentifier]).Value)
-		}
-		if (-not $locked) {
-			throw "$RunnerFolder already exists and other accounts can change it. Delete it, or pass -RunnerFolder with a new folder, then run this again."
-		}
-	} else {
+	if (-not (Test-Path -LiteralPath $RunnerFolder)) {
 		$acl = New-Object Security.AccessControl.DirectorySecurity
 		$acl.SetAccessRuleProtection($true, $false)
 		foreach ($sid in $trusted) {
@@ -115,7 +102,21 @@ Invoke-Change "limit $RunnerFolder to $user, SYSTEM and Administrators" {
 				(New-Object Security.Principal.SecurityIdentifier $sid), "FullControl",
 				"ContainerInherit, ObjectInherit", "None", "Allow")))
 		}
+		# Does nothing if another account made the folder first: the check below catches that.
 		[IO.Directory]::CreateDirectory($RunnerFolder, $acl) | Out-Null
+	}
+	# Only these three accounts can have put anything inside a folder that passes.
+	$item = Get-Item -LiteralPath $RunnerFolder -Force
+	$locked = -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+	if ($locked) {
+		$current = Get-Acl -LiteralPath $RunnerFolder
+		$others = $current.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+			Where-Object { $trusted -notcontains $_.IdentityReference.Value }
+		$locked = $current.AreAccessRulesProtected -and -not $others -and
+			($trusted -contains $current.GetOwner([Security.Principal.SecurityIdentifier]).Value)
+	}
+	if (-not $locked) {
+		throw "$RunnerFolder already exists and other accounts can change it. Delete it, or pass -RunnerFolder with a new folder, then run this again."
 	}
 }
 
