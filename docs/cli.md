@@ -301,10 +301,13 @@ feature folder each; `--dry-run` says what it would write.
 | `generated/join/Join.e2e.luau`                         | end-to-end  | The character spawns, the ScreenGuis seen on join appear, the client logs no error, and the first seconds stay within perf budgets. |
 | `generated/interface/Interface.e2e.luau`               | end-to-end  | Shown text fits and shown buttons are on screen; each button shown on join passes `toBeAccessible` and takes a click; each text box takes typing. |
 | `generated/world/Prompts.e2e.luau`                     | end-to-end  | The player walks to each ProximityPrompt and triggers it.                  |
+| `generated/world/ClickDetectors.e2e.luau`              | end-to-end  | The player walks to each ClickDetector's part and clicks it where the camera shows it; the server's `MouseClick` fires for that player. |
+| `generated/world/Tools.e2e.luau`                       | end-to-end  | Each Tool is equipped (one in StarterPack from the Backpack, any other given as a copy): the character holds it on the server and on the player's screen, with no error from the game. |
 
 The remotes check is end-to-end because Roblox runs a remote's server handler only for a
 message from a player, and an integration session has none. A spec with nothing to test (no
-remotes, no prompts) is not written.
+remotes, no prompts, no click detectors, no tools) is not written. Every generated spec passes
+luau-lsp in `--!strict`.
 
 Each file is plain Luau to read and edit, and says at its top what passing means. Its first line
 holds a hash of what was written: `--write` replaces a file only while the hash still matches,
@@ -346,6 +349,8 @@ playthrough merge-reports shard-1 shard-2 shard-3 --report merged
 Lets the [Studio plugin](plugin.md) run this project's end-to-end specs in the Studio you have
 open. It listens on `localhost:34873` (`--port` to change it), reads the spec files and the
 runtime from disk for each run, and prints each spec file's result as `playthrough run` does.
+The plugin's **Save as spec** writes a recording through it as a new spec in the e2e folder,
+never over a file and never outside the project.
 It runs until stopped with Ctrl+C. Options: `--config`, `--port`.
 
 ## `playthrough init`

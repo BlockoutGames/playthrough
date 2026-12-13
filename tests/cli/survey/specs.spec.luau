@@ -27,7 +27,7 @@ local function found(): survey.Survey
 		prompts = {
 			{ path = { "Workspace", "Kiosk", "Prompt" }, action = "Open", object = "Kiosk", hold = 0.5, distance = 10 },
 		},
-		clickDetectors = {},
+		clickDetectors = { { path = { "Workspace", "Button", "Detector" }, distance = 32 } },
 		guis = {
 			{
 				name = "Hud",
@@ -47,7 +47,7 @@ local function found(): survey.Survey
 			{ name = "Wins", ordered = true, scripts = {} },
 		},
 		modules = { { "ReplicatedStorage", "Prices" }, { "StarterPlayer", "StarterPlayerScripts", "Camera" } },
-		tools = {},
+		tools = { { "StarterPack", "Sword" }, { "ServerStorage", "Bow" } },
 		spawns = {},
 		starterGuis = {},
 	}
@@ -101,7 +101,9 @@ return Playthrough.spec(function()
 			"tests/e2e/generated/interface/Interface.e2e.luau",
 			"tests/e2e/generated/join/Join.e2e.luau",
 			"tests/e2e/generated/remotes/Remotes.e2e.luau",
+			"tests/e2e/generated/world/ClickDetectors.e2e.luau",
 			"tests/e2e/generated/world/Prompts.e2e.luau",
+			"tests/e2e/generated/world/Tools.e2e.luau",
 			"tests/integration/generated/datastores/DataStores.integration.luau",
 			"tests/integration/generated/smoke/Smoke.integration.luau",
 		})
@@ -125,14 +127,22 @@ return Playthrough.spec(function()
 			expect(interface).toMatch('getByRole%("button", { name = "Play", exact = true }%)')
 			expect(interface).toMatch('getByName%("Name"%)') -- a placeholder is not matched by locators
 			expect((string.find(interface, "Hidden", 1, true))).toBeNil()
+			local clicks = files["tests/e2e/generated/world/ClickDetectors.e2e.luau"]
+			expect(clicks).toMatch(
+				'clickAndSee%(session, find%({ "Workspace", "Button", "Detector" }%) :: ClickDetector%)'
+			)
+			local held = files["tests/e2e/generated/world/Tools.e2e.luau"]
+			expect(held).toMatch('"StarterPack.Sword can be equipped"')
+			expect(held).toMatch('equipAndSee%(session, { "ServerStorage", "Bow" }%)')
 			local stores = files["tests/integration/generated/datastores/DataStores.integration.luau"]
 			expect(stores).toMatch('{ name = "Wins", ordered = true }')
 		end
 	)
 
-	test("nothing to test, no spec: no remotes, prompts, stores or screen", function()
+	test("nothing to test, no spec: no remotes, prompts, click detectors, tools, stores or screen", function()
 		local empty = found()
 		empty.remotes, empty.prompts, empty.dataStores, empty.guis = {}, {}, {}, {}
+		empty.clickDetectors, empty.tools = {}, {}
 		local names = {}
 		for name in byName(specs.plan(empty, settings())) do
 			table.insert(names, name)

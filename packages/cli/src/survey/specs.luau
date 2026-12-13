@@ -8,6 +8,8 @@
 --                generated/join/Join.e2e.luau                    a clean join, within perf budgets
 --                generated/interface/Interface.e2e.luau          buttons accessible and clickable, layout fits
 --                generated/world/Prompts.e2e.luau                each ProximityPrompt triggers after a walk
+--                generated/world/ClickDetectors.e2e.luau         each ClickDetector's part takes a click
+--                generated/world/Tools.e2e.luau                  each Tool can be equipped
 --
 -- The remotes check is end-to-end, not integration: Roblox runs a remote's server handler only
 -- for a message from a player, and the integration level has none.
@@ -51,7 +53,7 @@ local function list(path: { string }): string
 end
 
 -- A level's folder for generated specs: its `specs` when that is a folder, else the default.
-local function folder(specsSetting: string, default: string): string
+function specs.folder(specsSetting: string, default: string): string
 	if string.find(specsSetting, "[%*%?%[]") then
 		return default
 	end
@@ -121,7 +123,7 @@ local function smoke(found: survey.Survey, file: string, runtime: string): strin
 		"return Playthrough.spec(function()",
 		"\tfor _, path in MODULES do",
 		'\t\ttest(`{table.concat(path, ".")} requires without an error`, function()',
-		"\t\t\trequire(find(path) :: ModuleScript)",
+		"\t\t\t(require :: any)(find(path)) -- a path only known as the test runs",
 		"\t\tend)",
 		"\tend",
 		"",
@@ -185,7 +187,7 @@ local function dataStores(found: survey.Survey, file: string, runtime: string): 
 		'\t\t\t\tlocal save = { coins = 10, items = { "sword" } }',
 		"\t\t\t\tstore:SetAsync(KEY, save)",
 		"\t\t\t\texpect(store:GetAsync(KEY)).toEqual(save)",
-		"\t\t\t\tstore:UpdateAsync(KEY, function(old)",
+		"\t\t\t\tstore:UpdateAsync(KEY, function(old: any)",
 		"\t\t\t\t\told.coins += 1",
 		"\t\t\t\t\treturn old",
 		"\t\t\t\tend)",
@@ -435,7 +437,7 @@ local function interface(found: survey.Survey, file: string, runtime: string): s
 		"\t\tend",
 		"\t\treturn true, scrolled",
 		"\tend",
-		"\tfor _, gui in (Players.LocalPlayer :: Player).PlayerGui:GetChildren() do",
+		'\tfor _, gui in (Players.LocalPlayer :: Player):WaitForChild("PlayerGui"):GetChildren() do',
 		'\t\tif not gui:IsA("ScreenGui") or not gui.Enabled then',
 		"\t\t\tcontinue",
 		"\t\tend",
@@ -501,10 +503,129 @@ local function prompts(found: survey.Survey, file: string, runtime: string): str
 	}, "\n")
 end
 
+local function clickDetectors(found: survey.Survey, file: string, runtime: string): string
+	local tests = {}
+	for _, detector in found.clickDetectors do
+		table.insert(
+			tests,
+			table.concat({
+				`\ttest({quote(`{survey.dotted(detector.path)} takes a click from a player`)}, function(session)`,
+				`\t\tclickAndSee(session, find({list(detector.path)}) :: ClickDetector)`,
+				"\tend)",
+			}, "\n")
+		)
+	end
+	return table.concat({
+		header(
+			"ClickDetectors: each part with a ClickDetector can be clicked by a player.",
+			"the player walks to the part and clicks it where their camera shows it, and the server's\n-- MouseClick fires for that player; the game logs no error (failOnErrors). One the character\n-- cannot reach, or that the camera does not show from there (behind a wall, above the view),\n-- fails saying so: walk somewhere it shows first (player:moveTo(Vector3.new(...)))."
+		),
+		"",
+		specs.requireRuntime(file, runtime),
+		"local test = Playthrough.test",
+		"",
+		FIND,
+		"-- The part to click: the detector's parent, or the first part of a model.",
+		"local function partOf(detector: ClickDetector): BasePart",
+		"\tlocal parent = detector.Parent :: Instance",
+		'\tlocal part = if parent:IsA("BasePart") then parent else parent:FindFirstChildWhichIsA("BasePart", true)',
+		"\tassert(part, `{detector:GetFullName()} has no part to click`)",
+		"\treturn part",
+		"end",
+		"",
+		"local function clickAndSee(session: Playthrough.Session, detector: ClickDetector)",
+		"\tlocal player = session:client(1)",
+		"\tlocal part = partOf(detector)",
+		"\tlocal clicked = false",
+		"\tlocal connection = detector.MouseClick:Connect(function(who)",
+		"\t\tclicked = clicked or who == player.player",
+		"\tend)",
+		"\tplayer:moveTo(part)",
+		"\tplayer:clickPart(part)",
+		"\tlocal ok, problem = pcall(session.waitFor, session, function()",
+		"\t\treturn clicked",
+		"\tend, { message = `the server to see {player.player.Name} click {detector:GetFullName()}` })",
+		"\tconnection:Disconnect()",
+		"\tif not ok then",
+		"\t\terror(problem, 0)",
+		"\tend",
+		"end",
+		"",
+		"return Playthrough.spec({ clients = 1, failOnErrors = true }, function()",
+		table.concat(tests, "\n\n"),
+		"end)",
+		"",
+	}, "\n")
+end
+
+local function tools(found: survey.Survey, file: string, runtime: string): string
+	local tests = {}
+	for _, path in found.tools do
+		table.insert(
+			tests,
+			table.concat({
+				`\ttest({quote(`{survey.dotted(path)} can be equipped`)}, function(session)`,
+				`\t\tequipAndSee(session, {list(path)})`,
+				"\tend)",
+			}, "\n")
+		)
+	end
+	return table.concat({
+		header(
+			"Tools: each Tool can be equipped.",
+			"the player's character holds the tool, on the server and on the player's screen, and the\n-- game logs no error as it is equipped (failOnErrors). A tool in StarterPack is the copy in the\n-- player's Backpack; any other is given to the player as a copy first, as the game would give it."
+		),
+		"",
+		specs.requireRuntime(file, runtime),
+		"local test, expect = Playthrough.test, Playthrough.expect",
+		"",
+		FIND,
+		"-- Runs on the player's client: the name of the tool their character holds, once it shows.",
+		'local held = Playthrough.clientFunction("heldTool", function(): string?',
+		'\tlocal character = (game:GetService("Players").LocalPlayer :: Player).Character',
+		"\tfor _ = 1, 50 do",
+		'\t\tlocal tool = character and character:FindFirstChildOfClass("Tool")',
+		"\t\tif tool then",
+		"\t\t\treturn tool.Name",
+		"\t\tend",
+		"\t\ttask.wait(0.1)",
+		"\tend",
+		"\treturn nil",
+		"end)",
+		"",
+		"local function equipAndSee(session: Playthrough.Session, path: { string })",
+		"\tlocal player = session:client(1)",
+		"\tlocal character = session:waitFor(function()",
+		"\t\treturn player.player.Character",
+		'\tend, { message = "the character to spawn" }) :: Model',
+		'\tlocal backpack = player.player:WaitForChild("Backpack")',
+		"\tlocal name = path[#path]",
+		'\tlocal tool: Instance? = if path[1] == "StarterPack" then backpack:WaitForChild(name, 10) else nil',
+		"\tif not tool then",
+		"\t\tlocal copy = find(path):Clone()",
+		"\t\tcopy.Parent = backpack",
+		"\t\ttool = copy",
+		"\tend",
+		'\tlocal humanoid = character:WaitForChild("Humanoid") :: Humanoid',
+		"\thumanoid:EquipTool(tool :: Tool)",
+		"\tsession:waitFor(function()",
+		"\t\treturn (tool :: Tool).Parent == character",
+		"\tend, { message = `{name} to be in {player.player.Name}'s hand` })",
+		"\texpect(player:call(held)).toBe(name)",
+		"\thumanoid:UnequipTools()",
+		"end",
+		"",
+		"return Playthrough.spec({ clients = 1, failOnErrors = true }, function()",
+		table.concat(tests, "\n\n"),
+		"end)",
+		"",
+	}, "\n")
+end
+
 -- The specs for `found`: only those it has something for.
 function specs.plan(found: survey.Survey, settings: config.Config): { File }
-	local integration = paths.join(folder(settings.integration.specs, "tests/integration"), "generated")
-	local e2e = paths.join(folder(settings.run.specs, "tests/e2e"), "generated")
+	local integration = paths.join(specs.folder(settings.integration.specs, "tests/integration"), "generated")
+	local e2e = paths.join(specs.folder(settings.run.specs, "tests/e2e"), "generated")
 	local runtime = settings.runtime
 	local files: { File } = {}
 	local function add(file: string, build: (survey.Survey, string, string) -> string)
@@ -523,6 +644,12 @@ function specs.plan(found: survey.Survey, settings: config.Config): { File }
 	end
 	if #found.prompts > 0 then
 		add(paths.join(e2e, "world", "Prompts.e2e.luau"), prompts)
+	end
+	if #found.clickDetectors > 0 then
+		add(paths.join(e2e, "world", "ClickDetectors.e2e.luau"), clickDetectors)
+	end
+	if #found.tools > 0 then
+		add(paths.join(e2e, "world", "Tools.e2e.luau"), tools)
 	end
 	return files
 end
