@@ -362,6 +362,15 @@ return Playthrough.spec(function()
 		})
 	end)
 
+	test("a failure's summary keeps its first line, and the reason a line ending in a colon introduces", function()
+		expect(tools.firstLine("expected Coins: 0\nbut found Coins: 100", 240)).toBe("expected Coins: 0")
+		expect(tools.firstLine("toBeAccessible(): got 1 issue:\n  text contrast 4.00:1, under 4.5:1\n  more", 240)).toBe(
+			"toBeAccessible(): got 1 issue: text contrast 4.00:1, under 4.5:1"
+		)
+		expect(tools.firstLine("got 1 issue:", 240)).toBe("got 1 issue:")
+		expect(tools.firstLine(string.rep("x", 300), 240)).toBe(string.rep("x", 240) .. "...")
+	end)
+
 	test("inspect_module gives the inspector's JSON, and a path outside the project is refused", function()
 		expect(call("inspect_module", { module = "src/Basket.luau" }).members[1].name).toBe("total")
 		local _, isError = call("inspect_module", { module = "../elsewhere/Basket.luau" })

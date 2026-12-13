@@ -65,11 +65,16 @@ function tools.inside(path: string): string
 	return normal
 end
 
-local function firstLine(text: string?, limit: number): string?
+function tools.firstLine(text: string?, limit: number): string?
 	if not text then
 		return nil
 	end
 	local line = string.match(text, "^[^\r\n]*") or text
+	-- A line ending in ":" introduces the reason ("got 1 issue:"), so the reason comes with it.
+	local reason = if string.match(line, ":%s*$") then string.match(text, "^[^\r\n]*\r?\n%s*([^\r\n]+)") else nil
+	if reason then
+		line = string.gsub(line, "%s*$", "") .. " " .. reason
+	end
 	return if #line > limit then string.sub(line, 1, limit) .. "..." else line
 end
 
@@ -96,7 +101,7 @@ function tools.summarize(results: { Protocol.FileResult }, limit: number?): any
 	for _, result in results do
 		if result.error then
 			totals.didNotRun += 1
-			add({ file = result.file, error = firstLine(result.error, tools.MESSAGE) })
+			add({ file = result.file, error = tools.firstLine(result.error, tools.MESSAGE) })
 		end
 		for _, test in result.tests do
 			if test.status == "passed" then
@@ -110,7 +115,7 @@ function tools.summarize(results: { Protocol.FileResult }, limit: number?): any
 					file = result.file,
 					line = test.line,
 					test = test.name,
-					error = firstLine(test.error, tools.MESSAGE),
+					error = tools.firstLine(test.error, tools.MESSAGE),
 				})
 			else
 				totals.skipped += 1
@@ -311,7 +316,7 @@ local TOOLS: { Tool } = {
 				count.files += 1
 				count.tests += #(file.tests or {})
 				if file.error then
-					table.insert(broken, { file = file.file, error = firstLine(file.error, tools.MESSAGE) })
+					table.insert(broken, { file = file.file, error = tools.firstLine(file.error, tools.MESSAGE) })
 				end
 				for _, test in file.tests or {} do
 					total += 1
@@ -409,7 +414,10 @@ local TOOLS: { Tool } = {
 						local logs = {}
 						for _, entry in (test.logs or {}) :: { any } do
 							if #logs < 10 then
-								table.insert(logs, `{entry.source} {entry.level}: {firstLine(entry.message, 300)}`)
+								table.insert(
+									logs,
+									`{entry.source} {entry.level}: {tools.firstLine(entry.message, 300)}`
+								)
 							end
 						end
 						local steps = {}
