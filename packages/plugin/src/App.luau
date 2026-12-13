@@ -283,6 +283,30 @@ function App.new(host: any, parent: Instance): App
 			local source = host:GetSetting(Recorder.SETTING)
 			panel.setRecording(if type(source) == "string" then source else Recorder.generate({}))
 		end,
+		saveRecordingAsSpec = function()
+			local current = connection
+			if not current then
+				panel.setStatus("Connect to playthrough serve first: it writes the spec into your project.", "bad")
+				return
+			end
+			local source = host:GetSetting(Recorder.SETTING)
+			if type(source) ~= "string" or source == "" then
+				panel.setStatus("Nothing recorded yet: press Play, then Record in the Recorder window.", "muted")
+				return
+			end
+			local ok, file = pcall(current.saveSpec, source)
+			if not ok then
+				panel.setStatus(tostring(file), "bad")
+				return
+			end
+			pcall(current.open, file, nil)
+			local listed, found = pcall(current.specs)
+			if listed then
+				specs = found
+				refreshList()
+			end
+			panel.setStatus(`Saved {file}. It runs with the other end-to-end specs.`, "good")
+		end,
 		saveRecording = function()
 			if RunService:IsRunning() then
 				panel.setStatus("Stop the game first: a script made while it runs is gone when it stops.", "bad")

@@ -36,6 +36,7 @@ export type Handlers = {
 	openCoverage: (entry: Types.CoverageFile) -> (),
 	loadRecording: () -> (),
 	saveRecording: () -> (),
+	saveRecordingAsSpec: () -> (),
 }
 
 export type Panel = {
@@ -118,6 +119,9 @@ function Panel.new(parent: Instance, defaultAddress: string, handlers: Handlers)
 		end,
 		save = function()
 			handlers.saveRecording()
+		end,
+		saveSpec = function()
+			handlers.saveRecordingAsSpec()
 		end,
 	})
 

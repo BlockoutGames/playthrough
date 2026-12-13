@@ -1,7 +1,8 @@
 --!strict
 -- Talks to `playthrough serve` over HTTP on localhost: the spec files, the harness to put in the
 -- open place, each result to print in the terminal, the files that changed (watch mode), the last
--- coverage, and opening a spec in the editor or the HTML report in the browser.
+-- coverage, opening a spec in the editor or the HTML report in the browser, and saving a
+-- recording as a spec on disk.
 
 local HttpService = game:GetService("HttpService")
 local Types = require("../Model/Types")
@@ -23,6 +24,7 @@ export type Connection = {
 	coverage: () -> Types.Coverage,
 	open: (file: string, line: number?) -> boolean,
 	showReport: () -> boolean,
+	saveSpec: (source: string) -> string, -- the new spec file, from the project
 }
 
 function Connection.new(address: string): Connection
@@ -72,6 +74,9 @@ function Connection.new(address: string): Connection
 		showReport = function(): boolean
 			request("POST", "/api/show-report", {})
 			return true
+		end,
+		saveSpec = function(source: string): string
+			return request("POST", "/api/save-spec", { source = source }).file
 		end,
 	}
 end

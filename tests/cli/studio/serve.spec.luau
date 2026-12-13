@@ -114,6 +114,47 @@ return Playthrough.spec(function()
 		expect(#opened).toBe(1)
 	end)
 
+	test("save-spec writes a recording as a new spec in the e2e folder, never over a file", function()
+		local root = ".playthrough/work/test-serve-save"
+		if fs.isDir(root) then
+			fs.removeDir(root)
+		end
+		local saving = table.clone(settings)
+		saving.run = { specs = `{root}/tests/e2e`, ignore = {} }
+		saving.runtime = `{root}/DevPackages/Playthrough`
+		local handler = server.handler(saving, { version = "1", onResult = function() end })
+		local source = 'local Playthrough = require("../DevPackages/Playthrough")\nreturn 1\n'
+		local function save(body: any): (number, any)
+			return call(handler, "POST", "/api/save-spec", serde.encode("json", body))
+		end
+		local status, saved = save({ source = source, name = "a shop visit" })
+		expect(status).toBe(200)
+		expect(saved.file).toBe(`{root}/tests/e2e/AShopVisit.e2e.luau`)
+		expect(fs.readFile(saved.file)).toBe('local Playthrough = require("../../DevPackages/Playthrough")\nreturn 1\n')
+		local _, again = save({ source = "-- second", name = "a shop visit" })
+		expect(again.file).toBe(`{root}/tests/e2e/AShopVisit2.e2e.luau`)
+		expect(fs.readFile(saved.file)).toMatch("return 1") -- the first is left as it was
+		local _, unnamed = save({ source = "-- third", name = "../../x" })
+		expect(unnamed.file).toBe(`{root}/tests/e2e/X.e2e.luau`)
+		local _, default = save({ source = "-- fourth" })
+		expect(default.file).toBe(`{root}/tests/e2e/Recorded.e2e.luau`)
+		expect((save({ name = "x" }))).toBe(400)
+		expect((save({ source = string.rep("x", server.MAX_SPEC + 1) }))).toBe(400)
+		expect((call(handler, "POST", "/api/save-spec", serde.encode("json", { source = "x" }), { headers = {} }))).toBe(
+			403
+		)
+
+		-- An e2e folder outside the project is refused.
+		local outside = table.clone(saving)
+		outside.run = { specs = "../elsewhere", ignore = {} }
+		local refusing = server.handler(outside, { version = "1", onResult = function() end })
+		local refused, problem = call(refusing, "POST", "/api/save-spec", serde.encode("json", { source = "x" }))
+		expect(refused).toBe(500)
+		expect(problem.error).toMatch("not a plain path inside the project")
+		expect(fs.isDir("../elsewhere")).toBe(false)
+		fs.removeDir(root)
+	end)
+
 	test("finish, changes and coverage reach their hooks", function()
 		local finished: number? = nil
 		local hooked = server.handler(settings, {

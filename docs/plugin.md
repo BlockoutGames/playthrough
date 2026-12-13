@@ -145,10 +145,13 @@ end)
   are not recorded.
 
 In the edit place, the **Recorder** tab shows the last recording (Studio keeps it in the
-plugin's settings) and **Save as script** saves it as a new `ModuleScript` in
+plugin's settings). **Save as spec** has `playthrough serve` write it into your project as a new
+end-to-end spec, `Recorded.e2e.luau` in the e2e folder (`[run] specs`, `tests/e2e` by default),
+then `Recorded2.e2e.luau` and so on: it never replaces a file, and never writes outside the
+project. Its require of the runtime is set for where it lands, and it opens in your editor.
+Without serve, **Save as script** saves it as a new `ModuleScript` in
 `ServerStorage.PlaythroughRecordings` (`Recorded.e2e`, `Recorded2.e2e`, ..., never replacing
-one), which you can undo. Specs run from disk, so save its source as `e2e/<Name>.e2e.luau` in your
-project to run it.
+one), which you can undo; copy its source into a spec file to run it.
 
 The recorder only starts in play sessions you start yourself: the sessions of a Playthrough run
 carry the harness, and the plugin stays out of their windows.

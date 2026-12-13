@@ -12,14 +12,19 @@
 --   POST /api/finish            the end of a run: writes the HTML report of its results
 --   POST /api/open              { file, line? }: opens a project file at a line in the editor
 --   POST /api/show-report       opens the HTML report in the browser
+--   POST /api/save-spec         { source, name? }: saves a recording as a new spec in the e2e
+--                               folder, never over a file: { file }
 -- A POST must carry the X-Playthrough header: a web page cannot send it to localhost without a
 -- CORS preflight, which serve never answers, so no page in a browser can drive serve.
 -- The handler is a plain function of the request, so specs call it without a socket.
 
+local fs = require("@lune/fs")
 local serde = require("@lune/serde")
-local config = require("../config/config")
 local common = require("../levels/common")
+local config = require("../config/config")
+local paths = require("../util/paths")
 local place = require("./place")
+local specs = require("../survey/specs")
 
 local server = {}
 
@@ -77,6 +82,39 @@ function server.safePath(file: any): boolean
 		and string.match(file, "^[%w_%-%./ ]+$") ~= nil
 		and string.sub(file, 1, 1) ~= "/"
 		and string.find(file, "..", 1, true) == nil
+end
+
+server.MAX_SPEC = 200000 -- bytes of a recording save-spec takes
+
+-- Saves `source` (a recording from the plugin) as a new spec in the e2e folder, named from `name`
+-- ("a shop visit" is AShopVisit.e2e.luau), the next free name when one is taken; never over a
+-- file. Its require of the runtime is set for where it lands. Returns the file, from the project.
+function server.saveSpec(settings: config.Config, source: string, name: string?): string
+	local stem = string.gsub(name or "", "%w+", function(word: string)
+		return string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2)
+	end)
+	stem = string.sub((string.gsub(stem, "[^%w]", "")), 1, 60)
+	stem = if stem == "" or string.match(stem, "^%d") then "Recorded" .. stem else stem
+	local folder = specs.folder(settings.run.specs, "tests/e2e")
+	for count = 1, 99 do
+		local file = paths.join(folder, `{stem}{if count > 1 then count else ""}.e2e.luau`)
+		-- The folder comes from the config; a file outside the project is never written.
+		if not server.safePath(file) then
+			error(`the e2e folder {folder} is not a plain path inside the project`, 0)
+		end
+		if not fs.isFile(file) and not fs.isDir(file) then
+			if not fs.isDir(folder) then
+				fs.writeDir(folder)
+			end
+			local line = specs.requireRuntime(file, settings.runtime)
+			local fixed = string.gsub(source, "local Playthrough = require%b()", function()
+				return line
+			end, 1)
+			fs.writeFile(file, fixed)
+			return file
+		end
+	end
+	error(`{folder} already has {stem}.e2e.luau to {stem}99.e2e.luau; give the recording another name`, 0)
 end
 
 export type Hooks = {
@@ -157,6 +195,14 @@ function server.handler(settings: config.Config, hooks: Hooks): (request: Reques
 				return if opened
 					then json(200, { ok = true })
 					else json(500, { error = problem or "could not open it" })
+			elseif route == "POST /api/save-spec" then
+				local body = decodeBody(request)
+				local source = if type(body) == "table" then body.source else nil
+				local name = if type(body) == "table" and type(body.name) == "string" then body.name else nil
+				if type(source) ~= "string" or source == "" or #source > server.MAX_SPEC then
+					return json(400, { error = "expected a recording's source" })
+				end
+				return json(200, { file = server.saveSpec(settings, source, name) })
 			elseif route == "POST /api/show-report" then
 				if not hooks.showReport then
 					return json(404, { error = "this serve cannot open the report" })
