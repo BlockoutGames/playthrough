@@ -5,7 +5,7 @@
 -- { "version": 1, "files": [{ "file", "kind": "e2e" | "unit", "tests": [{ "name", "line", "skip" }], "error" }] }
 
 local fs = require("@lune/fs")
-local serde = require("@lune/serde")
+local json = require("../util/json")
 local args = require("../util/args")
 local config = require("../project/config")
 local discover = require("../project/discover")
@@ -44,7 +44,7 @@ return {
 				})
 			end
 		end
-		print(serde.encode("json", { version = 1, files = files }))
+		print(json.encode({ version = 1, files = files }))
 		return 0
 	end,
 }

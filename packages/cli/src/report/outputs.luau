@@ -4,7 +4,7 @@
 -- passed, 1 when one failed or a spec file did not run). `title` names the run: "end-to-end".
 
 local fs = require("@lune/fs")
-local serde = require("@lune/serde")
+local json = require("../util/json")
 local args = require("../util/args")
 local github = require("./github")
 local junit = require("./junit")
@@ -23,7 +23,7 @@ function outputs.finish(results: { terminal.FileResult }, parsed: args.Parsed, e
 	end
 	local jsonFile = args.text(parsed, "json")
 	if jsonFile then
-		fs.writeFile(jsonFile, serde.encode("json", results, true))
+		fs.writeFile(jsonFile, json.encode(results, true))
 	end
 	if github.active() then
 		for _, line in github.annotations(results) do
