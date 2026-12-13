@@ -4,6 +4,7 @@
 -- web-first assertions). `expect.poll(fn)` retries a server-side read the same way.
 -- No Roblox APIs here except through the locator and the injected clock, so Lune tests it.
 
+local Locator = require("./Locator")
 local Values = require("./Values")
 
 local Expect = {}
@@ -16,13 +17,13 @@ Expect.clock = {
 	end,
 }
 
-local function fail(message: string): never
-	error({ playthroughFailure = true, message = message }, 0)
+-- Fails the running test with a message (and the screen, when a client sent one); the report
+-- shows it without a stack trace.
+local function fail(message: string, snapshot: string?): never
+	error({ playthroughFailure = true, message = message, snapshot = snapshot }, 0)
 end
 
-local function isLocator(value: any): boolean
-	return type(value) == "table" and value.kind == "PlaythroughLocator"
-end
+Expect.fail = fail
 
 -- Each value matcher returns (pass, message when it fails without `never`, message with `never`).
 type Matcher = (actual: any, ...any) -> (boolean, string, string)
@@ -143,7 +144,7 @@ end
 
 local function build(actual: any, negate: boolean, poll: { timeout: number, interval: number }?): any
 	local expectation = {}
-	if isLocator(actual) then
+	if Locator.isLocator(actual) then
 		for name in LOCATOR_MATCHERS do
 			expectation[name] = function(...: any)
 				local result = actual:_assert(name, withoutSelf(expectation, ...), negate)

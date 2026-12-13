@@ -1,7 +1,7 @@
 --!strict
-local Playthrough = require("../../src/runtime")
+local Playthrough = require("../../packages/runtime/src")
 local fs = require("@lune/fs")
-local config = require("../../src/cli/config")
+local config = require("../../packages/cli/src/project/config")
 local test, expect = Playthrough.test, Playthrough.expect
 
 local FOLDER = "build/test-config"

@@ -6,28 +6,13 @@
 
 local Players = game:GetService("Players")
 local GuiService = game:GetService("GuiService")
-local Values = require("./Values")
+local Locator = require("../Shared/Locator")
+local Protocol = require("../Shared/Protocol")
+local Values = require("../Shared/Values")
 
 local Query = {}
 
--- The attribute getByTestId reads. A game tags an element with SetAttribute("TestId", "shop.buy").
-Query.testIdAttribute = "TestId"
-
-export type Step = {
-	kind: "css" | "text" | "testId" | "role" | "name" | "nth" | "filter",
-	selector: string?,
-	text: string?,
-	exact: boolean?,
-	pattern: boolean?,
-	id: string?,
-	role: string?,
-	name: string?,
-	index: number?,
-	hasText: string?,
-	hasNotText: string?,
-	visible: boolean?,
-}
-
+export type Step = Locator.Step
 export type Rect = { min: Vector2, max: Vector2 }
 
 -- getByRole names and the classes they match (IsA).
@@ -126,7 +111,7 @@ local function apply(scopes: { Instance }, step: Step): { Instance }
 		end)
 	elseif kind == "testId" then
 		each(scopes, function(instance)
-			if instance:GetAttribute(Query.testIdAttribute) == step.id then
+			if instance:GetAttribute(Protocol.TEST_ID) == step.id then
 				add(instance)
 			end
 		end)
@@ -180,6 +165,15 @@ function Query.resolve(steps: { Step }): { Instance }
 		current = apply(current, step)
 	end
 	return current
+end
+
+-- The one element the steps match, or why there is not exactly one.
+function Query.single(steps: { Step }): (Instance?, string?)
+	local found = Query.resolve(steps)
+	if #found > 1 then
+		return nil, `{#found} elements match`
+	end
+	return found[1], if #found == 0 then "no element matches" else nil
 end
 
 local function intersect(a: Rect, b: Rect): Rect
@@ -349,31 +343,6 @@ function Query.isFocused(instance: Instance): boolean
 		return true
 	end
 	return GuiService.SelectedObject == instance
-end
-
--- A one-line description of a locator for messages: getByText("Buy") >> nth(0).
-function Query.describeSteps(steps: { Step }): string
-	local parts = {}
-	for _, step in steps do
-		local kind = step.kind
-		if kind == "css" then
-			table.insert(parts, `locator({string.format("%q", step.selector :: string)})`)
-		elseif kind == "text" then
-			table.insert(parts, `getByText({string.format("%q", step.text :: string)})`)
-		elseif kind == "testId" then
-			table.insert(parts, `getByTestId({string.format("%q", step.id :: string)})`)
-		elseif kind == "role" then
-			local name = if step.name then `, name = {string.format("%q", step.name)}` else ""
-			table.insert(parts, `getByRole({string.format("%q", step.role :: string)}{name})`)
-		elseif kind == "name" then
-			table.insert(parts, `getByName({string.format("%q", step.name :: string)})`)
-		elseif kind == "nth" then
-			table.insert(parts, `nth({step.index})`)
-		elseif kind == "filter" then
-			table.insert(parts, "filter(...)")
-		end
-	end
-	return if #parts == 0 then "the screen" else table.concat(parts, " >> ")
 end
 
 return Query

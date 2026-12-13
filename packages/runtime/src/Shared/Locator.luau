@@ -1,12 +1,27 @@
 --!strict
--- Server side: a locator is a description of elements on one client's screen (a list of steps,
--- searched from its PlayerGui), never a reference to them. Building one sends nothing; each
--- action or assertion is a command the client carries out, waiting for the element first.
+-- A locator describes elements on one player's screen as a list of steps, searched from their
+-- PlayerGui, never a reference to them. Building one sends nothing; each action, read or
+-- assertion is a command the owning client carries out, waiting for the element first.
+-- Pure: the owner does the sending, so the server uses this and Lune tests it.
 
 local Locator = {}
 Locator.__index = Locator
 
-export type Step = { [string]: any }
+-- One narrowing step. The client's Query module resolves them, in order, from PlayerGui.
+export type Step = {
+	kind: "css" | "text" | "testId" | "role" | "name" | "nth" | "filter",
+	selector: string?,
+	text: string?,
+	exact: boolean?,
+	pattern: boolean?,
+	id: string?,
+	role: string?,
+	name: string?,
+	index: number?,
+	hasText: string?,
+	hasNotText: string?,
+	visible: boolean?,
+}
 
 -- What a locator needs from the client handle that owns it.
 export type Owner = {
@@ -237,6 +252,37 @@ function Locator._assert(
 		{ steps = self._steps, matcher = matcher, args = args, negate = negate, timeout = timeout },
 		timeout
 	)
+end
+
+-- A one-line description of steps for messages: getByTestId("shop") >> getByText("Buy").
+function Locator.describe(steps: { Step }): string
+	local parts = {}
+	for _, step in steps do
+		local kind = step.kind
+		if kind == "css" then
+			table.insert(parts, `locator({string.format("%q", step.selector :: string)})`)
+		elseif kind == "text" then
+			table.insert(parts, `getByText({string.format("%q", step.text :: string)})`)
+		elseif kind == "testId" then
+			table.insert(parts, `getByTestId({string.format("%q", step.id :: string)})`)
+		elseif kind == "role" then
+			local name = if step.name then `, name = {string.format("%q", step.name)}` else ""
+			table.insert(parts, `getByRole({string.format("%q", step.role :: string)}{name})`)
+		elseif kind == "name" then
+			table.insert(parts, `getByName({string.format("%q", step.name :: string)})`)
+		elseif kind == "nth" then
+			local index = step.index :: number
+			table.insert(parts, `nth({if index >= 0 then index + 1 else index})`)
+		elseif kind == "filter" then
+			table.insert(parts, "filter(...)")
+		end
+	end
+	return if #parts == 0 then "the screen" else table.concat(parts, " >> ")
+end
+
+-- Locators are recognised by this field (a spec may hold a copy of the runtime of its own).
+function Locator.isLocator(value: any): boolean
+	return type(value) == "table" and value.kind == "PlaythroughLocator"
 end
 
 return Locator

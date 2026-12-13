@@ -51,8 +51,8 @@ $ playthrough run
 Running 2 spec files with 2 Studio instances
 
   ✓ e2e/Multiplayer.e2e.luau › a coin collected by one player counts for everyone (0.2s)
-  ✓ e2e/Shop.e2e.luau › the shop opens and closes (0.3s)
-  ✓ e2e/Shop.e2e.luau › an item below the fold is scrolled to and bought (0.1s)
+  ✓ e2e/Shop.e2e.luau › the shop › opens and closes (0.3s)
+  ✓ e2e/Shop.e2e.luau › the shop › an item below the fold is scrolled to and bought (0.1s)
 
   3 passed (24.3s)
 ```
@@ -69,6 +69,7 @@ Running 2 spec files with 2 Studio instances
 | ⏳ **No sleeps**                       | Every action waits until its element is visible, enabled, still and not covered, scrolls it into view, then acts. Every assertion retries until it passes.   |
 | 🧠 **Server-side tests**               | Tests run on the server, so they read and change the real game state: attributes, services, DataStores in Studio. Code can also run on one client.          |
 | 🧾 **Failures you can read**           | The failing line, what was expected and found, the player's screen as text at that moment, and the errors the game logged during the test.                   |
+| 🧪 **Unit specs too**                  | `playthrough test` runs `*.spec.luau` files in Lune with the same `spec`, `describe`, `test` and `expect`, in milliseconds, no Studio needed.             |
 | ⚡ **Parallel**                        | `--workers 4` runs spec files in four Studio instances side by side.                                                                                     |
 | 🤖 **Built for CI**                    | JUnit and JSON reports, exit codes, a GitHub Action, and a guide to running Studio on a self-hosted runner.                                              |
 
@@ -97,6 +98,7 @@ Then, from the folder with your `default.project.json`:
 playthrough init      # playthrough.toml and an example spec in e2e/
 playthrough doctor    # checks Studio, Rojo, the config and the runtime
 playthrough run       # builds the test place and runs every e2e/*.e2e.luau
+playthrough test      # runs every tests/*.spec.luau in Lune
 ```
 
 Studio's windows open while the tests run. Leave them alone until it finishes: a real mouse on a

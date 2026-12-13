@@ -4,6 +4,7 @@
 --
 --   project = "default.project.json"   # the Rojo project the test place is built from
 --   specs = "e2e"                      # the folder searched for *.e2e.luau files
+--   unit = "tests"                     # the folder searched for *.spec.luau files
 --   runtime = "DevPackages/Playthrough" # where specs require Playthrough from
 --   timeout = 300                      # seconds per spec file, Studio's start included
 --   workers = 1                        # Studio instances run side by side
@@ -16,6 +17,7 @@ local config = {}
 export type Config = {
 	project: string,
 	specs: string,
+	unit: string,
 	runtime: string,
 	timeout: number,
 	workers: number,
@@ -27,6 +29,7 @@ config.FILE = "playthrough.toml"
 local DEFAULTS: Config = {
 	project = "default.project.json",
 	specs = "e2e",
+	unit = "tests",
 	runtime = "DevPackages/Playthrough",
 	timeout = 300,
 	workers = 1,
@@ -36,6 +39,7 @@ local DEFAULTS: Config = {
 local KINDS: { [string]: string } = {
 	project = "string",
 	specs = "string",
+	unit = "string",
 	runtime = "string",
 	timeout = "number",
 	workers = "number",

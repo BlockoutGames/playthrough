@@ -35,26 +35,26 @@ if not fs.isFile(DEFINITIONS) then
 	fs.writeFile(DEFINITIONS, response.body)
 end
 
-local FOLDERS = { "src", "tests", ".lune", "fixtures" }
+local FOLDERS = { "packages", "tests", ".lune", "fixtures" }
 
 step("format", "stylua", { "--check", table.unpack(FOLDERS) })
 step("lint", "selene", FOLDERS)
 step("workflows", "actionlint", {})
-step("sourcemap", "rojo", { "sourcemap", "default.project.json", "--output", "sourcemap.json" })
+step("sourcemap", "rojo", { "sourcemap", "packages/runtime/default.project.json", "--output", "sourcemap.json" })
 step("types: runtime", "luau-lsp", {
 	"analyze",
 	"--platform=roblox",
 	`--definitions={DEFINITIONS}`,
 	"--sourcemap=sourcemap.json",
-	"src/runtime",
+	"packages/runtime/src",
 })
 -- The runtime is checked above, against the Roblox API; here the files that run in Lune.
 step("types: cli, tests, scripts", "luau-lsp", {
 	"analyze",
 	"--platform=standard",
 	`--definitions={DEFINITIONS}`,
-	"--ignore=src/runtime/**",
-	"src/cli",
+	"--ignore=packages/runtime/**",
+	"packages/cli/src",
 	"tests",
 	".lune",
 })

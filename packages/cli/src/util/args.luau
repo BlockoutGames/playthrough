@@ -1,7 +1,7 @@
 --!strict
 -- Command-line parsing: a command, positional filters, and --flags with or without a value
--- (`--workers 2`, `--workers=2`, `--headed`). Unknown flags are an error, so a typo never runs
--- the whole suite silently.
+-- (`--workers 2`, `--workers=2`, `--keep`). Unknown flags are an error, so a typo never runs the
+-- whole suite silently.
 
 local args = {}
 
@@ -11,22 +11,35 @@ export type Parsed = {
 	flags: { [string]: string | boolean },
 }
 
--- Flags that take a value; every other known flag is a switch.
-local VALUED = {
-	config = true,
-	grep = true,
-	json = true,
-	junit = true,
-	studio = true,
-	timeout = true,
-	workers = true,
-}
+-- Every option, with its value's name when it takes one, and the line `playthrough help` shows.
+export type Option = { name: string, value: string?, description: string }
 
-local SWITCHES = {
-	help = true,
-	keep = true,
-	version = true,
-}
+args.OPTIONS = {
+	{ name = "grep", value = "text", description = "Only tests whose full name contains the text" },
+	{
+		name = "workers",
+		value = "n",
+		description = "Studio instances side by side (default from playthrough.toml, else 1)",
+	},
+	{ name = "timeout", value = "s", description = "Seconds per spec file, Studio's start included (default 300)" },
+	{ name = "junit", value = "file", description = "Also write a JUnit XML report (for CI)" },
+	{ name = "json", value = "file", description = "Also write the raw results as JSON" },
+	{ name = "studio", value = "path", description = "Use this RobloxStudioBeta executable" },
+	{ name = "config", value = "file", description = "Read this file instead of playthrough.toml" },
+	{ name = "keep", description = "Keep each spec's Studio log in .playthrough/" },
+	{ name = "help", description = "Show the help" },
+	{ name = "version", description = "Print the version" },
+} :: { Option }
+
+local VALUED: { [string]: boolean } = {}
+local SWITCHES: { [string]: boolean } = {}
+for _, option in args.OPTIONS do
+	if option.value then
+		VALUED[option.name] = true
+	else
+		SWITCHES[option.name] = true
+	end
+end
 
 function args.parse(list: { string }): Parsed
 	local parsed: Parsed = { command = "", positional = {}, flags = {} }

@@ -2,7 +2,7 @@
 #   1. builds the executable for each platform and attaches them to a GitHub Release, named so
 #      Rokit picks the right one (rokit add BlockoutGames/playthrough);
 #   2. publishes the runtime to Wally (needs the WALLY_AUTH_TOKEN secret).
-# The tag must match the version in wally.toml.
+# The tag must match the version in packages/runtime/wally.toml.
 name: release
 
 on:
@@ -21,12 +21,12 @@ jobs:
       - name: Install the pinned tools
         uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
 
-      - name: The tag matches wally.toml
+      - name: The tag matches the Wally manifest
         id: version
         run: |
-          version=$(grep -m1 '^version' wally.toml | sed -E 's/version = "(.*)"/\1/')
+          version=$(grep -m1 '^version' packages/runtime/wally.toml | sed -E 's/version = "(.*)"/\1/')
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match wally.toml version $version"
+            echo "::error::tag $GITHUB_REF_NAME does not match packages/runtime/wally.toml version $version"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -67,6 +67,8 @@ jobs:
       - name: Publish to Wally
         env:
           WALLY_AUTH_TOKEN: ${{ secrets.WALLY_AUTH_TOKEN }}
+        # The package is packages/runtime; it ships with the repository's licence.
         run: |
+          cp LICENSE.md packages/runtime/LICENSE.md
           wally login --token "$WALLY_AUTH_TOKEN"
-          wally publish
+          wally publish --project-path packages/runtime

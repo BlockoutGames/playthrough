@@ -1,0 +1,110 @@
+--!strict
+-- Server harness: runs one spec file in a Studio multiplayer test. It opens the channel, loads
+-- the spec, waits for its players, runs its tests through the shared Runner, and hands the
+-- result back to the command line through StudioTestService:EndTest.
+
+local RunService = game:GetService("RunService")
+local StudioTestService = game:GetService("StudioTestService")
+local Logs = require("./Logs")
+local Protocol = require("../Shared/Protocol")
+local Runner = require("../Shared/Runner")
+local Session = require("./Session")
+local Spec = require("../Shared/Spec")
+
+local Harness = {}
+
+local DEFAULT_ACTION_TIMEOUT = 5
+local SPEC_TIMEOUT = 10 -- seconds to wait for the spec module to replicate into the folder
+
+local scheduler: Runner.Scheduler = {
+	spawn = function(fn)
+		return task.spawn(fn)
+	end,
+	cancel = function(thread)
+		task.cancel(thread)
+	end,
+	step = function()
+		RunService.Heartbeat:Wait()
+	end,
+	clock = os.clock,
+}
+
+local function resolve(root: Instance, path: { string }): Instance
+	local node = root
+	for _, name in path do
+		node = node:WaitForChild(name, SPEC_TIMEOUT) :: Instance
+		assert(node, `spec path {table.concat(path, "/")} is missing from the place`)
+	end
+	return node
+end
+
+-- Entry point. `folder` is ReplicatedStorage.Playthrough; the command line passes the spec to
+-- run in the test's arguments.
+function Harness.run(folder: Instance)
+	local args = StudioTestService:GetTestArgs()
+	if type(args) ~= "table" or args.playthrough ~= true then
+		return
+	end
+	local started = os.clock()
+	local logs = Logs.start()
+	local result: Protocol.FileResult = { file = args.file, tests = {}, logs = logs.entries, seconds = 0 }
+	local function finish()
+		result.seconds = os.clock() - started
+		StudioTestService:EndTest(result)
+	end
+
+	local channel = Instance.new("RemoteEvent")
+	channel.Name = Protocol.CHANNEL
+	local session = Session.new(channel, args.spec, logs.add)
+	channel.Parent = folder
+
+	local module = resolve(folder:WaitForChild(Protocol.ROOT), args.spec)
+	local loaded, definition = pcall(require, module)
+	if not loaded or type(definition) ~= "table" or definition.kind ~= "PlaythroughSpec" then
+		result.error = if loaded
+			then "the spec module does not return Playthrough.spec(...)"
+			else `the spec failed to load: {definition}`
+		return finish()
+	end
+	local options: Spec.Options = definition.options
+	folder:SetAttribute(Protocol.SHOW_CHAT, options.showChat == true)
+	session._actionTimeout = options.actionTimeout or DEFAULT_ACTION_TIMEOUT
+	-- The definition's own collect: the spec may have required a different copy of the runtime.
+	local collectedOk, collected = pcall(definition.collect or Spec.collect, definition)
+	if not collectedOk then
+		result.error = `the spec body failed: {collected}`
+		return finish()
+	end
+
+	local joined, joinProblem: any = pcall(session.waitForClients, session, options.clients or 1, Session.JOIN_TIMEOUT)
+	if not joined then
+		result.error = tostring(joinProblem)
+		return finish()
+	end
+
+	local logsBefore = 0
+	result.tests = Runner.run(collected, {
+		scheduler = scheduler,
+		context = session,
+		timeout = options.timeout,
+		grep = args.grep,
+		chunkName = module:GetFullName(),
+		onTestStart = function(_, test)
+			session._steps = test.steps
+			logsBefore = #logs.entries
+		end,
+		onTestEnd = function(_, test)
+			table.move(logs.entries, logsBefore + 1, #logs.entries, 1, test.logs)
+			local gameError = if options.failOnErrors and test.status == "passed"
+				then Logs.firstGameError(test.logs)
+				else nil
+			if gameError then
+				test.status = "failed"
+				test.error = `the game logged an error ({gameError.source}): {gameError.message}`
+			end
+		end,
+	})
+	finish()
+end
+
+return Harness

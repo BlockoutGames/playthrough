@@ -16,8 +16,8 @@
 --
 -- Run them with the `playthrough` command (see the README).
 
-local Expect = require("@self/Expect")
-local Spec = require("@self/Spec")
+local Expect = require("@self/Shared/Expect")
+local Spec = require("@self/Shared/Spec")
 
 local Playthrough = {}
 
@@ -38,17 +38,21 @@ Playthrough.test = Spec.test
 -- expect.poll(read) to retry a server-side read.
 Playthrough.expect = Expect.expect
 
+-- describe(name, body) groups tests; its hooks apply to the tests inside. describe.skip and
+-- describe.only work as test.skip and test.only do. Also reachable as test.describe.
+Playthrough.describe = Spec.test.describe
+
 -- Code a test runs on one client with client:call(fn, ...). Declare it at the spec module's
 -- top level so every side knows its name.
 Playthrough.clientFunction = Spec.clientFunction
 
 -- Entry points of the harness scripts the runner adds to the test build.
 function Playthrough.runServer(folder: Instance)
-	require("@self/Server").run(folder)
+	require("@self/Server/Harness").run(folder)
 end
 
 function Playthrough.runClient(folder: Instance)
-	require("@self/Client").start(folder)
+	require("@self/Client/Harness").start(folder)
 end
 
 return Playthrough

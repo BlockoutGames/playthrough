@@ -1,0 +1,41 @@
+# packages/runtime
+
+The runtime: the Wally package `blockoutgames/playthrough` (this folder is what `wally publish`
+sends), and the code that runs inside Roblox during a test session. Specs require it; the CLI
+mounts it into the test place, and loads its shared half in Lune for unit specs.
+
+```text
+src/
+  init.luau     The public API: spec, test, describe, expect, clientFunction, the harness entry points
+  Shared/       Pure: runs in Roblox and in Lune
+  Server/       The server harness: runs a spec file in a Studio session
+  Client/       The client harness: carries out the server's commands on a player's screen
+```
+
+| Module                 | Owns                                                                        |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `Shared/Spec.luau`     | Declaring specs: tests, `describe` blocks, hooks, client functions          |
+| `Shared/Runner.luau`   | Running collected tests: only/skip/grep, hooks per block, timeouts, results |
+| `Shared/Expect.luau`   | Matchers; locator matchers are forwarded to the client                      |
+| `Shared/Locator.luau`  | Locators: recipes for elements, sent to a client to resolve                 |
+| `Shared/Protocol.luau` | The names, messages and result shapes the pieces agree on                   |
+| `Shared/Values.luau`   | Formatting, deep comparison and text matching                               |
+| `Server/Harness.luau`  | Entry: loads the spec, waits for players, runs it, ends the test            |
+| `Server/Session.luau`  | What a test receives: clients, `addClients`, `waitFor`, `step`, the channel |
+| `Server/ClientHandle.luau` | One player as a test sees it: locators, keyboard, mouse, `call`, `leave` |
+| `Server/Logs.luau`     | The game's errors and warnings during a run                                 |
+| `Client/Harness.luau`  | Entry: readies the screen, answers commands                                 |
+| `Client/Commands.luau` | The command table                                                           |
+| `Client/Actions.luau`  | Actions and the waiting before them (visible, settled, enabled, on top)     |
+| `Client/Matchers.luau` | Locator assertions, retried every frame                                     |
+| `Client/Reads.luau`    | Reads that do not wait: count, text, attributes, bounding box               |
+| `Client/Query.luau`    | Resolving locators, visibility, enabled, covered, scrolling                 |
+| `Client/Input.luau`    | Real input through `VirtualInput`                                           |
+| `Client/Screen.luau`   | The top bar's inset and Roblox's chat                                       |
+| `Client/Snapshot.luau` | The screen as text for failure reports                                      |
+
+Rules: `Shared/` never touches `game` or `task` directly (a host injects what it needs), so Lune
+loads it and `tests/runtime/` covers it. Modules require each other with string requires
+(`./Sibling`, `../Shared/Name`, `@self/Child` in `init.luau`), which resolve the same in Roblox
+and in Lune. Everything a spec can call is documented in `docs/api.md`. A change to
+`Shared/Protocol.luau` is a change to the contract between the CLI and the runtime.

@@ -5,7 +5,7 @@
 ## How it was checked
 
 - [ ] `lune run check` passes
-- [ ] `lune run selftest` passes (needed for changes to `src/runtime` or `src/cli`; CI cannot run it for pull requests)
+- [ ] `lune run selftest` passes (needed for changes to `packages/`; CI cannot run it for pull requests)
 - [ ] New behaviour has a unit spec in `tests/` and, if a player could see it, a spec in `fixtures/demo/e2e/`
 
 ## Docs

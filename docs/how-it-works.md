@@ -6,11 +6,18 @@ What happens between `playthrough run` and the report, and why each part is the 
 
 | Piece      | Where             | Ships as                                    | Runs in                         |
 | ---------- | ----------------- | ------------------------------------------- | ------------------------------- |
-| Runtime    | `src/runtime/`    | The Wally package `blockoutgames/playthrough` | Roblox: the server and each client |
-| CLI        | `src/cli/`        | The `playthrough` executable (Rokit)        | Lune, on the developer's machine |
+| Runtime    | `packages/runtime/` | The Wally package `blockoutgames/playthrough` | Roblox: the server and each client |
+| CLI        | `packages/cli/`     | The `playthrough` executable (Rokit)        | Lune, on the developer's machine |
 
 The CLI carries a copy of the runtime's sources, so a project without Wally still works. The
 version a project installs with Wally wins when both are there.
+
+The runtime's `Shared/` half is pure and runs in both places. `Spec` collects a file's tests and
+`describe` blocks; `Runner` decides which run (only, skip, grep), runs each block's hooks around
+its tests and enforces timeouts. The Studio server harness and `playthrough test` (unit specs in
+Lune) both use them, with the host's threads and clock passed in, so a spec behaves the same in
+either. `Protocol` names everything the CLI and the runtime agree on: instance names, messages
+and the result's shape.
 
 ## 1. Building the test place
 
@@ -44,27 +51,28 @@ reliably, and a fresh session per file keeps files from affecting each other.
 
 ## 3. The session
 
-The **server harness** (`Server.luau`) reads the test arguments (and does nothing in a session
-Playthrough did not start), creates the `Channel` remote, requires the spec, waits for every
-client to say it is ready, and runs the tests in order with their hooks and timeouts.
+The **server harness** (`Server/Harness.luau`) reads the test arguments (and does nothing in a
+session Playthrough did not start), creates the `Channel` remote, requires the spec, waits for
+every client to say it is ready, and runs the tests through `Runner`. Each test receives the
+`Session` (`Server/Session.luau`).
 
-The **client harness** (`Client.luau`) waits for the game to load and for Roblox's top bar to
+The **client harness** (`Client/Harness.luau`) waits for the game to load and for Roblox's top bar to
 take its space (until then, positions are off by the inset), hides Roblox's chat unless the spec
 asks for it, forwards the client's errors and warnings to the server, and answers commands.
 
 A test runs on the server. When it calls `player:getByText("Buy"):click()`, the server sends a
 command over the channel; the client finds the element, waits until it can be acted on, acts,
-and replies. A failure carries the client's screen as text (`Snapshot.luau`).
+and replies. A failure carries the client's screen as text (`Client/Snapshot.luau`).
 
 ## 4. Finding and waiting
 
-`Query.luau` resolves a locator's steps from `PlayerGui` down, every time. An action then waits,
+`Client/Query.luau` resolves a locator's steps from `PlayerGui` down, every time. An action then waits,
 frame by frame, until its single element is visible, enabled, in the same place for two frames
 and the topmost element at its centre, scrolling `ScrollingFrame`s if they hide it.
 
 ## 5. Input
 
-`Input.luau` drives `UserInputService:CreateVirtualInput()`. Roblox processes that input as it
+`Client/Input.luau` drives `UserInputService:CreateVirtualInput()`. Roblox processes that input as it
 does hardware input, so `Activated`, `MouseButton1Click`, `FocusLost` and `InputBegan` fire as
 they would for a player. Positions from `AbsolutePosition` are below the top bar, and
 `VirtualInput` takes window positions, so the top-bar inset is added. Roblox refuses virtual

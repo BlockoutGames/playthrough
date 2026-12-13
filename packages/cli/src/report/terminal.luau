@@ -1,31 +1,17 @@
 --!strict
--- Turns results into the terminal report (a line per test, then each failure with its spec
--- line, the failing client's screen and the game's errors), a JUnit XML file for CI, and the
--- raw JSON. Colour follows NO_COLOR and FORCE_COLOR.
+-- The terminal report: a line per spec file as it finishes, then each failure with its spec line,
+-- steps, the failing client's screen and the game's errors, then the totals. Colour follows
+-- NO_COLOR and FORCE_COLOR. The other formats are beside this one (junit.luau).
 
 local process = require("@lune/process")
 local stdio = require("@lune/stdio")
+local Protocol = require("../../../runtime/src/Shared/Protocol")
 
 local report = {}
 
-export type LogEntry = { source: string, level: string, message: string, at: number }
-export type TestResult = {
-	name: string,
-	status: string,
-	seconds: number,
-	error: string?,
-	line: number?,
-	snapshot: string?,
-	steps: { { name: string, seconds: number } }?,
-	logs: { LogEntry }?,
-}
-export type FileResult = {
-	file: string,
-	tests: { TestResult },
-	error: string?,
-	logs: { LogEntry }?,
-	seconds: number,
-}
+export type LogEntry = Protocol.LogEntry
+export type TestResult = Protocol.TestResult
+export type FileResult = Protocol.FileResult
 export type Totals = { passed: number, failed: number, skipped: number, broken: number }
 
 local useColor = process.env.NO_COLOR == nil
@@ -164,70 +150,6 @@ function report.summary(results: { FileResult }, elapsed: number): string
 	table.insert(out, "")
 	table.insert(out, `  {table.concat(parts, ", ")} {dim(`({seconds(elapsed)})`)}`)
 	return table.concat(out, "\n")
-end
-
-local function xml(text: string): string
-	local escaped = string.gsub(text, "[&<>\"']", {
-		["&"] = "&amp;",
-		["<"] = "&lt;",
-		[">"] = "&gt;",
-		['"'] = "&quot;",
-		["'"] = "&apos;",
-	})
-	-- XML 1.0 forbids most control characters; drop them.
-	return (string.gsub(escaped, "[%z\1-\8\11\12\14-\31]", ""))
-end
-
--- JUnit XML, the format CI systems read for test results.
-function report.junit(results: { FileResult }): string
-	local totals = report.totals(results)
-	local out = {
-		'<?xml version="1.0" encoding="UTF-8"?>',
-		`<testsuites name="playthrough" tests="{totals.passed + totals.failed + totals.skipped}" failures="{totals.failed}" errors="{totals.broken}">`,
-	}
-	for _, file in results do
-		local failures, skipped = 0, 0
-		for _, test in file.tests do
-			if test.status == "failed" then
-				failures += 1
-			elseif test.status == "skipped" then
-				skipped += 1
-			end
-		end
-		table.insert(
-			out,
-			`  <testsuite name="{xml(file.file)}" tests="{#file.tests}" failures="{failures}" skipped="{skipped}" errors="{if file.error
-				then 1
-				else 0}" time="{file.seconds}">`
-		)
-		if file.error then
-			table.insert(out, `    <testcase name="(spec file)" classname="{xml(file.file)}" time="0">`)
-			table.insert(out, `      <error message="{xml(file.error)}"/>`)
-			table.insert(out, "    </testcase>")
-		end
-		for _, test in file.tests do
-			table.insert(
-				out,
-				`    <testcase name="{xml(test.name)}" classname="{xml(file.file)}" time="{test.seconds}">`
-			)
-			if test.status == "failed" then
-				local detail = test.error or "failed"
-				if test.snapshot then
-					detail ..= "\n\nScreen:\n" .. test.snapshot
-				end
-				table.insert(
-					out,
-					`      <failure message="{xml(string.match(detail, "^[^\n]*") or detail)}">{xml(detail)}</failure>`
-				)
-			elseif test.status == "skipped" then
-				table.insert(out, "      <skipped/>")
-			end
-			table.insert(out, "    </testcase>")
-		end
-		table.insert(out, "  </testsuite>")
-	end
-	table.insert(out, "</testsuites>")
-	return table.concat(out, "\n") .. "\n"
 end
 
 return report

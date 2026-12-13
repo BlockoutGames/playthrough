@@ -28,18 +28,18 @@ lune run selftest    # builds the executable and runs fixtures/demo in Studio
 ```
 
 `lune run bundle` builds `build/playthrough(.exe)` on its own, and
-`lune run src/cli/main.luau -- <command>` runs the command from source (with no built-in runtime,
-so a project needs the Wally package installed).
+`lune run packages/cli/src/main.luau -- <command>` runs the command from source (with no built-in
+runtime, so a project needs the Wally package installed).
 
 ## Where things are
 
 ```text
-src/runtime/   The Wally package: spec, test, expect, locators, and the server and client harness
-src/cli/       The playthrough command (a Lune program, bundled into one executable)
-tests/         Unit specs for both, run in Lune with Playthrough's own test and expect
-fixtures/demo/ A small game and its specs: the end-to-end self-test
-docs/          The documentation the README links to
-.lune/         check, test, bundle and selftest
+packages/runtime/  The Wally package: spec, describe, test, expect, locators, the harnesses
+packages/cli/      The playthrough command (a Lune program, bundled into one executable)
+tests/             Unit specs for both, run by the CLI's own `test` command (lune run test)
+fixtures/demo/     A small game and its specs: the end-to-end self-test
+docs/              The documentation the README links to
+.lune/             check, test, bundle and selftest
 ```
 
 Each part is described in [How it works](docs/how-it-works.md).

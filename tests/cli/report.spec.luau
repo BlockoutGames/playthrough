@@ -1,7 +1,8 @@
 --!strict
-local Playthrough = require("../../src/runtime")
+local Playthrough = require("../../packages/runtime/src")
 local process = require("@lune/process")
-local report = require("../../src/cli/report")
+local junit = require("../../packages/cli/src/report/junit")
+local report = require("../../packages/cli/src/report/terminal")
 local test, expect = Playthrough.test, Playthrough.expect
 
 -- No colour codes, so the text can be compared.
@@ -11,8 +12,9 @@ local RESULTS: { report.FileResult } = {
 	{
 		file = "e2e/Shop.e2e.luau",
 		seconds = 3,
+		logs = {},
 		tests = {
-			{ name = "opens", status = "passed", seconds = 1 },
+			{ name = "opens", status = "passed", seconds = 1, steps = {}, logs = {} },
 			{
 				name = 'buys <sword> & "axe"',
 				status = "failed",
@@ -23,10 +25,10 @@ local RESULTS: { report.FileResult } = {
 				snapshot = '- TextButton "Buy"',
 				logs = { { source = "server", level = "error", message = "Script error", at = 1 } },
 			},
-			{ name = "later", status = "skipped", seconds = 0 },
+			{ name = "later", status = "skipped", seconds = 0, steps = {}, logs = {} },
 		},
 	},
-	{ file = "e2e/Broken.e2e.luau", seconds = 0, tests = {}, error = "the spec failed to load" },
+	{ file = "e2e/Broken.e2e.luau", seconds = 0, tests = {}, logs = {}, error = "the spec failed to load" },
 }
 
 return Playthrough.spec(function()
@@ -45,7 +47,7 @@ return Playthrough.spec(function()
 	end)
 
 	test("JUnit XML escapes names and marks failures and skips", function()
-		local xml = report.junit(RESULTS)
+		local xml = junit.write(RESULTS)
 		expect(xml).toContain("buys &lt;sword&gt; &amp; &quot;axe&quot;")
 		expect(xml).toContain("<failure")
 		expect(xml).toContain("<skipped")

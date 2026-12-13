@@ -9,7 +9,8 @@
 
 local Players = game:GetService("Players")
 local Query = require("./Query")
-local Values = require("./Values")
+local Protocol = require("../Shared/Protocol")
+local Values = require("../Shared/Values")
 
 local Snapshot = {}
 
@@ -30,7 +31,7 @@ local function label(instance: GuiObject): string?
 	if text ~= "" then
 		table.insert(parts, string.format("%q", string.sub(text, 1, 80)))
 	end
-	local testId = instance:GetAttribute(Query.testIdAttribute)
+	local testId = instance:GetAttribute(Protocol.TEST_ID)
 	local meaningful = text ~= ""
 		or testId ~= nil
 		or instance:IsA("GuiButton")

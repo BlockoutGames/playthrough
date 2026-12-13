@@ -1,6 +1,6 @@
 --!strict
-local Playthrough = require("../../src/runtime")
-local paths = require("../../src/cli/paths")
+local Playthrough = require("../../packages/runtime/src")
+local paths = require("../../packages/cli/src/util/paths")
 local test, expect = Playthrough.test, Playthrough.expect
 
 return Playthrough.spec(function()

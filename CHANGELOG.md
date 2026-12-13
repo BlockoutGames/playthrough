@@ -8,11 +8,14 @@ Every notable change to Playthrough. The format follows
 
 ### Added
 
-- The `playthrough` command: `run`, `init`, `doctor`, `help` and `--version`. `run` builds the
+- The `playthrough` command: `run`, `test`, `init`, `doctor`, `help` and `--version`. `run` builds the
   test place with Rojo, runs each spec file in its own Studio session (`--workers` side by side),
   and reports to the terminal, JUnit XML (`--junit`) and JSON (`--json`).
-- The runtime: `Playthrough.spec`, `test` (with `skip`, `only` and the four hooks), `expect` with
-  value matchers, locator matchers that retry, and `expect.poll`.
+- The runtime: `Playthrough.spec`, `test` (with `skip`, `only` and the four hooks), `describe`
+  blocks (with their own hooks, `describe.only` and `describe.skip`), `expect` with value
+  matchers, locator matchers that retry, and `expect.poll`.
+- `playthrough test`: unit specs (`*.spec.luau`) in Lune with the same API and the same
+  scheduler as end-to-end specs; requires resolve as Roblox's require-by-string does.
 - Sessions with 1 to 8 players, `addClients` for late joiners, `leave`, `waitFor`, `step`, and
   client functions that run on one player's client.
 - Locators: `getByText`, `getByRole`, `getByTestId`, `getByName`, Roblox selectors, `nth`,

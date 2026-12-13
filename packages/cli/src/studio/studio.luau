@@ -12,7 +12,7 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local task = require("@lune/task")
-local paths = require("./paths")
+local paths = require("../util/paths")
 
 local studio = {}
 

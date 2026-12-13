@@ -1,9 +1,9 @@
 --!strict
--- Finds the spec files: every *.e2e.luau under the specs folder, sorted, optionally kept to
--- those whose path contains one of the filters given on the command line.
+-- Finds spec files: every *.e2e.luau (end-to-end) or *.spec.luau (unit) under a folder, sorted,
+-- optionally kept to those whose path contains one of the filters given on the command line.
 
 local fs = require("@lune/fs")
-local paths = require("./paths")
+local paths = require("../util/paths")
 
 local discover = {}
 
@@ -12,15 +12,18 @@ export type SpecFile = {
 	path: { string }, -- instance names below the mounted root: { "e2e", "shop", "Buy.e2e" }
 }
 
-local SUFFIX = "%.e2e%.luau$"
+export type Kind = "e2e" | "unit"
 
-function discover.isSpec(fileName: string): boolean
-	return string.match(fileName, SUFFIX) ~= nil
+local SUFFIXES: { [Kind]: string } = { e2e = "%.e2e%.luau$", unit = "%.spec%.luau$" }
+
+function discover.isSpec(fileName: string, kind: Kind?): boolean
+	local resolved: Kind = kind or "e2e"
+	return string.match(fileName, SUFFIXES[resolved]) ~= nil
 end
 
-function discover.specs(folder: string, filters: { string }?): { SpecFile }
+function discover.specs(folder: string, filters: { string }?, kind: Kind?): { SpecFile }
 	if not fs.isDir(folder) then
-		error(`the specs folder {folder} does not exist (set specs in playthrough.toml)`, 0)
+		error(`the specs folder {folder} does not exist (set it in playthrough.toml)`, 0)
 	end
 	local found: { SpecFile } = {}
 	local function walk(directory: string)
@@ -28,7 +31,7 @@ function discover.specs(folder: string, filters: { string }?): { SpecFile }
 			local full = paths.join(directory, name)
 			if fs.isDir(full) then
 				walk(full)
-			elseif discover.isSpec(name) then
+			elseif discover.isSpec(name, kind) then
 				local segments = paths.segments(full)
 				segments[#segments] = paths.instanceName(segments[#segments])
 				table.insert(found, { file = paths.normalize(full), path = segments })

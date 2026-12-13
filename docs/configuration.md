@@ -8,6 +8,7 @@ file at all. An unknown key is an error, so a typo never goes unnoticed.
 ```toml
 project = "default.project.json"    # the Rojo project the test place is built from
 specs = "e2e"                       # the folder searched for *.e2e.luau files
+unit = "tests"                      # the folder searched for *.spec.luau files
 runtime = "DevPackages/Playthrough" # where specs require Playthrough from
 timeout = 300                       # seconds per spec file, Studio's start included
 workers = 1                         # Studio instances run side by side
@@ -19,6 +20,10 @@ workers = 1                         # Studio instances run side by side
 Spec files are `*.e2e.luau` anywhere under this folder. In the test place, the folder is mounted
 under `ReplicatedStorage.Playthrough.Root` at the same relative path, so a spec's string requires
 work the same in Roblox as on disk.
+
+### `unit`
+
+Unit spec files are `*.spec.luau` anywhere under this folder, run by `playthrough test`.
 
 ### `runtime`
 

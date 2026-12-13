@@ -1,6 +1,6 @@
 --!strict
-local Playthrough = require("../../src/runtime")
-local Expect = require("../../src/runtime/Expect")
+local Playthrough = require("../../packages/runtime/src")
+local Expect = require("../../packages/runtime/src/Shared/Expect")
 local test, expect = Playthrough.test, Playthrough.expect
 
 -- The message a failing expectation throws, or nil when it passes.

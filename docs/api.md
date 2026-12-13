@@ -4,7 +4,7 @@ Everything a spec can use. For how to use it well, read [Writing tests](writing-
 
 ```luau
 local Playthrough = require("../DevPackages/Playthrough")
-local test, expect = Playthrough.test, Playthrough.expect
+local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough.describe
 ```
 
 ## `Playthrough`
@@ -13,6 +13,7 @@ local test, expect = Playthrough.test, Playthrough.expect
 | ---------------------------------------- | --------------------------------------------------------------------- |
 | `Playthrough.spec(options?, body)`       | Declares a spec file. `body` registers tests; it runs on the server.  |
 | `Playthrough.test`                       | Registers tests and hooks (below).                                    |
+| `Playthrough.describe`                   | Groups tests ([below](#describe)). The same function as `test.describe`. |
 | `Playthrough.expect`                     | Assertions (below).                                                   |
 | `Playthrough.clientFunction(name, fn)`   | Declares code a test can run on one client with `client:call`. Call it at the top level of the spec module; `name` is unique across the session. |
 | `Playthrough.version`                    | The runtime's version, such as `"0.1.0"`.                             |
@@ -35,10 +36,39 @@ local test, expect = Playthrough.test, Playthrough.expect
 | `test(name, { timeout = 60 }, fn)`     | A test with its own timeout in seconds.                      |
 | `test.only(name, fn)`                  | Runs only the `only` tests of this file.                     |
 | `test.skip(name, fn)`                  | Reported as skipped, not run.                                |
-| `test.beforeAll(fn)` / `test.afterAll(fn)` | Once, before the first test and after the last.          |
-| `test.beforeEach(fn)` / `test.afterEach(fn)` | Around every test. `afterEach` runs even when the test failed. |
+| `test.beforeAll(fn)` / `test.afterAll(fn)` | Once, before the first test of its block and after the last. |
+| `test.beforeEach(fn)` / `test.afterEach(fn)` | Around every test in its block. `afterEach` runs even when the test failed. |
 
-Names are unique within a file.
+A test's full name is its `describe` blocks' names and its own, joined by ` › `
+(`"shop › buying › takes the coins"`); full names are unique within a file, and `--grep`
+matches them.
+
+## `describe`
+
+```luau
+describe("shop", function()
+    test.beforeEach(function(session)
+        session:client(1):getByTestId("open-shop"):click()
+    end)
+
+    test("lists the items", function(session) ... end)
+
+    describe("buying", function()
+        test("takes the coins", function(session) ... end)
+    end)
+end)
+```
+
+| Call                          | Does                                                                 |
+| ----------------------------- | -------------------------------------------------------------------- |
+| `describe(name, body)`        | A block. Hooks registered in `body` apply to the tests inside it, nested blocks included. |
+| `describe.only(name, body)`   | Runs only this block (and other `only` blocks and tests) in the file. |
+| `describe.skip(name, body)`   | Skips every test inside, `only` ones included.                       |
+
+Order: `beforeAll` runs when the first selected test of its block is reached and `afterAll`
+after its last; `beforeEach` hooks run outer to inner before each test, `afterEach` inner to
+outer after it. A block with no selected test runs none of its hooks. When a `beforeAll` fails,
+every test in its block fails with that error and the rest of the file still runs.
 
 ## Session
 

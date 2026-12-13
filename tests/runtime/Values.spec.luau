@@ -1,6 +1,6 @@
 --!strict
-local Playthrough = require("../../src/runtime")
-local Values = require("../../src/runtime/Values")
+local Playthrough = require("../../packages/runtime/src")
+local Values = require("../../packages/runtime/src/Shared/Values")
 local test, expect = Playthrough.test, Playthrough.expect
 
 return Playthrough.spec(function()

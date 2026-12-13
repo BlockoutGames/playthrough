@@ -14,7 +14,9 @@ so the design leaves room for them, not as promises.
 - Locators, auto-waiting actions through `VirtualInput`, retrying assertions.
 - Tests on the server with the game's real state; client functions.
 - The CLI: build, run in parallel, terminal, JUnit and JSON reports, `init` and `doctor`.
-- A self-test game and unit specs that test Playthrough with its own `test` and `expect`.
+- `describe` blocks with their own hooks, `only` and `skip`.
+- `playthrough test`: unit specs in Lune with the same API and scheduler as end-to-end specs.
+- A self-test game, and unit specs that test Playthrough with its own `playthrough test`.
 
 ## Next: one framework for every level of test
 
@@ -26,9 +28,9 @@ so the design leaves room for them, not as promises.
 
 One API for all three: the same `Playthrough.spec`, `test` and `expect`.
 
-- **`playthrough test`**: unit specs (`*.spec.luau`) in Lune. Already how Playthrough tests
-  itself (`lune run test`); this makes it a command any project can use, with engine stand-ins
-  for the few Roblox types pure code touches.
+- **Engine stand-ins for unit specs**: `playthrough test` runs pure code today; stand-ins for
+  the few Roblox types and services pure code touches (`Vector3`, `CFrame`, `Instance` trees,
+  `task`) let more of a game's modules be unit tested.
 - **Server-only sessions** (`clients = 0`): integration specs without player windows, faster to
   start.
 - **Open Cloud runs** (research): run server-only specs on Roblox's own servers with the

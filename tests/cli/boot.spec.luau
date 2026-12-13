@@ -1,6 +1,6 @@
 --!strict
-local Playthrough = require("../../src/runtime")
-local boot = require("../../src/cli/boot")
+local Playthrough = require("../../packages/runtime/src")
+local boot = require("../../packages/cli/src/studio/boot")
 local test, expect = Playthrough.test, Playthrough.expect
 
 -- A result as Studio's log shows it: each chunk after Studio's own prefix.

@@ -1,0 +1,93 @@
+--!strict
+-- playthrough: the command line. Each command is a module in commands/ with its name, usage,
+-- summary, the options it reads and `run`; the help is built from them.
+--
+-- Exit codes: 0 every test passed, 1 a test failed or a spec file did not run, 2 the run could
+-- not start (no Studio, a build error, a bad option).
+
+local process = require("@lune/process")
+local stdio = require("@lune/stdio")
+local args = require("./util/args")
+local embedded = require("./embedded")
+
+export type Command = {
+	name: string,
+	usage: string,
+	summary: string,
+	options: { string },
+	run: (parsed: args.Parsed) -> number,
+}
+
+local COMMANDS: { Command } = {
+	require("./commands/run") :: Command,
+	require("./commands/test") :: Command,
+	require("./commands/initialize") :: Command,
+	require("./commands/doctor") :: Command,
+}
+
+local function optionLines(names: { string }): { string }
+	local lines = {}
+	for _, name in names do
+		for _, option in args.OPTIONS do
+			if option.name == name then
+				local flag = if option.value then `--{name} <{option.value}>` else `--{name}`
+				table.insert(lines, `  {flag}{string.rep(" ", math.max(1, 20 - #flag))}{option.description}`)
+			end
+		end
+	end
+	return lines
+end
+
+local function help(): string
+	local lines = { "playthrough: end-to-end and unit tests for Roblox games.", "", "Usage" }
+	for _, command in COMMANDS do
+		local usage = `playthrough {command.usage}`
+		table.insert(lines, `  {usage}{string.rep(" ", math.max(1, 36 - #usage))}{command.summary}`)
+	end
+	table.insert(lines, "  playthrough help                    Show this")
+	table.insert(lines, "  playthrough --version               Print the version")
+	for _, command in COMMANDS do
+		if #command.options > 0 then
+			table.insert(lines, "")
+			table.insert(lines, `Options for {command.name}`)
+			for _, line in optionLines(command.options) do
+				table.insert(lines, line)
+			end
+		end
+	end
+	table.insert(lines, "")
+	table.insert(lines, "Filters keep the spec files whose path contains any of them: playthrough run shop")
+	table.insert(lines, "")
+	table.insert(lines, "Docs: https://github.com/BlockoutGames/playthrough")
+	return table.concat(lines, "\n")
+end
+
+local function main(list: { string }): number
+	local parsed = args.parse(list)
+	if parsed.flags.version then
+		print(`playthrough {embedded.version}`)
+		return 0
+	end
+	if parsed.flags.help or parsed.command == "" or parsed.command == "help" then
+		print(help())
+		return 0
+	end
+	for _, command in COMMANDS do
+		if command.name == parsed.command then
+			for name in parsed.flags do
+				if not table.find(command.options, name) then
+					error(`{command.name} does not take --{name} (see playthrough help)`, 0)
+				end
+			end
+			return command.run(parsed)
+		end
+	end
+	error(`unknown command {string.format("%q", parsed.command)} (see playthrough help)`, 0)
+end
+
+local ok, code = pcall(main, process.args)
+if not ok then
+	stdio.ewrite(`playthrough: {code}\n`)
+	process.exit(2)
+end
+process.exit(code)

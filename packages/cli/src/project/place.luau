@@ -12,8 +12,8 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
-local embedded = require("./embedded")
-local paths = require("./paths")
+local embedded = require("../embedded")
+local paths = require("../util/paths")
 
 local place = {}
 
@@ -54,7 +54,11 @@ function place.runtimeMount(runtime: string): (Mount, string)
 	end
 	fs.writeDir(folder)
 	for name, source in files do
-		fs.writeFile(paths.join(folder, name), source)
+		local file = paths.join(folder, name)
+		local directory = paths.segments(file)
+		table.remove(directory)
+		fs.writeDir(table.concat(directory, "/")) -- the runtime's subfolders (Shared, Server, Client)
+		fs.writeFile(file, source)
 	end
 	return { segments = segments, source = folder }, "built-in"
 end

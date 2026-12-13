@@ -1,0 +1,236 @@
+--!strict
+-- Declaring specs. `Playthrough.spec(options, body)` returns a definition without running
+-- anything; a runner calls `definition.collect(definition)` to run the body, which registers
+-- tests, hooks and describe blocks through `test`. Requiring a spec module is free of side
+-- effects, so the launcher (to read `clients`) and each client (to find its client functions)
+-- can require it too. Pure: Lune runs unit specs with this same module.
+
+local Spec = {}
+
+export type Options = {
+	clients: number?, -- players in the session, 1 to 8 (default 1); ignored by unit specs
+	timeout: number?, -- seconds per test and per hook (default 30)
+	actionTimeout: number?, -- seconds an action or a locator assertion waits (default 5)
+	failOnErrors: boolean?, -- fail a test when the game logs an error during it (default false)
+	showChat: boolean?, -- keep Roblox's chat window and bar on screen (default false: hidden)
+}
+
+export type TestOptions = { timeout: number?, skip: boolean?, only: boolean? }
+
+export type Hook = (context: any) -> ()
+
+-- A describe block, or the spec file itself (the root). Hooks apply to every test inside.
+export type Scope = {
+	name: string?,
+	parent: Scope?,
+	skip: boolean,
+	only: boolean,
+	beforeAll: { Hook },
+	afterAll: { Hook },
+	beforeEach: { Hook },
+	afterEach: { Hook },
+}
+
+export type TestCase = {
+	name: string, -- the full name, describe blocks first: "shop › buying › takes the coins"
+	title: string, -- the name given to test()
+	options: TestOptions,
+	fn: (context: any) -> (),
+	scope: Scope,
+}
+
+export type Collected = { tests: { TestCase }, root: Scope }
+
+export type Definition = {
+	kind: "PlaythroughSpec",
+	options: Options,
+	body: () -> (),
+	collect: (definition: Definition) -> Collected,
+}
+
+-- The separator between describe names and the test's own in a full name.
+Spec.SEPARATOR = " › "
+
+local function newScope(name: string?, parent: Scope?): Scope
+	return {
+		name = name,
+		parent = parent,
+		skip = false,
+		only = false,
+		beforeAll = {},
+		afterAll = {},
+		beforeEach = {},
+		afterEach = {},
+	}
+end
+
+-- What `test` is registering into while a body runs.
+type Collecting = { collected: Collected, scope: Scope }
+local collecting: Collecting? = nil
+
+local function current(): Collecting
+	if not collecting then
+		error("test(), describe() and the hooks are called inside a Playthrough.spec body", 3)
+	end
+	return collecting
+end
+
+-- The scopes from the root down to `scope`.
+function Spec.chain(scope: Scope): { Scope }
+	local list = {}
+	local node: Scope? = scope
+	while node do
+		table.insert(list, 1, node)
+		node = node.parent
+	end
+	return list
+end
+
+-- Runs a spec's body and returns the tests, scopes and hooks it registered.
+function Spec.collect(definition: Definition): Collected
+	assert(collecting == nil, "a spec body cannot collect another spec")
+	local collected: Collected = { tests = {}, root = newScope(nil, nil) }
+	collecting = { collected = collected, scope = collected.root }
+	local ok, problem: any = pcall(definition.body)
+	collecting = nil
+	if not ok then
+		error(problem, 0)
+	end
+	return collected
+end
+
+-- Spec.define(options, body), or Spec.define(body) for the defaults.
+function Spec.define(options: Options | (() -> ()) | nil, body: (() -> ())?): Definition
+	local resolvedBody: (() -> ())? = body
+	local resolvedOptions: Options = {}
+	if type(options) == "function" then
+		resolvedBody = options
+	elseif options ~= nil then
+		resolvedOptions = options
+	end
+	assert(type(resolvedBody) == "function", "Playthrough.spec expects (options?, body)")
+	local clients = resolvedOptions.clients
+	assert(
+		clients == nil or (type(clients) == "number" and clients >= 1 and clients <= 8 and clients % 1 == 0),
+		"spec option clients must be a whole number from 1 to 8"
+	)
+	-- The definition carries this module's collect, so a runner that loaded a different copy of
+	-- the runtime still collects into the copy the spec's `test` registers with.
+	return { kind = "PlaythroughSpec", options = resolvedOptions, body = resolvedBody, collect = Spec.collect }
+end
+
+local function fullName(scope: Scope, title: string): string
+	local names = { title }
+	local node: Scope? = scope
+	while node do
+		if node.name then
+			table.insert(names, 1, node.name)
+		end
+		node = node.parent
+	end
+	return table.concat(names, Spec.SEPARATOR)
+end
+
+local function register(title: string, options: any, fn: any)
+	if type(options) == "function" then
+		fn = options
+		options = {}
+	end
+	assert(type(title) == "string" and title ~= "", "test(name, fn): name must be a non-empty string")
+	assert(type(fn) == "function", `test({string.format("%q", title)}): missing its function`)
+	local state = current()
+	local name = fullName(state.scope, title)
+	for _, existing in state.collected.tests do
+		assert(existing.name ~= name, `two tests are named {string.format("%q", name)}`)
+	end
+	table.insert(
+		state.collected.tests,
+		{ name = name, title = title, options = options or {}, fn = fn, scope = state.scope }
+	)
+end
+
+local function group(name: string, body: () -> (), flags: { skip: boolean?, only: boolean? })
+	assert(type(name) == "string" and name ~= "", "describe(name, body): name must be a non-empty string")
+	assert(type(body) == "function", `describe({string.format("%q", name)}): missing its body`)
+	local state = current()
+	local parent = state.scope
+	local scope = newScope(name, parent)
+	scope.skip = flags.skip == true
+	scope.only = flags.only == true
+	state.scope = scope
+	local ok, problem: any = pcall(body)
+	state.scope = parent
+	if not ok then
+		error(problem, 0)
+	end
+end
+
+type HookKind = "beforeAll" | "afterAll" | "beforeEach" | "afterEach"
+
+local function hook(kind: HookKind): (fn: Hook) -> ()
+	return function(fn: Hook)
+		assert(type(fn) == "function", `test.{kind}(fn): fn must be a function`)
+		local scope = current().scope
+		table.insert((scope :: any)[kind], fn)
+	end
+end
+
+-- test(name, fn), test(name, { timeout = 60 }, fn); test.skip, test.only; the four hooks;
+-- test.describe(name, body) with describe.skip and describe.only.
+local test = setmetatable({}, {
+	__call = function(_, name: string, options: any, fn: any)
+		register(name, options, fn)
+	end,
+})
+
+function test.skip(name: string, fn: (context: any) -> ())
+	register(name, { skip = true }, fn)
+end
+
+function test.only(name: string, fn: (context: any) -> ())
+	register(name, { only = true }, fn)
+end
+
+test.beforeAll = hook("beforeAll")
+test.afterAll = hook("afterAll")
+test.beforeEach = hook("beforeEach")
+test.afterEach = hook("afterEach")
+
+local describe = setmetatable({}, {
+	__call = function(_, name: string, body: () -> ())
+		group(name, body, {})
+	end,
+})
+
+function describe.skip(name: string, body: () -> ())
+	group(name, body, { skip = true })
+end
+
+function describe.only(name: string, body: () -> ())
+	group(name, body, { only = true })
+end
+
+test.describe = describe
+
+Spec.test = test
+
+-- Client functions: code a test runs on one client by name. Registered at a spec module's top
+-- level, so the server and every client that requires the module know the same names.
+local clientFunctions: { [string]: (...any) -> ...any } = {}
+
+export type ClientFunction = { kind: "PlaythroughClientFunction", name: string }
+
+function Spec.clientFunction(name: string, fn: (...any) -> ...any): ClientFunction
+	assert(type(name) == "string" and name ~= "", "clientFunction(name, fn): name must be a non-empty string")
+	assert(type(fn) == "function", "clientFunction(name, fn): fn must be a function")
+	local existing = clientFunctions[name]
+	assert(existing == nil or existing == fn, `two client functions are named {string.format("%q", name)}`)
+	clientFunctions[name] = fn
+	return { kind = "PlaythroughClientFunction", name = name }
+end
+
+function Spec.findClientFunction(name: string): ((...any) -> ...any)?
+	return clientFunctions[name]
+end
+
+return Spec

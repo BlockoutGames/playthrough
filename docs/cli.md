@@ -1,7 +1,8 @@
 # Command line
 
 ```text
-playthrough run [filters...] [options]   Run the spec files (*.e2e.luau)
+playthrough run [filters...] [options]   Run the end-to-end specs (*.e2e.luau) in Roblox Studio
+playthrough test [filters...] [options]  Run the unit specs (*.spec.luau) in Lune, no Studio needed
 playthrough init                         Add playthrough.toml and an example spec
 playthrough doctor                       Check that everything a run needs is here
 playthrough help                         Show the help
@@ -63,6 +64,27 @@ players). Two to four workers suit most machines.
 
 Colour follows `NO_COLOR` and `FORCE_COLOR`.
 
+## `playthrough test`
+
+Runs the unit specs: every `*.spec.luau` under `unit` (default `tests`), in Lune, without
+Studio. They use the same `Playthrough.spec`, `describe`, `test`, hooks and `expect` as
+end-to-end specs, and run through the same scheduler, so `only`, `skip`, `--grep` and timeouts
+behave the same; a test receives no session.
+
+```bash
+playthrough test                   # every unit spec
+playthrough test price --grep "level"
+playthrough test --junit unit.xml
+```
+
+Options: `--grep`, `--junit`, `--json`, `--config`, as for `run`. Exit codes as for `run`.
+
+A unit spec requires the code under test by relative path, as Roblox's require-by-string does
+(`./`, `../`, `@self/` in an `init.luau`; `@lune/` for Lune's libraries). Requiring the runtime's
+path (`../DevPackages/Playthrough`) gives the runtime built into the executable, because the
+file Wally puts there only works inside Roblox. Code that calls Roblox APIs (`game`, `Instance`)
+needs Studio: test it end to end instead.
+
 ## `playthrough init`
 
 Writes `playthrough.toml` (every default written out), `e2e/Example.e2e.luau`, and adds
@@ -71,7 +93,7 @@ Writes `playthrough.toml` (every default written out), `e2e/Example.e2e.luau`, a
 ## `playthrough doctor`
 
 Checks the config, Roblox Studio, Rojo, the Rojo project, the spec folder and the runtime, and
-says what is missing. Exits with `2` when something is.
+says what is missing. Options: `--config`, `--studio`. Exits with `2` when something is.
 
 ## Environment
 
