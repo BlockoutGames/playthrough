@@ -736,7 +736,7 @@ function options.template(): string
 	local lines = {
 		"# Playthrough's settings. Every one is optional: each is shown at its default, commented out.",
 		"# Uncomment and change what you need. `playthrough config` shows what a run will use.",
-		"# Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/configuration.md",
+		"# Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/reference/configuration.md",
 	}
 	for _, section in options.SECTIONS do
 		table.insert(lines, "")
@@ -753,7 +753,7 @@ function options.template(): string
 	return table.concat(lines, "\n") .. "\n"
 end
 
--- The docs' table of every setting, between the markers in docs/configuration.md.
+-- The docs' table of every setting, between the markers in docs/reference/configuration.md.
 function options.markdown(): string
 	local lines = {}
 	for _, section in options.SECTIONS do

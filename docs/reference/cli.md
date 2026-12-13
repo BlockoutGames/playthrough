@@ -44,19 +44,19 @@ playthrough run --junit results.xml --json results.json
 | `--grep <text>`    |                               | Only tests whose name contains the text.                   |
 | `--test <name>`    |                               | Only the test with this exact full name, describe blocks first (`"shop › buys a sword"`). |
 | `--last-failed`    |                               | Only the tests that failed in the last run of the same kind, read from the report folder. A file that did not load runs whole. With no failures, nothing runs and the exit code is 0. |
-| `--only-changed[=<ref>]` |                         | Only the spec files changed since `HEAD` (or since where the branch left `<ref>`), and those with a `require` that names a changed module ([Git](git.md#only-what-changed)). |
+| `--only-changed[=<ref>]` |                         | Only the spec files changed since `HEAD` (or since where the branch left `<ref>`), and those with a `require` that names a changed module ([Git](../tools/git.md#only-what-changed)). |
 | `--watch`          |                               | Run, then keep watching: each save runs again the spec files it touches (changed specs, and specs whose `require` names a changed module). Ctrl+C stops. `test` only. |
 | `--workers <n>`    | `[studio] workers`, or 1     | Studio instances run side by side, 1 to 8.                  |
 | `--timeout <s>`    | `[run] timeout`, or 300       | Seconds per spec file, Studio's start included.          |
-| `--shard <i/n>`    |                               | Only every nth spec file, starting at the ith ([CI](ci.md#several-machines)). |
+| `--shard <i/n>`    |                               | Only every nth spec file, starting at the ith ([CI](../tools/ci.md#several-machines)). |
 | `--retries <n>`    | `[run] retries`, or 0         | Run a failed spec file again, up to n times (0 to 5).       |
 | `--junit <file>`   |                               | Also write a JUnit XML report.                              |
 | `--json <file>`    |                               | Also write every result as JSON.                            |
 | `--studio <path>`  | the newest installed Studio   | Use this Studio executable.                                 |
 | `--config <file>`  | `playthrough.toml`            | Read this config file.                                      |
-| `--trace`          |                               | Trace every spec: a failed test's commands and screens, in the [report](report.md) and `.playthrough/trace.html`. |
-| `--report <folder>` | `report` in the config, or `.playthrough` | Where the [HTML report](report.md) is written. |
-| `--coverage`, `--no-coverage` | `[coverage] enabled`, or off | Measure [coverage](coverage.md), or don't. |
+| `--trace`          |                               | Trace every spec: a failed test's commands and screens, in the [report](../tools/report.md) and `.playthrough/trace.html`. |
+| `--report <folder>` | `report` in the config, or `.playthrough` | Where the [HTML report](../tools/report.md) is written. |
+| `--coverage`, `--no-coverage` | `[coverage] enabled`, or off | Measure [coverage](../tools/coverage.md), or don't. |
 | `--keep`           |                               | Keep the boot scripts and Studio logs in `.playthrough/work/`. |
 | `--headed`         | `[studio] headed`, or off     | Show the windows of Studio and its players. Without it, Windows runs them out of sight ([Studio in the background](#studio-in-the-background)). |
 | `--update-snapshots` |                             | Rewrite snapshots that do not match, and remove those of tests that are gone ([Snapshots](#snapshots)). |
@@ -114,7 +114,7 @@ and fixed instead of retried forever.
 
 Colour follows `NO_COLOR` and `FORCE_COLOR`.
 
-Every run also writes the [HTML report](report.md) to `.playthrough/`, with each test's
+Every run also writes the [HTML report](../tools/report.md) to `.playthrough/`, with each test's
 error, screen, steps, trace and logs, the coverage, and the trend over recent runs. Open it with
 `playthrough show-report`.
 
@@ -154,7 +154,7 @@ outline per command, a few milliseconds each; a test keeps its first 300 command
 ## `playthrough test`
 
 Runs every level that has specs, in turn: unit specs in Lune, then integration specs on a server
-with no players, then end-to-end specs ([Test levels](levels.md)). `--unit`, `--integration` and
+with no players, then end-to-end specs ([Test levels](../guide/levels.md)). `--unit`, `--integration` and
 `--e2e` pick levels, and combine. Each level's output starts with its name, the exit code is 1
 if any level failed, and the HTML report, JUnit and JSON files hold every level, each with its
 kind. A level with no specs is skipped, unless it was asked for by name.
@@ -198,23 +198,23 @@ that needs those runs end to end. What a test parents to `workspace` stays there
 the run, so destroy it after the test.
 
 In unit specs, `Playthrough.timers` (or Jest's `jest.useFakeTimers()`) puts the modules a spec
-requires on a fake clock ([Fake timers](api.md#fake-timers)).
+requires on a fake clock ([Fake timers](api/spec.md#fake-timers)).
 
 ### Snapshots
 
 `expect(value).toMatchSnapshot()` keeps each spec's snapshots in `__snapshots__/<spec>.snap.luau`
-beside it, for both commands ([Snapshots](api.md#snapshots)). A new snapshot is written when the
+beside it, for both commands ([Snapshots](api/expect.md#snapshots)). A new snapshot is written when the
 run ends, and the run says so: `  2 snapshots written, 1 updated`. With `CI` set in the
 environment, a missing snapshot fails the test instead. `--update-snapshots` rewrites the ones
 that no longer match and removes those of tests that are gone; snapshots of skipped and failed
 tests are kept.
 
-Specs written for Jest-Lua or TestEZ run unchanged ([Jest-Lua](jest.md), [TestEZ](testez.md)).
+Specs written for Jest-Lua or TestEZ run unchanged ([Jest-Lua](../migrating/jest.md), [TestEZ](../migrating/testez.md)).
 
 ## `playthrough list`
 
 Prints every spec file and its tests as JSON, without running them: what editors build their
-test trees from (the [VS Code extension](vscode.md) does).
+test trees from (the [VS Code extension](../tools/vscode.md) does).
 
 ```json
 { "version": 1, "files": [{ "file": "e2e/Shop.e2e.luau", "kind": "e2e",
@@ -235,7 +235,7 @@ playthrough inspect src/shared/Prices.luau [--json]
 Reads a ModuleScript's source, without running it, and lists the functions it exports (plain
 functions, methods and the `new` constructor) with their parameters, types, optional parameters
 and lines, its type declarations, the spec files that require it, and the tests that cover each
-function. `--json` prints it all for agents and editors. [Generating tests](generating-tests.md)
+function. `--json` prints it all for agents and editors. [Generating tests](../guide/generating-tests.md)
 says what it reads and how it decides a function is tested.
 
 ## `playthrough generate`
@@ -250,7 +250,7 @@ write. The spec goes in the level's folder at the module's path
 (`tests/unit/shared/Prices.spec.luau`). An existing spec only gains tests: nothing it has is
 changed. `--member` keeps one function's tests, `--dry-run` prints the file instead of writing
 it, and `--json` prints what it wrote or would write, with each test's code and a VS Code
-snippet. See [Generating tests](generating-tests.md).
+snippet. See [Generating tests](../guide/generating-tests.md).
 
 `--json` takes a file name for `run` and `test` (and `survey`, where `-` prints it), and no value for `inspect` and `generate`.
 
@@ -285,7 +285,7 @@ Everything goes to `.playthrough/survey.json`. `--json <file>` writes it elsewhe
 `--json -` prints only the JSON (the rest goes to stderr). `--cached` reuses the saved survey
 instead of starting Studio. `--targets` makes the JSON what end-to-end specs can reach: a locator
 per button and text box, each remote by the name a test gives it, the code that finds each prompt,
-click detector and tool, and whole tests built from them. The [VS Code extension](vscode.md#completing-end-to-end-specs)
+click detector and tool, and whole tests built from them. The [VS Code extension](../tools/vscode.md#completing-end-to-end-specs)
 completes specs from `survey --cached --targets --json -`. Options: `--studio`, `--headed`,
 `--keep`, `--config`.
 
@@ -324,13 +324,13 @@ playthrough test generated            # run them
 ## `playthrough mcp`
 
 An [MCP](https://modelcontextprotocol.io) server on stdin and stdout, so an AI agent can run
-tests and read results through tools that answer in a few lines ([AI agents](ai.md#mcp-server)).
+tests and read results through tools that answer in a few lines ([AI agents](../tools/ai.md#mcp-server)).
 Logs go to stderr. Option: `--config`. Tools that run something start `playthrough` again as a
 child process; `PLAYTHROUGH_MCP_CLI` names another command line for it.
 
 ## `playthrough show-report`
 
-Opens the [HTML report](report.md) in the default browser: the report in `.playthrough/`,
+Opens the [HTML report](../tools/report.md) in the default browser: the report in `.playthrough/`,
 or the folder you name (`playthrough show-report shards/merged`). The page needs no server.
 
 ## `playthrough merge-reports`
@@ -339,7 +339,7 @@ Joins the reports of several runs, such as the shards of a CI job, into one: the
 by side and their coverage added up. Each path is a report folder, a folder holding report
 folders, or a `data/*.json` file. The result goes to `.playthrough/`, or to `--report <folder>`
 . It exits 0 even when a merged run failed, because each shard's own job reports its
-failures. See [Merging reports](report.md#shards-merging-reports).
+failures. See [Merging reports](../tools/report.md#shards-merging-reports).
 
 ```bash
 playthrough merge-reports shard-1 shard-2 shard-3 --report merged
@@ -347,7 +347,7 @@ playthrough merge-reports shard-1 shard-2 shard-3 --report merged
 
 ## `playthrough serve`
 
-Lets the [Studio plugin](plugin.md) run this project's end-to-end specs in the Studio you have
+Lets the [Studio plugin](../tools/plugin.md) run this project's end-to-end specs in the Studio you have
 open. It listens on `localhost:34873` (`--port` to change it), reads the spec files and the
 runtime from disk for each run, and prints each spec file's result as `playthrough run` does.
 The plugin's **Save as spec** writes a recording through it as a new spec in the e2e folder,
@@ -361,7 +361,7 @@ Writes `playthrough.toml` (every default written out), an example spec in each l
 folder has no Rojo project, and the runtime at `runtime` (`DevPackages/Playthrough`) when nothing
 is there, for specs' requires and editor types. It adds `.playthrough/` to `.gitignore`, and
 installs the agent skill in `.agents/skills/` and `.claude/skills/` when the project has those
-folders ([AI agents](ai.md)). Files that exist are left alone, and each is named; the runtime copy
+folders ([AI agents](../tools/ai.md)). Files that exist are left alone, and each is named; the runtime copy
 `init` wrote itself is brought up to date when it differs from the CLI's, and a copy of the project's own is
 never touched.
 
@@ -372,7 +372,7 @@ says what is missing. Options: `--config`, `--studio`, `--runner`. Exits with `2
 
 `--runner` also checks the machine as a CI runner for Studio: that the process has a desktop
 session (a runner installed as a Windows service runs in session 0, where Studio cannot open)
-and that Rokit is installed ([Continuous integration](ci.md#the-runner-kit)).
+and that Rokit is installed ([Continuous integration](../tools/ci.md#the-runner-kit)).
 
 ## `playthrough config`
 
@@ -385,7 +385,7 @@ it ([Configuration](configuration.md)).
 `playthrough hooks install` adds git hooks to the repository: `pre-commit` runs
 `playthrough test --only-changed`, and `pre-push` runs `playthrough test`. A hook someone else
 wrote is left alone, and `hooks uninstall` only removes Playthrough's own. Skip them once with
-`PLAYTHROUGH_SKIP_HOOKS=1` or `git commit --no-verify` ([Git](git.md)).
+`PLAYTHROUGH_SKIP_HOOKS=1` or `git commit --no-verify` ([Git](../tools/git.md)).
 
 ## `playthrough completions`
 

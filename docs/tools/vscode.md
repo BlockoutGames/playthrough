@@ -42,7 +42,7 @@ run stops the command and every Studio it started.
 
 ## Generating tests
 
-Like IntelliJ's for JUnit, from the module's code ([Generating tests](generating-tests.md)):
+Like IntelliJ's for JUnit, from the module's code ([Generating tests](../guide/generating-tests.md)):
 
 | To                                | Do                                                                    |
 | --------------------------------- | --------------------------------------------------------------------- |
@@ -60,7 +60,7 @@ files, Ctrl+Shift+T takes the place of **Reopen Closed Editor**, which keeps it 
 ## Completing end-to-end specs
 
 In an end-to-end spec (a `.e2e.luau` file, or a spec in `[run] specs`, `tests/e2e/` by default),
-the editor completes what the game has, from the last [survey](cli.md#playthrough-survey):
+the editor completes what the game has, from the last [survey](../reference/cli.md#playthrough-survey):
 
 | Where you type                              | You get                                                                 |
 | ------------------------------------------- | ----------------------------------------------------------------------- |

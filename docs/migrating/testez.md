@@ -107,4 +107,4 @@ matchers:
 | `expect(fn).to.throw("text")`           | `expect(fn).toThrow("text")`                  |
 | `context` in hooks                      | locals in the describe, or `test.extend` fixtures |
 
-See [Writing tests](writing-tests.md) and the [API reference](api.md).
+See [Writing tests](../guide/writing-tests.md) and the [API reference](../reference/api/index.md).

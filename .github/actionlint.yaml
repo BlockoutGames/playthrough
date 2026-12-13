@@ -1,4 +1,4 @@
-# Labels of the self-hosted runners the workflows use (docs/ci.md).
+# Labels of the self-hosted runners the workflows use (docs/tools/ci.md).
 self-hosted-runner:
   labels:
     - studio

@@ -95,7 +95,7 @@ end)
 - Something only a client knows: a top-level `Playthrough.clientFunction(name, fn)`, called
   with `client:call(fn, ...)`.
 
-The full API: https://github.com/BlockoutGames/playthrough/blob/main/docs/api.md
+The full API: https://github.com/BlockoutGames/playthrough/blob/main/docs/reference/api/index.md
 
 ## Writing a unit spec
 

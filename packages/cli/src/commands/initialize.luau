@@ -27,7 +27,7 @@ local EXAMPLES = {
 --!strict
 -- A unit spec: runs in Lune in milliseconds, no Studio. Test the game's pure modules here
 -- (require them by relative path, as Roblox does).
--- Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/levels.md
+-- Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/guide/levels.md
 
 local Playthrough = require("RUNTIME")
 local test, expect = Playthrough.test, Playthrough.expect
@@ -54,7 +54,7 @@ end)
 --!strict
 -- An integration spec: runs on a real Roblox server in Studio with no players, beside the game's
 -- own scripts. Saves are in memory, seeded from the spec's dataStores.
--- Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/levels.md
+-- Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/guide/levels.md
 
 local Playthrough = require("RUNTIME")
 local test, expect = Playthrough.test, Playthrough.expect
@@ -74,7 +74,7 @@ end)
 		source = [[
 --!strict
 -- An end-to-end spec. Each test drives a real client through its screen.
--- Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/writing-tests.md
+-- Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/guide/writing-tests.md
 
 local Playthrough = require("RUNTIME")
 local test, expect = Playthrough.test, Playthrough.expect
@@ -220,7 +220,7 @@ return {
 		end
 		if not installed then
 			print(
-				"AI agents: copy skills/playthrough/SKILL.md from the Playthrough repository into your agent's skills folder (docs/ai.md)"
+				"AI agents: copy packages/skill/SKILL.md from the Playthrough repository into your agent's skills folder (docs/tools/ai.md)"
 			)
 		end
 		print("next: playthrough doctor, then playthrough test")

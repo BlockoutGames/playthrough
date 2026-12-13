@@ -6,14 +6,14 @@
 # The e2e job needs a self-hosted agent in a pool named Studio (change pool: below), on a Windows
 # machine where Studio is installed and signed in. Configure the agent to run interactively, never
 # as a service, which runs in session 0 where Studio has no desktop: config.cmd without
-# --runAsService, started at logon (config.cmd --runAsAutoLogon does both). See docs/ci.md.
+# --runAsService, started at logon (config.cmd --runAsAutoLogon does both). See docs/tools/ci.md.
 #
 # Both jobs run the playthrough your rokit.toml pins (rokit add BlockoutGames/playthrough@0.1.0),
 # so they always run the same version.
 #
 # Never let pull requests from forks reach the studio agent: their specs are code, and they would
 # run on your machine with your Studio account. The e2e job runs only on pushes to main and on runs
-# started by hand. See docs/ci.md.
+# started by hand. See docs/tools/ci.md.
 
 trigger:
   - "*"

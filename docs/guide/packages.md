@@ -49,7 +49,7 @@ To check a rejection, catch it with `expect(fn).toThrow(message)`.
 
 The test place is a local file with no universe, so Studio's DataStores are not available to it.
 A game that uses DataStores itself swaps in Playthrough's in-memory stores in a test build
-([Saves](api.md#saves)). ProfileStore talks to DataStoreService on its own, so use
+([Saves](../reference/api/remotes.md#saves)). ProfileStore talks to DataStoreService on its own, so use
 `ProfileStore.Mock` while testing: its data lives in memory and is gone when the session ends,
 so every spec file starts from empty saves and nothing reaches the live keys.
 

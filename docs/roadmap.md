@@ -17,13 +17,13 @@ so the design leaves room for them, not as promises.
 - The CLI: build, run in parallel, terminal, JUnit and JSON reports, `init` and `doctor`.
 - `describe` blocks with their own hooks, `only` and `skip`.
 - `playthrough test`: unit specs in Lune, integration specs on a server with no players, then
-  end-to-end specs, with the same API at every level and one report ([Test levels](levels.md)).
+  end-to-end specs, with the same API at every level and one report ([Test levels](guide/levels.md)).
 - A self-test game, and unit specs that test Playthrough with its own `playthrough test`.
 - Line coverage on both commands: terminal table, lcov, HTML report, threshold.
 - Network conditions: a spec on 3G, 4G, Wi-Fi or a latency of its own.
 - Traces: a failed test's commands with the screen after each, as an HTML page.
 - The HTML report: every run's results, traces, logs and coverage in one page, with the trend,
-  flaky tests and slow tests over recent runs, and CI shards merged ([HTML report](report.md)).
+  flaky tests and slow tests over recent runs, and CI shards merged ([HTML report](tools/report.md)).
 - The world: walking, `ProximityPrompt`s, clicking parts, `SurfaceGui`s and `BillboardGui`s.
 - Remote events: what clients sent and what the server sent back; firing remotes as a modified client.
 - CI: a GitHub Action, failures annotated on their line, a job summary, `--shard` and `--retries`
@@ -47,7 +47,7 @@ command and one report. Specs already written for another framework keep working
 
 - **Integration level.** Shipped: `[integration]` specs on one server per Studio worker, the
   game's real modules and seeded in-memory DataStores, with retries, timeouts, `maxFailures`,
-  filters, order, snapshots and coverage ([Test levels](levels.md)).
+  filters, order, snapshots and coverage ([Test levels](guide/levels.md)).
 - **One command.** Shipped: `playthrough test` runs every level that has specs; `--unit`,
   `--integration` and `--e2e` pick levels. `playthrough run` stays, as the end-to-end level.
 - **One layout.** Shipped: `tests/unit`, `tests/integration` and `tests/e2e` by default, and
@@ -58,7 +58,7 @@ command and one report. Specs already written for another framework keep working
 - **No other install.** Shipped: `playthrough init` scaffolds `tests/unit`, `tests/integration`
   and `tests/e2e` with a passing example each, and writes the runtime to `DevPackages/Playthrough`
   so specs reach it by the same require in Lune, Studio and luau-lsp (strict types included)
-  ([Getting started](getting-started.md)).
+  ([Getting started](guide/getting-started.md)).
 - **Other frameworks.**
   - **Jest-Lua** specs run unchanged at the unit and integration levels (shipped).
   - **TestEZ** specs (`return function() describe … it … expect(x).to.equal(y) end`) run

@@ -15,7 +15,7 @@
 # .gitlab-ci.yml under the same name: GitLab merges your keys over these.
 #
 # Never let pull requests from forks reach the studio runner: their specs are code, and they would
-# run on your machine with your Studio account. See docs/ci.md.
+# run on your machine with your Studio account. See docs/tools/ci.md.
 
 spec:
   inputs:

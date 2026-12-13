@@ -26,7 +26,7 @@ CI files to copy, one per service:
 Each runs unit specs on the service's hosted machines and end-to-end specs on your Studio
 machine. The scripts set up GitHub and GitLab runners only; for Azure, Bitbucket, Forgejo and
 Gitea, install the service's own agent the same way: in the user's desktop session, never as a
-service. See [docs/ci.md](../../../docs/ci.md#other-services).
+service. See [docs/tools/ci.md](../../../docs/tools/ci.md#other-services).
 
 ## Setup
 
@@ -158,5 +158,5 @@ download is checked against GitLab's published SHA-256 list; the other downloads
 checksum-verified.
 
 Automatic sign-in after a reboot, and on macOS the power and lock settings, stay manual steps.
-See [docs/ci.md](../../../docs/ci.md) for those, the workflows and GitLab jobs, and keeping forks off
+See [docs/tools/ci.md](../../../docs/tools/ci.md) for those, the workflows and GitLab jobs, and keeping forks off
 the runner.

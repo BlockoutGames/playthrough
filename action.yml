@@ -8,7 +8,7 @@
 #       args: test --unit --coverage
 #
 # Unit specs (`test`) run on any hosted runner. End-to-end specs (`run`) need Roblox Studio:
-# a self-hosted runner, see docs/ci.md.
+# a self-hosted runner, see docs/tools/ci.md.
 name: Playthrough Test
 description: Run Roblox unit, integration and end-to-end tests in CI, with failure annotations, a job summary and coverage.
 author: Blockout Games

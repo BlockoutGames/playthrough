@@ -54,5 +54,5 @@ src/
 Rules: `Shared/` never touches `game` or `task` directly (a host injects what it needs), so Lune
 loads it and `tests/runtime/` (which mirrors these folders) covers it. Modules require each other with string requires
 (`./Sibling`, `../../Shared/Locator`, `@self/Shared/Spec/Spec` in `init.luau`), which resolve the same in Roblox
-and in Lune. Everything a spec can call is documented in `docs/api.md`. A change to
+and in Lune. Everything a spec can call is documented in `docs/reference/api/index.md`. A change to
 `Shared/Protocol.luau` is a change to the contract between the CLI and the runtime.

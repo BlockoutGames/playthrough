@@ -1,7 +1,7 @@
 # Writing tests
 
 A guide to writing specs that are clear and stay reliable. The full list of functions is in the
-[API reference](api.md).
+[API reference](../reference/api/index.md).
 
 ## The shape of a spec file
 
@@ -199,7 +199,7 @@ Players walk, use prompts and click things in the world, and so can a test:
 `client:moveTo(part)`, `client:triggerPrompt(prompt)` and `client:clickPart(part)`. Each fails with
 the reason a player could not do it (too far, off screen, behind a wall), so a failure points at
 the level, not at the test. Buttons on a `SurfaceGui` or a `BillboardGui` are clicked with the
-usual locators. See [The world](api.md#the-world).
+usual locators. See [The world](../reference/api/players.md#the-world).
 
 ## Running code on a client
 

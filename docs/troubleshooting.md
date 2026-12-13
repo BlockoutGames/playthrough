@@ -70,7 +70,7 @@ start.
 - `Roblox Studio was not found`: install it, or set `studio` in `playthrough.toml` or
   `PLAYTHROUGH_STUDIO`.
 - On a CI runner, the runner must run in a signed-in desktop session, not as a service. See
-  [Continuous integration](ci.md).
+  [Continuous integration](tools/ci.md).
 
 ## Still stuck
 

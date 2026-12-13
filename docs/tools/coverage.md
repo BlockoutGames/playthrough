@@ -95,7 +95,7 @@ perFile = 40       # and when any one file is below 40% of its lines
 
 Each minimum is checked on its own, and each one missed is printed with the setting to change.
 The test results still decide the exit code first: a failing test exits with 1 whatever the
-coverage. Every `[coverage]` setting is in [Configuration](configuration.md#coverage).
+coverage. Every `[coverage]` setting is in [Configuration](../reference/configuration.md#coverage).
 
 ## In CI
 

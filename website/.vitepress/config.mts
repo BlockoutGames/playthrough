@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitepress";
 
@@ -57,13 +58,16 @@ export default defineConfig({
 	},
 	markdown: {
 		config(md) {
-			// Links out of docs/ (../packages/...) point at the file on GitHub.
+			// Links out of docs/ (../../packages/... from a page in a folder) point at the file on GitHub.
 			const open = md.renderer.rules.link_open ?? ((t, i, o, _e, s) => s.renderToken(t, i, o));
 			md.renderer.rules.link_open = (tokens, i, options, env, self) => {
 				const href = tokens[i].attrGet("href");
-				if (href?.startsWith("../")) {
-					const kind = /\.[a-z]+(#.*)?$/.test(href) ? "blob" : "tree";
-					tokens[i].attrSet("href", `${repo}/${kind}/main/${href.slice(3)}`);
+				if (href && !/^[a-z]+:|^[#/]/.test(href)) {
+					const resolved = posix.normalize(posix.join(posix.dirname(env.relativePath ?? ""), href));
+					if (resolved.startsWith("../")) {
+						const kind = /\.[a-z]+(#.*)?$/.test(resolved) ? "blob" : "tree";
+						tokens[i].attrSet("href", `${repo}/${kind}/main/${resolved.slice(3)}`);
+					}
 				}
 				return open(tokens, i, options, env, self);
 			};
@@ -77,9 +81,9 @@ export default defineConfig({
 		socialLinks: [{ icon: "github", link: repo }],
 		footer: { message: "Released under the MIT License.", copyright: "Blockout Games" },
 		nav: [
-			{ text: "Guide", link: "/getting-started" },
-			{ text: "API", link: "/api" },
-			{ text: "CLI", link: "/cli" },
+			{ text: "Guide", link: "/guide/getting-started" },
+			{ text: "API", link: "/reference/api/" },
+			{ text: "CLI", link: "/reference/cli" },
 			{ text: "Live report", link: "https://blockoutgames.github.io/playthrough/report/", target: "_self" },
 			{ text: "Changelog", link: `${repo}/blob/main/CHANGELOG.md` },
 		],
@@ -87,38 +91,43 @@ export default defineConfig({
 			{
 				text: "Guide",
 				items: [
-					{ text: "Getting started", link: "/getting-started" },
-					{ text: "Test levels", link: "/levels" },
-					{ text: "Writing tests", link: "/writing-tests" },
-					{ text: "Generating tests", link: "/generating-tests" },
-					{ text: "Packages", link: "/packages" },
+					{ text: "Getting started", link: "/guide/getting-started" },
+					{ text: "Test levels", link: "/guide/levels" },
+					{ text: "Writing tests", link: "/guide/writing-tests" },
+					{ text: "Generating tests", link: "/guide/generating-tests" },
+					{ text: "Packages", link: "/guide/packages" },
 				],
 			},
 			{
 				text: "Reference",
 				items: [
-					{ text: "API", link: "/api" },
-					{ text: "Command line", link: "/cli" },
-					{ text: "Configuration", link: "/configuration" },
+					{ text: "API overview", link: "/reference/api/" },
+					{ text: "Specs and tests", link: "/reference/api/spec" },
+					{ text: "Sessions and players", link: "/reference/api/players" },
+					{ text: "Locators", link: "/reference/api/locators" },
+					{ text: "Assertions", link: "/reference/api/expect" },
+					{ text: "Remotes and saves", link: "/reference/api/remotes" },
+					{ text: "Command line", link: "/reference/cli" },
+					{ text: "Configuration", link: "/reference/configuration" },
 				],
 			},
 			{
 				text: "Tools",
 				items: [
-					{ text: "Studio plugin", link: "/plugin" },
-					{ text: "VS Code extension", link: "/vscode" },
-					{ text: "AI agents", link: "/ai" },
-					{ text: "Coverage", link: "/coverage" },
-					{ text: "HTML report", link: "/report" },
-					{ text: "Continuous integration", link: "/ci" },
-					{ text: "Git hooks", link: "/git" },
+					{ text: "Studio plugin", link: "/tools/plugin" },
+					{ text: "VS Code extension", link: "/tools/vscode" },
+					{ text: "AI agents", link: "/tools/ai" },
+					{ text: "Coverage", link: "/tools/coverage" },
+					{ text: "HTML report", link: "/tools/report" },
+					{ text: "Continuous integration", link: "/tools/ci" },
+					{ text: "Git hooks", link: "/tools/git" },
 				],
 			},
 			{
 				text: "Coming from",
 				items: [
-					{ text: "Jest-Lua", link: "/jest" },
-					{ text: "TestEZ", link: "/testez" },
+					{ text: "Jest-Lua", link: "/migrating/jest" },
+					{ text: "TestEZ", link: "/migrating/testez" },
 				],
 			},
 			{

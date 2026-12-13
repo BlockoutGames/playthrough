@@ -17,7 +17,7 @@ writes Playthrough's two hooks into the repository's `.git/hooks/`:
 - **`pre-push`** runs `playthrough test --unit`: every unit spec.
 
 It never overwrites a hook it did not write. Each hook it writes has the line `# playthrough-hook`,
-and the canonical copies are in [`packages/git/hooks/`](../packages/git/hooks). They are POSIX
+and the canonical copies are in [`packages/git/hooks/`](../../packages/git/hooks). They are POSIX
 `sh`, so Git for Windows runs them too.
 
 To skip them once:

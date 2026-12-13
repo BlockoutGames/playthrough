@@ -17,4 +17,4 @@ finds an action only at the root of its repository, and `uses: BlockoutGames/pla
 points there. The pre-commit framework's [`.pre-commit-hooks.yaml`](../../.pre-commit-hooks.yaml)
 is at the root for the same reason.
 
-See [docs/ci.md](../../docs/ci.md) for CI and [docs/git.md](../../docs/git.md) for the git hooks.
+See [docs/tools/ci.md](../../docs/tools/ci.md) for CI and [docs/tools/git.md](../../docs/tools/git.md) for the git hooks.

@@ -3,14 +3,14 @@
 --
 -- Writes, from the settings table in packages/cli/src/config/options.luau, the JSON schema of
 -- playthrough.toml that the VS Code extension validates the file with, and the table of every
--- setting in docs/configuration.md. tests/cli/config/options.spec.luau fails when either disagrees with
+-- setting in docs/reference/configuration.md. tests/cli/config/options.spec.luau fails when either disagrees with
 -- the table, so run this after changing a setting.
 
 local fs = require("@lune/fs")
 local options = require("../packages/cli/src/config/options")
 
 local OUT = "packages/vscode/schemas/playthrough.schema.json"
-local DOCS = "docs/configuration.md"
+local DOCS = "docs/reference/configuration.md"
 local START, FINISH = "<!-- settings:start -->", "<!-- settings:end -->"
 
 -- JSON with sorted keys and tabs, so the file only changes when a setting does.

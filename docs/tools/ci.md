@@ -99,7 +99,7 @@ The report is a single static page, so it needs nothing else. Playthrough's own 
 
 ## The runner kit
 
-[`packages/git/runner`](../packages/git/runner/README.md) sets up a runner machine in one go, for GitHub
+[`packages/git/runner`](../../packages/git/runner/README.md) sets up a runner machine in one go, for GitHub
 Actions or GitLab CI, on Windows or macOS. Install Roblox Studio and sign in with the CI account
 first. Then get a token:
 
@@ -140,7 +140,7 @@ On Windows it also turns off sleep and the screen saver's lock. On macOS it chan
 lock settings: it prints the `pmset` commands and Lock Screen settings to change yourself, and
 when macOS first asks to allow Roblox Studio anything, allow it, since nobody will be there to
 answer later. `-DryRun` (`--dry-run`) shows each step without changing anything; the kit's
-[README](../packages/git/runner/README.md) lists every option. Automatic sign-in stays a manual step,
+[README](../../packages/git/runner/README.md) lists every option. Automatic sign-in stays a manual step,
 because it stores the password: on Windows Microsoft's
 [Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon) does it safely, on
 macOS System Settings > Users & Groups, with FileVault off.
@@ -168,7 +168,7 @@ On macOS, `bash update.sh` and `bash remove.sh` take the same options (`--provid
 `--dry-run`). GitHub's runner updates itself, so `update` only says so, unless `-Force` asks for a
 fresh download. `remove` deletes the folder only with `-Force`, and only when it holds a runner
 (`.runner`, or `config.toml`, next to the runner's program), so a mistyped path deletes nothing.
-The kit's [README](../packages/git/runner/README.md#remove) has every option.
+The kit's [README](../../packages/git/runner/README.md#remove) has every option.
 
 ## Setting up a runner machine
 
@@ -188,14 +188,14 @@ The kit's [README](../packages/git/runner/README.md#remove) has every option.
 5. **Install [Rokit](https://github.com/rojo-rbx/rokit)** for that user, so jobs can
    `rokit install` the project's tools.
 6. **Leave the machine alone.** Turn off sleep and the screen saver's lock. On Windows, Studio
-   runs on a hidden desktop of the runner's session ([Studio in the background](cli.md#studio-in-the-background)),
+   runs on a hidden desktop of the runner's session ([Studio in the background](../reference/cli.md#studio-in-the-background)),
    so the session must still be signed in, but nobody using the machine disturbs a run. With
    `--headed`, and on macOS, nobody should use its mouse while jobs run: real input reaches the
    test windows.
 
 ## A workflow
 
-[`packages/git/runner/github/playthrough.yml`](../packages/git/runner/github/playthrough.yml) is a
+[`packages/git/runner/github/playthrough.yml`](../../packages/git/runner/github/playthrough.yml) is a
 complete workflow to copy into `.github/workflows/`. It has two jobs:
 
 - **`unit`** runs `playthrough test --unit --coverage` on `ubuntu-latest`, with `pull-requests: write` for
@@ -254,7 +254,7 @@ the pull request.
 
 ## GitLab CI
 
-[`packages/git/runner/gitlab/playthrough.gitlab-ci.yml`](../packages/git/runner/gitlab/playthrough.gitlab-ci.yml)
+[`packages/git/runner/gitlab/playthrough.gitlab-ci.yml`](../../packages/git/runner/gitlab/playthrough.gitlab-ci.yml)
 has two jobs to include in your `.gitlab-ci.yml`. Pin a release tag in the URL:
 
 ```yaml
@@ -296,15 +296,15 @@ before you have read its changes: see [Keep forks off your runner](#keep-forks-o
 
 ## Other services
 
-[`packages/git/runner`](../packages/git/runner/README.md) has a file to copy for three more
+[`packages/git/runner`](../../packages/git/runner/README.md) has a file to copy for three more
 services. Each runs the unit specs on the service's hosted machines and the end-to-end specs on a
 self-hosted Windows machine with Studio, only on pushes to the main branch and by hand.
 
 | Service | File | Copy it to | What it shows |
 | ------- | ---- | ---------- | ------------- |
-| Azure Pipelines | [`azure/azure-pipelines.yml`](../packages/git/runner/azure/azure-pipelines.yml) | `azure-pipelines.yml` | JUnit in the run's **Tests** tab, Cobertura in its **Code Coverage** tab, `.playthrough/` as an artifact. |
-| Bitbucket Pipelines | [`bitbucket/bitbucket-pipelines.yml`](../packages/git/runner/bitbucket/bitbucket-pipelines.yml) | `bitbucket-pipelines.yml` | JUnit from `test-results/` on the pipeline, the report as an artifact. Bitbucket has no coverage view. |
-| Forgejo, Gitea | [`forgejo/playthrough.yml`](../packages/git/runner/forgejo/playthrough.yml) | `.forgejo/workflows/` or `.gitea/workflows/` | The artifacts and job summary, as on GitHub. |
+| Azure Pipelines | [`azure/azure-pipelines.yml`](../../packages/git/runner/azure/azure-pipelines.yml) | `azure-pipelines.yml` | JUnit in the run's **Tests** tab, Cobertura in its **Code Coverage** tab, `.playthrough/` as an artifact. |
+| Bitbucket Pipelines | [`bitbucket/bitbucket-pipelines.yml`](../../packages/git/runner/bitbucket/bitbucket-pipelines.yml) | `bitbucket-pipelines.yml` | JUnit from `test-results/` on the pipeline, the report as an artifact. Bitbucket has no coverage view. |
+| Forgejo, Gitea | [`forgejo/playthrough.yml`](../../packages/git/runner/forgejo/playthrough.yml) | `.forgejo/workflows/` or `.gitea/workflows/` | The artifacts and job summary, as on GitHub. |
 
 The setup scripts install GitHub and GitLab runners only. For these services, install the
 service's own agent on the Studio machine, by its own instructions, with one rule that does not

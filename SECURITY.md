@@ -29,4 +29,4 @@ Playthrough runs on developers' machines and CI runners, so these matter most:
 
 Running a spec runs its code with Studio's permissions, just as running any script in Studio
 does. Only run specs you trust, and never let pull requests from forks run on a self-hosted
-runner (see [Continuous integration](docs/ci.md)).
+runner (see [Continuous integration](docs/tools/ci.md)).
