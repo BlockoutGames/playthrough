@@ -3,7 +3,11 @@
 -- is a command to that player's client harness, sent and awaited through the session.
 
 local Players = game:GetService("Players")
+local Expect = require("../Shared/Assertions/Expect")
+local Fuzz = require("./Fuzz")
 local Locator = require("../Shared/Locator")
+local Network = require("../Roblox/Network")
+local Protocol = require("../Shared/Protocol")
 local Spec = require("../Shared/Spec/Spec")
 
 local ClientHandle = {}
@@ -115,6 +119,93 @@ end
 -- `remote` is the full path ("ReplicatedStorage.Remotes.Buy") or a Name only one remote has.
 function ClientHandle.fireServer(self: ClientHandle, remote: string, ...: any)
 	self:_send("fireServer", { remote = remote, args = table.pack(...) })
+end
+
+export type FuzzOptions = {
+	args: { any }?, -- a valid call, as the interface sends it; each argument in turn goes hostile
+	unchanged: (() -> any) | false | nil, -- what no fire may change; default: leaderstats and attributes
+	settle: number?, -- seconds the server gets to act on a fire after it arrives (default 0.1)
+}
+
+export type FuzzFinding = { case: string, problem: string }
+
+-- Fires a RemoteEvent from this client with hostile arguments, as an exploiter would, and fails
+-- when a fire makes the server log an error or changes what must not change (by default this
+-- player's leaderstats and attributes). Returns how many fires it made and what each broke.
+function ClientHandle.fuzzServer(
+	self: ClientHandle,
+	remote: string,
+	options: FuzzOptions?
+): { fired: number, skipped: number, findings: { FuzzFinding } }
+	Network.find(remote) -- a missing or ambiguous name fails here, not on the client
+	local session = self._session
+	local settle = (options and options.settle) or 0.1
+	local unchanged = if options and options.unchanged ~= nil then options.unchanged else nil
+	local function watched(): any
+		if unchanged == false then
+			return nil
+		elseif unchanged then
+			return (unchanged :: () -> any)()
+		end
+		return Fuzz.holdings(self.player)
+	end
+	local others: { Instance } = {}
+	for _, handle in session.clients do
+		if handle ~= self then
+			table.insert(others, handle.player)
+			if handle.player.Character then
+				table.insert(others, handle.player.Character)
+			end
+		end
+	end
+	local cases = Fuzz.cases(options and options.args, Fuzz.values(others))
+	local findings: { FuzzFinding } = {}
+	local logs: { Protocol.LogEntry } = session._logs
+	local skipped = 0
+	for _, case in cases do
+		local before = watched()
+		local logged = #logs
+		local network = session._network
+		local arrived = if network then #network.events else 0
+		-- A value Roblox will not carry to the client (too deep, too large) is skipped, not a finding.
+		if not pcall(self._send, self, "fireServer", { remote = remote, args = case.args }) then
+			skipped += 1
+			continue
+		end
+		-- Wait for the event to reach the server (when recording), then give its handler time.
+		local deadline = os.clock() + 2
+		while network and #network.events == arrived and os.clock() < deadline do
+			task.wait()
+		end
+		task.wait(if network then settle else settle + 0.2)
+		for index = logged + 1, #logs do
+			local entry = logs[index]
+			if entry.level == "error" and entry.source == "server" and not Protocol.isRobloxMessage(entry.message) then
+				table.insert(findings, { case = case.label, problem = `the server logged an error: {entry.message}` })
+				break
+			end
+		end
+		local after = watched()
+		if after ~= before then
+			table.insert(findings, { case = case.label, problem = `changed {tostring(before)} → {tostring(after)}` })
+		end
+	end
+	if #findings > 0 then
+		local lines = {}
+		for index = 1, math.min(#findings, 10) do
+			table.insert(lines, `  {findings[index].case}: {findings[index].problem}`)
+		end
+		if #findings > 10 then
+			table.insert(lines, `  and {#findings - 10} more`)
+		end
+		Expect.fail(
+			`{remote} trusts a modified client: {#findings} of {#cases} fires broke something\n{table.concat(
+				lines,
+				"\n"
+			)}`
+		)
+	end
+	return { fired = #cases - skipped, skipped = skipped, findings = findings }
 end
 
 -- Invokes a RemoteFunction from this client and returns what the server returned.

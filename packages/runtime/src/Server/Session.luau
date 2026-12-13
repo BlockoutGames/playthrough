@@ -39,6 +39,7 @@ export type Session = typeof(setmetatable(
 		_trace: { Protocol.TraceEntry }?, -- this test's commands, when tracing
 		_traceDropped: number,
 		_traceStarted: number,
+		_logs: { Protocol.LogEntry }, -- the run's log so far, for fuzzServer to see what a fire broke
 	},
 	Session
 ))
@@ -48,7 +49,8 @@ export type Session = typeof(setmetatable(
 function Session.new(
 	channel: RemoteEvent,
 	specPath: { string },
-	onLog: (source: string, level: string, message: string) -> ()
+	onLog: (source: string, level: string, message: string) -> (),
+	logs: { Protocol.LogEntry }?
 ): Session
 	local self: Session = setmetatable({
 		clients = {},
@@ -67,6 +69,7 @@ function Session.new(
 		_trace = nil,
 		_traceDropped = 0,
 		_traceStarted = 0,
+		_logs = logs or {},
 	}, Session) :: any
 
 	channel.OnServerEvent:Connect(function(player, message)

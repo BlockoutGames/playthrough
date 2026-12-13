@@ -12,7 +12,7 @@ local process = require("@lune/process")
 local serde = require("@lune/serde")
 
 -- Passed tests per level in the demo; change these with the demo's specs.
-local EXPECTED: { [string]: number } = { integration = 15, ["end-to-end"] = 31 }
+local EXPECTED: { [string]: number } = { integration = 15, ["end-to-end"] = 33 }
 local RESULTS = ".playthrough/selftest.json"
 
 local function run(program: string, arguments: { string }, cwd: string?)
