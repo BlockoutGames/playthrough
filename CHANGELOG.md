@@ -4,6 +4,37 @@ Every notable change to Playthrough. From 0.2.0 on, release-please writes each e
 commit titles (`type(scope): subject`); versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0](https://github.com/BlockoutGames/playthrough/compare/v0.2.0...v0.3.0) (2026-12-13)
+
+
+### Features
+
+* **ci:** release by pull request with release-please ([#19](https://github.com/BlockoutGames/playthrough/issues/19)) ([7eafd46](https://github.com/BlockoutGames/playthrough/commit/7eafd4630f1de7e4e1751bdf7f76f076e1af1e3e))
+* **docs:** rich link previews for the site ([#12](https://github.com/BlockoutGames/playthrough/issues/12)) ([0c8982d](https://github.com/BlockoutGames/playthrough/commit/0c8982d551ebef0c2cf1c8f222dd8c693d2ad385))
+* end-to-end test runner, runtime and self-test ([05b3890](https://github.com/BlockoutGames/playthrough/commit/05b389058f7fe07dc220f7e1d3512d58c57bd6db))
+* one testing framework for unit, integration and e2e (0.1.0) ([#4](https://github.com/BlockoutGames/playthrough/issues/4)) ([d83b5ae](https://github.com/BlockoutGames/playthrough/commit/d83b5ae7830b423f163140397f39b8746d6766d9))
+
+
+### Bug Fixes
+
+* **ci:** let the release run again, and warn when v0 is refused ([#16](https://github.com/BlockoutGames/playthrough/issues/16)) ([497c3bd](https://github.com/BlockoutGames/playthrough/commit/497c3bdcc82984ff97341e4b76432b5b6ef81588))
+* **docs:** show the logo's play button and gear in light mode ([#11](https://github.com/BlockoutGames/playthrough/issues/11)) ([f876d71](https://github.com/BlockoutGames/playthrough/commit/f876d712d726935aab7db044afa958b3671beab9))
+* **tooling:** build every platform in the release ([#15](https://github.com/BlockoutGames/playthrough/issues/15)) ([bd2da2a](https://github.com/BlockoutGames/playthrough/commit/bd2da2a4f25a83479d3e3804eb6706cc658347e2))
+
+
+### Documentation
+
+* **changelog:** date the 0.1.0 release ([#14](https://github.com/BlockoutGames/playthrough/issues/14)) ([8789c32](https://github.com/BlockoutGames/playthrough/commit/8789c3205c21021538fb64a13fb54448eee3a17b))
+* **site:** a documentation site, with the live report at /report/ ([#9](https://github.com/BlockoutGames/playthrough/issues/9)) ([2e1ee3d](https://github.com/BlockoutGames/playthrough/commit/2e1ee3deb1a3fcb4d187d2464c2b8b16c12f5b2c))
+
+
+### Miscellaneous
+
+* **main:** release 0.2.0 ([#20](https://github.com/BlockoutGames/playthrough/issues/20)) ([26f236d](https://github.com/BlockoutGames/playthrough/commit/26f236dd31c986131eb809bd3e481e0a9a4d35b3))
+* **release:** 0.1.1 ([#17](https://github.com/BlockoutGames/playthrough/issues/17)) ([db116c2](https://github.com/BlockoutGames/playthrough/commit/db116c25240986eeaae0eba30f488154390f83fb))
+* **release:** make every channel ready to publish ([#10](https://github.com/BlockoutGames/playthrough/issues/10)) ([ef54ce7](https://github.com/BlockoutGames/playthrough/commit/ef54ce73ac4eba22d5d69c6ae24aeb6bf7fcaabe))
+* **runtime:** drop the Wally package ([#18](https://github.com/BlockoutGames/playthrough/issues/18)) ([510f28b](https://github.com/BlockoutGames/playthrough/commit/510f28bdf38090e7467153a69cd0199a246dd48c))
+
 ## [0.2.0](https://github.com/BlockoutGames/playthrough/compare/v0.1.1...v0.2.0) (2026-12-13)
 
 
