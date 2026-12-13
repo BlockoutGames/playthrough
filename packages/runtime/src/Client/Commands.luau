@@ -2,6 +2,7 @@
 -- The commands a client harness carries out for the server, by name. Each takes the command's
 -- arguments and returns the reply's value; an error becomes a refused reply with the screen.
 
+local Players = game:GetService("Players")
 local StudioTestService = game:GetService("StudioTestService")
 local Actions = require("./Input/Actions")
 local Budgets = require("./Budgets")
@@ -12,6 +13,7 @@ local Protocol = require("../Shared/Protocol")
 local Reads = require("./Query/Reads")
 local Snapshot = require("./Query/Snapshot")
 local Spec = require("../Shared/Spec/Spec")
+local Survey = require("../Roblox/Survey")
 local World = require("./Input/World")
 
 local Commands = {}
@@ -129,6 +131,12 @@ function Commands.new(root: Instance, state: State): { [string]: Handler }
 				error("remote events are not recorded in this spec (recordRemotes = false)", 0)
 			end
 			return Network.filter(network.events, args.since, args.name)
+		end,
+		-- `playthrough survey`: the ScreenGuis this player has once the game has built them.
+		survey = function()
+			local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+			Survey.settle(playerGui, 1, 10)
+			return Survey.screen(playerGui)
 		end,
 		-- What this client's instrumented code counted (a run with --coverage).
 		coverage = function()

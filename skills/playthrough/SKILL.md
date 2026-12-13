@@ -20,7 +20,15 @@ playthrough run shop --grep "buys"   # files whose path contains "shop", tests w
 playthrough run --json results.json  # every result, with each failure's screen, as JSON
 playthrough test --coverage          # also: coverage table, the report's Coverage tab, .playthrough/coverage/lcov.info
 playthrough doctor                   # what is missing (Studio, Rojo, project, runtime)
+playthrough survey --write           # play the game once, list what it has, write specs for it
 ```
+
+With the `playthrough` MCP server connected (`playthrough mcp`), prefer its tools: they answer
+in a few lines instead of a whole run's output. `last_results` or `list_tests` first;
+`run_tests` with `level`, `files` or `grep` to run as little as needed; `get_failure` for one
+failure (error, source lines, screen, game errors); `read_log` to grep a log; `coverage_gaps`
+after a run with `coverage = true`; `flaky_tests` before blaming a test. For a game with no
+specs: `survey_game`, then `generate_survey_specs`, then `run_tests`.
 
 Exit code 0: passed. 1: a test failed or a file did not run. 2: the run could not start (read
 the message; `playthrough doctor` says why). On Windows Studio runs out of sight (`--headed`
@@ -102,6 +110,14 @@ before changing anything:
 
 Fix the game when the game is wrong; fix the test only when the test is wrong. Do not loosen an
 assertion or raise a timeout to make a failure go away.
+
+## Generated specs
+
+`playthrough survey --write` writes specs under `generated/` in each level's folder: smoke,
+DataStores, remotes against bad arguments, join, interface and prompts. Each says at its top
+what passing means. A failure there is usually a real finding (a remote handler that errors on
+`nil`, a button under 4.5:1 contrast): fix the game, or edit the spec to match what the game
+should do. Edited files are never overwritten; delete one to have it written again.
 
 ## Closing coverage gaps
 

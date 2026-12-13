@@ -9,7 +9,7 @@
 local Protocol = {}
 
 -- Raised when a message or a result changes shape.
-Protocol.version = 2
+Protocol.version = 3
 
 -- Where the runner puts things in the test place (packages/cli/src/studio/place.luau).
 Protocol.FOLDER = "Playthrough" -- in ReplicatedStorage
@@ -106,6 +106,8 @@ export type FileResult = {
 	marks: { [string]: number }?, -- the server's Protocol.marks, read into timings by the command line
 	snapshots: { [string]: string }?, -- what the spec's snapshot file should hold for those its tests checked
 	networkReset: boolean?, -- set by the boot script: it put back the network values a stopped run left
+	-- A `playthrough survey` session's findings instead of tests: Roblox/Survey.luau's world and screen.
+	survey: { world: any, screen: any?, screenError: string? }?,
 }
 
 -- Coverage: instrumented code counts its statements' lines in _G[COVERAGE_GLOBAL][file][line].

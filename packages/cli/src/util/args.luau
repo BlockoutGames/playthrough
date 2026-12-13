@@ -71,6 +71,9 @@ args.OPTIONS = {
 	},
 	{ name = "port", value = "n", description = "The port serve listens on, on localhost (default 34873)" },
 	{ name = "runner", description = "Also check this machine as a CI runner for Studio (doctor)" },
+	{ name = "write", description = "Write specs from the survey, never over a file someone edited (survey)" },
+	{ name = "dry-run", description = "Say which specs --write would write, without writing (survey)" },
+	{ name = "cached", description = "Use the last survey instead of starting Studio (survey)" },
 	{ name = "help", description = "Show the help" },
 	{ name = "version", description = "Print the version" },
 } :: { Option }

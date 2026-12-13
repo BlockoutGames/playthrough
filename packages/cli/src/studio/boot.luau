@@ -47,6 +47,7 @@ export type Request = {
 	restoreNetwork: { [string]: number }?,
 	-- The spec's saved snapshots, for the runner to compare with; the result says what to write.
 	snapshots: { saved: { [string]: string }, update: boolean?, ci: boolean? }?,
+	survey: boolean?, -- playthrough survey: no spec; the result carries what the game has
 }
 
 -- The boot scripts' `runOne(request, fresh)`: one spec file's test session, from the edit
@@ -66,17 +67,22 @@ local RUN_ONE = table.concat({
 	"	local function fail(message)",
 	"		return { file = request.file, tests = {}, logs = {}, seconds = 0, error = message, networkReset = reset }",
 	"	end",
-	'	local node = ReplicatedStorage:FindFirstChild("Playthrough")',
-	'	node = node and node:FindFirstChild("Root")',
-	"	for _, name in request.path do",
-	"		node = node and node:FindFirstChild(name)",
-	"	end",
-	"	if not node then",
-	'		return fail("the spec module is missing from the test place")',
-	"	end",
-	"	local loaded, spec = pcall(require, node)",
-	'	if not loaded or type(spec) ~= "table" or spec.kind ~= "PlaythroughSpec" then',
-	'		return fail(if loaded then "the spec module does not return Playthrough.spec(...)" else "the spec failed to load: " .. tostring(spec))',
+	-- A survey (playthrough survey) has no spec module: one player, and the harness looks around.
+	"	local spec = { options = { clients = 1 } }",
+	"	if not request.survey then",
+	'		local node = ReplicatedStorage:FindFirstChild("Playthrough")',
+	'		node = node and node:FindFirstChild("Root")',
+	"		for _, name in request.path do",
+	"			node = node and node:FindFirstChild(name)",
+	"		end",
+	"		if not node then",
+	'			return fail("the spec module is missing from the test place")',
+	"		end",
+	"		local loaded, value = pcall(require, node)",
+	'		if not loaded or type(value) ~= "table" or value.kind ~= "PlaythroughSpec" then',
+	'			return fail(if loaded then "the spec module does not return Playthrough.spec(...)" else "the spec failed to load: " .. tostring(value))',
+	"		end",
+	"		spec = value",
 	"	end",
 	"	local clients = spec.options.clients or 1",
 	-- Studio keeps these settings across restarts: note the values before, put them back after.
@@ -99,7 +105,7 @@ local RUN_ONE = table.concat({
 	`			print({string.format("%q", boot.NETWORK_RESTORED)})`,
 	"		end",
 	"	end",
-	"	local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, names = request.names, coverage = request.coverage, trace = request.trace, snapshots = request.snapshots, dataStores = spec.options.dataStores }",
+	"	local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, names = request.names, coverage = request.coverage, trace = request.trace, snapshots = request.snapshots, dataStores = spec.options.dataStores, survey = request.survey }",
 	"	local function start()",
 	"		return pcall(function()",
 	-- No players: a Run session, the server alone, with no client windows to open.

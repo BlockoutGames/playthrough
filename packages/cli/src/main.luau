@@ -23,6 +23,7 @@ local COMMANDS: { Command } = {
 	require("./commands/run") :: Command,
 	require("./commands/test") :: Command,
 	require("./commands/list") :: Command,
+	require("./commands/survey") :: Command,
 	require("./commands/showReport") :: Command,
 	require("./commands/mergeReports") :: Command,
 	require("./commands/serve") :: Command,
@@ -30,6 +31,7 @@ local COMMANDS: { Command } = {
 	require("./commands/doctor") :: Command,
 	require("./commands/showConfig") :: Command,
 	require("./commands/hooks") :: Command,
+	require("./commands/mcp") :: Command,
 }
 
 local function optionLines(names: { string }): { string }

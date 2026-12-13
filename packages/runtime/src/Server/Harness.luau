@@ -3,6 +3,7 @@
 -- the spec, waits for its players, runs its tests through the shared Runner, and hands the
 -- result back to the command line through StudioTestService:EndTest.
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local StudioTestService = game:GetService("StudioTestService")
 local Budgets = require("../Shared/Assertions/Budgets")
@@ -11,6 +12,7 @@ local Protocol = require("../Shared/Protocol")
 local Runner = require("../Shared/Spec/Runner")
 local Session = require("./Session")
 local Spec = require("../Shared/Spec/Spec")
+local Survey = require("../Roblox/Survey")
 
 local Harness = {}
 
@@ -78,6 +80,28 @@ function Harness.run(folder: Instance)
 	channel.Name = Protocol.CHANNEL
 	local session = Session.new(channel, args.spec, logs.add)
 	channel.Parent = folder
+
+	-- `playthrough survey`: no spec, one player; what the game has, on the server and on its screen.
+	if args.survey == true then
+		local joined, problem: any = pcall(session.waitForClients, session, 1, Session.JOIN_TIMEOUT)
+		if not joined then
+			result.error = tostring(problem)
+			return finish()
+		end
+		local ignore: { Instance } = { folder }
+		for _, player in Players:GetPlayers() do
+			if player.Character then
+				table.insert(ignore, player.Character)
+			end
+		end
+		local screenOk, screen = pcall(session._send, session, session.clients[1], "survey", {}, 30)
+		result.survey = {
+			world = Survey.world(game, ignore),
+			screen = if screenOk then screen else nil,
+			screenError = if screenOk then nil else tostring(screen),
+		}
+		return finish()
+	end
 
 	local module = resolve(folder:WaitForChild(Protocol.ROOT), args.spec)
 	local loaded, definition = pcall(require, module)

@@ -69,7 +69,7 @@ return Playthrough.spec(function()
 	test("a request to put network values back comes first in the script", function()
 		local source = boot.script({ file = "a", path = { "a" }, restoreNetwork = { InboundNetworkMinDelayMs = 0 } })
 		local reset = string.find(source, "request.restoreNetwork", 1, true) :: number
-		local spec = string.find(source, "local loaded, spec", 1, true) :: number
+		local spec = string.find(source, "pcall(require, node)", 1, true) :: number
 		expect(reset).toBeLessThan(spec)
 	end)
 
