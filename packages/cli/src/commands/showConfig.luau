@@ -3,8 +3,8 @@
 -- each with where its value came from (the default, the file, or an environment variable).
 
 local args = require("../util/args")
-local config = require("../project/config")
-local options = require("../project/options")
+local config = require("../config/config")
+local options = require("../config/options")
 
 local function shown(value: any): string
 	if type(value) == "table" then

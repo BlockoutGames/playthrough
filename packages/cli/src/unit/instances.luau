@@ -11,7 +11,7 @@
 local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
 local paths = require("../util/paths")
-local place = require("../project/place")
+local place = require("../studio/place")
 
 local instances = {}
 

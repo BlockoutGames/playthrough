@@ -1,13 +1,13 @@
 --!strict
 -- lune run schema
 --
--- Writes, from the settings table in packages/cli/src/project/options.luau, the JSON schema of
+-- Writes, from the settings table in packages/cli/src/config/options.luau, the JSON schema of
 -- playthrough.toml that the VS Code extension validates the file with, and the table of every
--- setting in docs/configuration.md. tests/cli/options.spec.luau fails when either disagrees with
+-- setting in docs/configuration.md. tests/cli/config/options.spec.luau fails when either disagrees with
 -- the table, so run this after changing a setting.
 
 local fs = require("@lune/fs")
-local options = require("../packages/cli/src/project/options")
+local options = require("../packages/cli/src/config/options")
 
 local OUT = "packages/vscode/schemas/playthrough.schema.json"
 local DOCS = "docs/configuration.md"

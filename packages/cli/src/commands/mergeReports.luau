@@ -5,7 +5,7 @@
 
 local args = require("../util/args")
 local coverageReport = require("../coverage/report")
-local config = require("../project/config")
+local config = require("../config/config")
 local document = require("../report/document")
 local history = require("../report/history")
 local site = require("../report/site")

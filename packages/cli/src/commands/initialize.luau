@@ -5,8 +5,8 @@
 
 local fs = require("@lune/fs")
 local args = require("../util/args")
-local config = require("../project/config")
-local options = require("../project/options")
+local config = require("../config/config")
+local options = require("../config/options")
 local embedded = require("../embedded")
 
 -- Where agents look for skills: the Agent Skills folder (Codex, Gemini CLI, Copilot, Cursor) and

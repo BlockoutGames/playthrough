@@ -11,7 +11,7 @@ local Protocol = {}
 -- Raised when a message or a result changes shape.
 Protocol.version = 2
 
--- Where the runner puts things in the test place (packages/cli/src/project/place.luau).
+-- Where the runner puts things in the test place (packages/cli/src/studio/place.luau).
 Protocol.FOLDER = "Playthrough" -- in ReplicatedStorage
 Protocol.ROOT = "Root" -- in the folder: the specs and the runtime, at their project paths
 Protocol.CHANNEL = "Channel" -- in the folder: the RemoteEvent, made by the server harness

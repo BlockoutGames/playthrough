@@ -8,7 +8,7 @@ local Commands = require("./Commands")
 local Network = require("../Roblox/Network")
 local Protocol = require("../Shared/Protocol")
 local Screen = require("./Screen")
-local Snapshot = require("./Snapshot")
+local Snapshot = require("./Query/Snapshot")
 
 local Harness = {}
 

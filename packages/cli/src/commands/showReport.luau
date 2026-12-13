@@ -4,7 +4,7 @@
 
 local fs = require("@lune/fs")
 local args = require("../util/args")
-local config = require("../project/config")
+local config = require("../config/config")
 local opener = require("../util/opener")
 local paths = require("../util/paths")
 

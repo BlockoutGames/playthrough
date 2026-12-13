@@ -17,9 +17,9 @@
 -- The handler is a plain function of the request, so specs call it without a socket.
 
 local serde = require("@lune/serde")
-local config = require("../project/config")
-local discover = require("../project/discover")
-local place = require("../project/place")
+local config = require("../config/config")
+local discover = require("../specs/discover")
+local place = require("./place")
 
 local server = {}
 

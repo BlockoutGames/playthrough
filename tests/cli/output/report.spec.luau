@@ -1,0 +1,56 @@
+--!strict
+local process = require("@lune/process")
+-- No colour codes, so the text can be compared.
+process.env.NO_COLOR = "1"
+
+local Playthrough = require("../../../packages/runtime/src")
+local junit = require("../../../packages/cli/src/output/junit")
+local report = require("../../../packages/cli/src/output/terminal")
+local test, expect = Playthrough.test, Playthrough.expect
+
+local RESULTS: { report.FileResult } = {
+	{
+		file = "e2e/Shop.e2e.luau",
+		seconds = 3,
+		logs = {},
+		tests = {
+			{ name = "opens", status = "passed", seconds = 1, steps = {}, logs = {} },
+			{
+				name = 'buys <sword> & "axe"',
+				status = "failed",
+				seconds = 2,
+				line = 14,
+				steps = { { name = "open the shop", seconds = 0.5 }, { name = "buy", seconds = 1 } },
+				error = "expected 1 to be 2",
+				snapshot = '- TextButton "Buy"',
+				logs = { { source = "server", level = "error", message = "Script error", at = 1 } },
+			},
+			{ name = "later", status = "skipped", seconds = 0, steps = {}, logs = {} },
+		},
+	},
+	{ file = "e2e/Broken.e2e.luau", seconds = 0, tests = {}, logs = {}, error = "the spec failed to load" },
+}
+
+return Playthrough.spec(function()
+	test("totals count each status and the files that did not run", function()
+		expect(report.totals(RESULTS)).toEqual({ passed = 1, failed = 1, skipped = 1, broken = 1, flaky = 0 })
+	end)
+
+	test("the summary names each failure with its line, screen and errors", function()
+		local text = report.summary(RESULTS, 5)
+		expect(text).toContain("e2e/Shop.e2e.luau:14")
+		expect(text).toContain("expected 1 to be 2")
+		expect(text).toContain('- TextButton "Buy"')
+		expect(text).toContain("Script error")
+		expect(text).toContain("Steps: open the shop (0.5s) › buy (1.0s)")
+		expect(text).toContain("the spec failed to load")
+	end)
+
+	test("JUnit XML escapes names and marks failures and skips", function()
+		local xml = junit.write(RESULTS)
+		expect(xml).toContain("buys &lt;sword&gt; &amp; &quot;axe&quot;")
+		expect(xml).toContain("<failure")
+		expect(xml).toContain("<skipped")
+		expect(xml).never.toContain("<sword>")
+	end)
+end)

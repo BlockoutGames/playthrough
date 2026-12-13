@@ -3,10 +3,10 @@
 -- end-to-end run first), each file with its lines and the place in the game the sourcemap
 -- gives it, so the plugin can open the script at a missed line.
 
-local config = require("../project/config")
+local config = require("../config/config")
 local document = require("../report/document")
 local paths = require("../util/paths")
-local place = require("../project/place")
+local place = require("./place")
 local site = require("../report/site")
 
 local coverageMap = {}

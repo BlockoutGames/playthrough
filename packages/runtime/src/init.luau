@@ -16,10 +16,10 @@
 --
 -- Run them with the `playthrough` command (see the README).
 
-local Expect = require("@self/Shared/Expect")
-local Mock = require("@self/Shared/Mock")
-local Spec = require("@self/Shared/Spec")
-local Timers = require("@self/Shared/Timers")
+local Expect = require("@self/Shared/Assertions/Expect")
+local Mock = require("@self/Shared/Doubles/Mock")
+local Spec = require("@self/Shared/Spec/Spec")
+local Timers = require("@self/Shared/Doubles/Timers")
 
 local Playthrough = {}
 

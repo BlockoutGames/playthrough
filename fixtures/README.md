@@ -8,7 +8,7 @@ selftest` builds the executable and runs them in Studio. Rename
 `demo/e2e/Failing.e2e.luau.example` to see what a failure report looks like.
 
 `jest/` is a project written for Jest-Lua: specs in `__tests__` that require by instance and
-return nothing. `tests/cli/jest.spec.luau` runs it through `playthrough test`'s runner; run
+return nothing. `tests/cli/unit/jest.spec.luau` runs it through `playthrough test`'s runner; run
 `playthrough test` inside it to see the report.
 
 Add a screen here when a new feature needs one, with a spec that uses the feature.

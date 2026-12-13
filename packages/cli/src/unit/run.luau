@@ -4,18 +4,18 @@
 -- unit spec as in an end-to-end one. The tests receive no session.
 --
 -- A file that returns nothing is a Jest-Lua spec: it registers its tests as it loads, with
--- Jest's globals (Shared/Jest.luau) in scope, so it is loaded inside a collection.
+-- Jest's globals (Shared/Spec/Jest.luau) in scope, so it is loaded inside a collection.
 
 local task = require("@lune/task")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
-local Runner = require("../../../runtime/src/Shared/Runner")
-local Spec = require("../../../runtime/src/Shared/Spec")
+local Runner = require("../../../runtime/src/Shared/Spec/Runner")
+local Spec = require("../../../runtime/src/Shared/Spec/Spec")
 local attempts = require("../report/attempts")
-local discover = require("../project/discover")
+local discover = require("../specs/discover")
 local instances = require("./instances")
 local loader = require("./loader")
-local selection = require("../project/selection")
-local snapshotFiles = require("../project/snapshots")
+local selection = require("../specs/selection")
+local snapshotFiles = require("../specs/snapshots")
 
 local unit = {}
 
@@ -65,20 +65,20 @@ local function environment(options: Options): Environment
 		tree = options.tree,
 		treeProblem = options.treeProblem,
 		jest = function()
-			return modules.require(`{options.runtime}/Shared/Jest.luau`)
+			return modules.require(`{options.runtime}/Shared/Spec/Jest.luau`)
 		end,
 		timers = function()
-			return fromRuntime("Shared/Timers.luau", nil)
+			return fromRuntime("Shared/Doubles/Timers.luau", nil)
 		end,
 	})
 	-- The Runner of the runtime the specs load, not the CLI's own copy: they must share one
 	-- Expect, whose soft failures the Runner collects. The CLI's copy is the fallback for a runtime
-	-- path with no Shared/Runner (the specs then fail to load on their own).
+	-- path with no Shared/Spec/Runner (the specs then fail to load on their own).
 	return {
 		modules = modules,
-		runner = fromRuntime("Shared/Runner.luau", Runner),
-		spec = fromRuntime("Shared/Spec.luau", Spec),
-		jestGlobals = fromRuntime("Shared/Jest.luau", nil),
+		runner = fromRuntime("Shared/Spec/Runner.luau", Runner),
+		spec = fromRuntime("Shared/Spec/Spec.luau", Spec),
+		jestGlobals = fromRuntime("Shared/Spec/Jest.luau", nil),
 	}
 end
 

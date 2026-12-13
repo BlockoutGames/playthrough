@@ -5,11 +5,12 @@
 -- Actions; and whether the run reached the [coverage] minimums.
 
 local fs = require("@lune/fs")
-local github = require("../report/github")
+local github = require("../output/github")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
-local config = require("../project/config")
-local formats = require("./formats")
-local lcov = require("./lcov")
+local config = require("../config/config")
+local cobertura = require("./formats/cobertura")
+local istanbul = require("./formats/istanbul")
+local lcov = require("./formats/lcov")
 local paths = require("../util/paths")
 local prepare = require("./prepare")
 local reportSite = require("../report/site")
@@ -64,10 +65,10 @@ function report.files(
 		fs.writeFile(paths.join(folder, "lcov.info"), lcov.write(result))
 	end
 	if wants("cobertura") then
-		fs.writeFile(paths.join(folder, "cobertura.xml"), formats.cobertura(result, at))
+		fs.writeFile(paths.join(folder, "cobertura.xml"), cobertura.write(result, at))
 	end
 	if wants("istanbul") then
-		fs.writeFile(paths.join(folder, "coverage-summary.json"), formats.istanbul(result))
+		fs.writeFile(paths.join(folder, "coverage-summary.json"), istanbul.write(result))
 	end
 	if wants("markdown") then
 		fs.writeFile(paths.join(folder, "summary.md"), markdown)

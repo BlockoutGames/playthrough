@@ -21,7 +21,7 @@ and the result's shape.
 
 ## 1. Building the test place
 
-`place.luau` builds the game with the project's own Rojo project into `.playthrough/work/game.rbxl`,
+`studio/place.luau` builds the game with the project's own Rojo project into `.playthrough/work/game.rbxl`,
 then builds a second, tiny Rojo project that mounts the spec folder and the runtime at their
 project paths, and puts the result in `ReplicatedStorage.Playthrough.Root`. Because the
 relative paths are the same, `require("../DevPackages/Playthrough")` in a spec resolves in
@@ -68,17 +68,17 @@ listens to the first listener, and that must be the game's own script.
 
 A test runs on the server. When it calls `player:getByText("Buy"):click()`, the server sends a
 command over the channel; the client finds the element, waits until it can be acted on, acts,
-and replies. A failure carries the client's screen as text (`Client/Snapshot.luau`).
+and replies. A failure carries the client's screen as text (`Client/Query/Snapshot.luau`).
 
 ## 4. Finding and waiting
 
-`Client/Query.luau` resolves a locator's steps from `PlayerGui` down, every time. An action then waits,
+`Client/Query/Query.luau` resolves a locator's steps from `PlayerGui` down, every time. An action then waits,
 frame by frame, until its single element is visible, enabled, in the same place for two frames
 and the topmost element at its centre, scrolling `ScrollingFrame`s if they hide it.
 
 ## 5. Input
 
-`Client/Input.luau` drives `UserInputService:CreateVirtualInput()`. Roblox processes that input as it
+`Client/Input/Input.luau` drives `UserInputService:CreateVirtualInput()`. Roblox processes that input as it
 does hardware input, so `Activated`, `MouseButton1Click`, `FocusLost` and `InputBegan` fire as
 they would for a player. Positions from `AbsolutePosition` are below the top bar, and
 `VirtualInput` takes window positions, so the top-bar inset is added. Roblox refuses virtual

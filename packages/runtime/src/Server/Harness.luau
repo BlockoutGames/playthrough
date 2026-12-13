@@ -7,9 +7,9 @@ local RunService = game:GetService("RunService")
 local StudioTestService = game:GetService("StudioTestService")
 local Logs = require("./Logs")
 local Protocol = require("../Shared/Protocol")
-local Runner = require("../Shared/Runner")
+local Runner = require("../Shared/Spec/Runner")
 local Session = require("./Session")
-local Spec = require("../Shared/Spec")
+local Spec = require("../Shared/Spec/Spec")
 
 local Harness = {}
 

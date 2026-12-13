@@ -4,7 +4,7 @@
 
 local Players = game:GetService("Players")
 local Locator = require("../Shared/Locator")
-local Spec = require("../Shared/Spec")
+local Spec = require("../Shared/Spec/Spec")
 
 local ClientHandle = {}
 ClientHandle.__index = ClientHandle
@@ -99,7 +99,7 @@ function ClientHandle.wheel(self: ClientHandle, point: Vector2, delta: number)
 	self:_send("wheel", { point = point, delta = delta })
 end
 
--- What the player sees, as an outline of the interface (see Client/Snapshot.luau).
+-- What the player sees, as an outline of the interface (see Client/Query/Snapshot.luau).
 function ClientHandle.snapshot(self: ClientHandle): string
 	return self:_send("snapshot", {})
 end

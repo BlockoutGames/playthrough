@@ -4,7 +4,7 @@
 -- Pure: Lune tests it.
 
 local Locator = require("./Locator")
-local Values = require("./Values")
+local Values = require("./Assertions/Values")
 
 local Trace = {}
 

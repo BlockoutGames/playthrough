@@ -3,15 +3,15 @@
 -- arguments and returns the reply's value; an error becomes a refused reply with the screen.
 
 local StudioTestService = game:GetService("StudioTestService")
-local Actions = require("./Actions")
-local Input = require("./Input")
-local Matchers = require("./Matchers")
+local Actions = require("./Input/Actions")
+local Input = require("./Input/Input")
+local Matchers = require("./Query/Matchers")
 local Network = require("../Roblox/Network")
 local Protocol = require("../Shared/Protocol")
-local Reads = require("./Reads")
-local Snapshot = require("./Snapshot")
-local Spec = require("../Shared/Spec")
-local World = require("./World")
+local Reads = require("./Query/Reads")
+local Snapshot = require("./Query/Snapshot")
+local Spec = require("../Shared/Spec/Spec")
+local World = require("./Input/World")
 
 local Commands = {}
 
