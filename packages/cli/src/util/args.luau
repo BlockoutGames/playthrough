@@ -22,6 +22,16 @@ args.OPTIONS = {
 		description = "Studio instances side by side (default from playthrough.toml, else 1)",
 	},
 	{ name = "timeout", value = "s", description = "Seconds per spec file, Studio's start included (default 300)" },
+	{
+		name = "shard",
+		value = "i/n",
+		description = "Run one part of the spec files: --shard 2/4 on the second of four machines",
+	},
+	{
+		name = "retries",
+		value = "n",
+		description = "Run a failed spec file again up to n times; a test that then passes is flaky",
+	},
 	{ name = "junit", value = "file", description = "Also write a JUnit XML report (for CI)" },
 	{ name = "json", value = "file", description = "Also write the raw results as JSON" },
 	{ name = "studio", value = "path", description = "Use this RobloxStudioBeta executable" },

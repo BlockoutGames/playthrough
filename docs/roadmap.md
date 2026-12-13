@@ -18,6 +18,10 @@ so the design leaves room for them, not as promises.
 - `playthrough test`: unit specs in Lune with the same API and scheduler as end-to-end specs.
 - A self-test game, and unit specs that test Playthrough with its own `playthrough test`.
 - Line coverage on both commands: terminal table, lcov, HTML report, threshold.
+- Remote events: what clients sent and what the server sent back; firing remotes as a modified client.
+- CI: a GitHub Action, failures annotated on their line, a job summary, `--shard` and `--retries`
+  with flaky tests reported.
+- Rojo or Argon; an agent skill for Claude Code, Codex and other agents.
 
 ## Next: one framework for every level of test
 
@@ -76,13 +80,9 @@ is:
 
 ## Next: CI and runners
 
-- **A GitHub Action**, `uses: BlockoutGames/playthrough@v0`: installs and runs, writes the
-  results to the job summary, and marks each failing test on the pull request at its line.
 - **A runner kit**: a script that turns a Windows machine into a Studio runner (the GitHub
   runner in the signed-in session, Studio, Rokit, power settings), checked by
   `playthrough doctor --runner`.
-- **Pool-friendly runs**: shard spec files across several runner machines
-  (`--shard 2/4`), and retry a failed file once to report flaky tests apart from failing ones.
 
 ## Later
 

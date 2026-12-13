@@ -57,4 +57,21 @@ function discover.specs(folder: string, filters: { string }?, kind: Kind?): { Sp
 	return found
 end
 
+-- The spec files of one shard, from `--shard i/n`: every nth file starting at the ith, so each
+-- folder's files spread over the machines instead of landing on one.
+function discover.shard(specs: { SpecFile }, text: string): { SpecFile }
+	local index, total = string.match(text, "^(%d+)/(%d+)$")
+	local i, n = tonumber(index), tonumber(total)
+	if i == nil or n == nil or n < 1 or i < 1 or i > n then
+		error(`--shard takes i/n with 1 <= i <= n, such as 2/4; got {text}`, 0)
+	end
+	local kept = {}
+	for position, spec in specs do
+		if (position - 1) % n == i - 1 then
+			table.insert(kept, spec)
+		end
+	end
+	return kept
+end
+
 return discover

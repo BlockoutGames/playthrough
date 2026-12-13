@@ -47,6 +47,7 @@ export type TestResult = {
 	snapshot: string?, -- the failing player's screen, as text
 	steps: { StepTiming },
 	logs: { LogEntry },
+	flaky: boolean?, -- set by the CLI: passed only after a retry
 }
 
 export type FileResult = {
@@ -56,6 +57,7 @@ export type FileResult = {
 	logs: { LogEntry },
 	seconds: number,
 	coverage: EncodedCoverage?, -- with --coverage: the hits on the server and every client
+	attempts: number?, -- set by the CLI when the file ran more than once (--retries)
 }
 
 -- Coverage: instrumented code counts its statements' lines in _G[COVERAGE_GLOBAL][file][line].

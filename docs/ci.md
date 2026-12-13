@@ -107,6 +107,30 @@ jobs:
 The JUnit file works with any test-report action that reads JUnit, if you want results shown on
 the pull request.
 
+## Several machines
+
+With more than one runner, give each a part of the spec files with `--shard i/n`. Each shard
+takes every nth file, so a folder's files spread over the machines. A shard with no files
+passes.
+
+```yaml
+jobs:
+  e2e:
+    runs-on: [self-hosted, studio]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      # checkout, tools and packages as above
+      - uses: BlockoutGames/playthrough@v0
+        with:
+          args: run --shard ${{ matrix.shard }}/3 --retries 1 --junit playthrough-${{ matrix.shard }}.xml
+```
+
+Each shard writes its own reports. With `--coverage`, upload each shard's `coverage/lcov.info`:
+Codecov and Coveralls merge the uploads of one commit.
+
 ## Keep forks off your runner
 
 **Never run pull requests from forks on a self-hosted runner.** A pull request's specs are code,

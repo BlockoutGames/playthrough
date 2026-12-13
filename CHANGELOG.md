@@ -22,6 +22,8 @@ Every notable change to Playthrough. The format follows
 - GitHub Actions: failures annotated on their spec line, a job summary with results and
   coverage, and a composite action (`BlockoutGames/playthrough@v0`) that installs and runs the
   executable.
+- `--shard i/n` to split spec files across machines, and `--retries n` (or `retries` in
+  `playthrough.toml`) to run a failed file again and report tests that then pass as flaky.
 - Argon as well as Rojo builds the test place: `builder = "argon"` in `playthrough.toml`.
 - An agent skill (`skills/playthrough/SKILL.md`) that `init` installs for Claude Code, Codex and
   other agents ([AI agents](docs/ai.md)).

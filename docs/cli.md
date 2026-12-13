@@ -21,6 +21,8 @@ playthrough run                    # every spec file
 playthrough run shop inventory     # files whose path contains "shop" or "inventory"
 playthrough run --grep "buys"      # tests whose name contains "buys"
 playthrough run --workers 4        # four Studio instances side by side
+playthrough run --shard 2/4        # the second quarter of the files, on the second of four machines
+playthrough run --retries 1        # run a failed file once more; report tests that then pass as flaky
 playthrough run --junit results.xml --json results.json
 ```
 
@@ -29,6 +31,8 @@ playthrough run --junit results.xml --json results.json
 | `--grep <text>`    |                               | Only tests whose name contains the text.                   |
 | `--workers <n>`    | `workers` in the config, or 1 | Studio instances run side by side, 1 to 8.                  |
 | `--timeout <s>`    | `timeout` in the config, or 300 | Seconds per spec file, Studio's start included.          |
+| `--shard <i/n>`    |                               | Only every nth spec file, starting at the ith ([CI](ci.md#several-machines)). |
+| `--retries <n>`    | `retries` in the config, or 0 | Run a failed spec file again, up to n times (0 to 5).       |
 | `--junit <file>`   |                               | Also write a JUnit XML report.                              |
 | `--json <file>`    |                               | Also write every result as JSON.                            |
 | `--studio <path>`  | the newest installed Studio   | Use this Studio executable.                                 |
@@ -42,7 +46,7 @@ players). Two to four workers suit most machines.
 
 | Code | Means                                                                        |
 | ---- | ---------------------------------------------------------------------------- |
-| `0`  | Every test passed (or was skipped).                                          |
+| `0`  | Every test passed (or was skipped), flaky tests included.                    |
 | `1`  | A test failed, or a spec file did not run (it failed to load, timed out, or Studio quit without a result). |
 | `2`  | The run could not start: no Studio, no project, a build error, a bad option. |
 
@@ -61,6 +65,11 @@ players). Two to four workers suit most machines.
      Game errors during the test:
        [server] ServerScriptService.Shop:41: attempt to index nil with 'price'
 ```
+
+A spec file that fails runs again with `--retries`, in a new Studio session. The last attempt
+counts. A test that failed and then passed is **flaky**: it counts as passed, is marked `flaky`
+in yellow, and is a warning annotation on GitHub, so a test that only sometimes works is seen
+and fixed instead of retried forever.
 
 Colour follows `NO_COLOR` and `FORCE_COLOR`.
 

@@ -12,20 +12,23 @@ local report = {}
 export type LogEntry = Protocol.LogEntry
 export type TestResult = Protocol.TestResult
 export type FileResult = Protocol.FileResult
-export type Totals = { passed: number, failed: number, skipped: number, broken: number }
+export type Totals = { passed: number, failed: number, skipped: number, broken: number, flaky: number }
 
-local useColor = process.env.NO_COLOR == nil
-	and (process.env.FORCE_COLOR ~= nil or process.env.CI == nil or process.env.GITHUB_ACTIONS ~= nil)
+-- Read on each call, not once, so the environment at the time of printing decides.
+local function useColor(): boolean
+	return process.env.NO_COLOR == nil
+		and (process.env.FORCE_COLOR ~= nil or process.env.CI == nil or process.env.GITHUB_ACTIONS ~= nil)
+end
 
 local function paint(color: string, text: string): string
-	if not useColor then
+	if not useColor() then
 		return text
 	end
 	return stdio.color(color :: any) .. text .. stdio.color("reset")
 end
 
 local function dim(text: string): string
-	if not useColor then
+	if not useColor() then
 		return text
 	end
 	return stdio.style("dim") .. text .. stdio.style("reset")
@@ -40,7 +43,7 @@ local function indent(text: string, by: string): string
 end
 
 function report.totals(results: { FileResult }): Totals
-	local totals = { passed = 0, failed = 0, skipped = 0, broken = 0 }
+	local totals = { passed = 0, failed = 0, skipped = 0, broken = 0, flaky = 0 }
 	for _, file in results do
 		if file.error then
 			totals.broken += 1
@@ -48,6 +51,9 @@ function report.totals(results: { FileResult }): Totals
 		for _, test in file.tests do
 			if test.status == "passed" then
 				totals.passed += 1
+				if test.flaky then
+					totals.flaky += 1
+				end
 			elseif test.status == "failed" then
 				totals.failed += 1
 			else
@@ -65,14 +71,21 @@ function report.fileLine(file: FileResult): string
 		table.insert(lines, `  {paint("red", "✗")} {file.file} {dim("(did not run)")}`)
 	end
 	for _, test in file.tests do
-		local mark = if test.status == "passed"
-			then paint("green", "✓")
+		local mark = if test.flaky
+			then paint("yellow", "✓")
+			elseif test.status == "passed" then paint("green", "✓")
 			elseif test.status == "failed" then paint("red", "✗")
 			else paint("yellow", "-")
 		local name = if test.status == "skipped" then dim(test.name) else test.name
-		table.insert(lines, `  {mark} {dim(file.file .. " ›")} {name} {dim(`({seconds(test.seconds)})`)}`)
+		local note = if test.flaky then " " .. paint("yellow", "flaky") else ""
+		table.insert(lines, `  {mark} {dim(file.file .. " ›")} {name} {dim(`({seconds(test.seconds)})`)}{note}`)
 	end
 	return table.concat(lines, "\n")
+end
+
+-- A line before a failed spec file runs again (--retries).
+function report.retryLine(file: string, attempt: number, of: number): string
+	return `  {paint("yellow", "↻")} {file} {dim(`failed; running it again ({attempt} of {of})`)}`
 end
 
 local function errorsDuring(logs: { LogEntry }?): string?
@@ -143,6 +156,9 @@ function report.summary(results: { FileResult }, elapsed: number): string
 			parts,
 			paint("red", `{totals.broken} spec file{if totals.broken == 1 then "" else "s"} did not run`)
 		)
+	end
+	if totals.flaky > 0 then
+		table.insert(parts, paint("yellow", `{totals.flaky} flaky`))
 	end
 	if totals.skipped > 0 then
 		table.insert(parts, paint("yellow", `{totals.skipped} skipped`))

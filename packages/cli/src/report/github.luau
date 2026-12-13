@@ -41,6 +41,13 @@ function github.annotations(results: { terminal.FileResult }): { string }
 						test.error or "failed"
 					)}`
 				)
+			elseif test.flaky then
+				table.insert(
+					lines,
+					`::warning file={property(file.file)},title={property("Flaky: " .. test.name)}::{data(
+						`passed only when the file ran again (attempt {file.attempts or 2})`
+					)}`
+				)
 			end
 		end
 	end
@@ -58,7 +65,7 @@ function github.summary(results: { terminal.FileResult }, elapsed: number, title
 	local lines = {
 		`### {if ok then "✅" else "❌"} Playthrough: {title}`,
 		"",
-		`**{totals.passed}** passed · **{totals.failed}** failed · **{totals.skipped}** skipped{if totals.broken
+		`**{totals.passed}** passed{if totals.flaky > 0 then ` ({totals.flaky} flaky)` else ""} · **{totals.failed}** failed · **{totals.skipped}** skipped{if totals.broken
 				> 0
 			then ` · **{totals.broken}** spec files did not run`
 			else ""} · {string.format("%.1f", elapsed)}s`,

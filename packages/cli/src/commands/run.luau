@@ -6,6 +6,7 @@ local fs = require("@lune/fs")
 local task = require("@lune/task")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 local args = require("../util/args")
+local attempts = require("../report/attempts")
 local boot = require("../studio/boot")
 local config = require("../project/config")
 local coverageReport = require("../coverage/report")
@@ -21,16 +22,38 @@ return {
 	name = "run",
 	usage = "run [filters...]",
 	summary = "Run the end-to-end specs (*.e2e.luau) in Roblox Studio",
-	options = { "grep", "workers", "timeout", "junit", "json", "studio", "config", "keep", "coverage" },
+	options = {
+		"grep",
+		"workers",
+		"timeout",
+		"shard",
+		"retries",
+		"junit",
+		"json",
+		"studio",
+		"config",
+		"keep",
+		"coverage",
+	},
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
 		local workers = args.integer(parsed, "workers", settings.workers, 1, 8)
 		local timeout = args.integer(parsed, "timeout", settings.timeout, 10, 86400)
+		local retries = args.integer(parsed, "retries", settings.retries, 0, 5)
 		local grep = args.text(parsed, "grep")
 		local executable = studio.find(args.text(parsed, "studio") or settings.studio)
 		local specs = discover.specs(settings.specs, parsed.positional)
 		if #specs == 0 then
 			error(`no spec files (*.e2e.luau) in {settings.specs} match`, 0)
+		end
+		local shard = args.text(parsed, "shard")
+		if shard then
+			specs = discover.shard(specs, shard)
+			if #specs == 0 then
+				-- More machines than files: this one has nothing to do, which is not a failure.
+				print(`shard {shard} has no spec files`)
+				return 0
+			end
 		end
 
 		local started = os.clock()
@@ -57,8 +80,42 @@ return {
 				else "s"} (runtime: {built.runtimeFrom})\n`
 		)
 
+		-- One run of one spec file in its own Studio session.
+		local function attempt(spec: discover.SpecFile, placeFile: string): terminal.FileResult
+			local name = string.gsub(spec.file, "[^%w]+", "-")
+			local bootFile = paths.join(place.WORK, `boot-{name}.luau`)
+			local logFile = paths.join(place.WORK, `log-{name}.txt`)
+			fs.writeFile(
+				bootFile,
+				boot.script({ file = spec.file, path = spec.path, grep = grep, coverage = measuring })
+			)
+			local fileStarted = os.clock()
+			local outcome = studio.run(executable, placeFile, bootFile, logFile, timeout)
+			local found = boot.results(outcome.log)
+			if parsed.flags.keep then
+				fs.writeFile(logFile, outcome.log)
+			end
+			local result: terminal.FileResult = found[1]
+				or {
+					file = spec.file,
+					tests = {},
+					seconds = os.clock() - fileStarted,
+					logs = {},
+					error = if outcome.timedOut
+						then `timed out after {timeout}s (raise timeout in playthrough.toml or --timeout)`
+						else `Studio exited (code {outcome.code}) without a result; run with --keep and read {logFile}`,
+				}
+			result.file = spec.file
+			if not parsed.flags.keep then
+				pcall(fs.removeFile, bootFile)
+				pcall(fs.removeFile, logFile)
+			end
+			return result
+		end
+
 		-- Each worker has its own copy of the place: Studio locks a place file while it has it open.
 		local results: { terminal.FileResult } = {}
+		local hits: Protocol.Coverage = {} -- from every attempt: a line run in any counts
 		local queue = table.clone(specs)
 		local remaining = workers
 		for worker = 1, workers do
@@ -67,36 +124,20 @@ return {
 			task.spawn(function()
 				while #queue > 0 do
 					local spec = table.remove(queue, 1) :: discover.SpecFile
-					local name = string.gsub(spec.file, "[^%w]+", "-")
-					local bootFile = paths.join(place.WORK, `boot-{name}.luau`)
-					local logFile = paths.join(place.WORK, `log-{name}.txt`)
-					fs.writeFile(
-						bootFile,
-						boot.script({ file = spec.file, path = spec.path, grep = grep, coverage = measuring })
-					)
-					local fileStarted = os.clock()
-					local outcome = studio.run(executable, placeFile, bootFile, logFile, timeout)
-					local found = boot.results(outcome.log)
-					if parsed.flags.keep then
-						fs.writeFile(logFile, outcome.log)
-					end
-					local result: terminal.FileResult = found[1]
-						or {
-							file = spec.file,
-							tests = {},
-							seconds = os.clock() - fileStarted,
-							logs = {},
-							error = if outcome.timedOut
-								then `timed out after {timeout}s (raise timeout in playthrough.toml or --timeout)`
-								else `Studio exited (code {outcome.code}) without a result; run with --keep and read {logFile}`,
-						}
-					result.file = spec.file
+					local tries: { terminal.FileResult } = {}
+					repeat
+						if #tries > 0 then
+							print(terminal.retryLine(spec.file, #tries + 1, retries + 1))
+						end
+						local result = attempt(spec, placeFile)
+						table.insert(tries, result)
+						if result.coverage then
+							Protocol.mergeCoverage(hits, result.coverage)
+						end
+					until not attempts.failed(result) or #tries > retries
+					local result = attempts.combine(tries)
 					table.insert(results, result)
 					print(terminal.fileLine(result))
-					if not parsed.flags.keep then
-						pcall(fs.removeFile, bootFile)
-						pcall(fs.removeFile, logFile)
-					end
 				end
 				remaining -= 1
 			end)
@@ -107,12 +148,6 @@ return {
 
 		local code = outputs.finish(results, parsed, os.clock() - started, "end-to-end")
 		if measuring then
-			local hits: Protocol.Coverage = {}
-			for _, result in results do
-				if result.coverage then
-					Protocol.mergeCoverage(hits, result.coverage)
-				end
-			end
 			if not coverageReport.write(prepared, hits, settings) and code == 0 then
 				code = 1
 			end

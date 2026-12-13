@@ -13,6 +13,7 @@ unit = "tests"                      # the folder searched for *.spec.luau files
 runtime = "DevPackages/Playthrough" # where specs require Playthrough from
 timeout = 300                       # seconds per spec file, Studio's start included
 workers = 1                         # Studio instances run side by side
+retries = 0                         # times a failed spec file runs again (0 to 5)
 coverage = ["src"]                  # what --coverage measures
 coverageThreshold = 0               # --coverage fails the run below this percentage
 coverageDir = "coverage"            # where lcov.info and index.html are written

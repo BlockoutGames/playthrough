@@ -1,12 +1,12 @@
 --!strict
-local Playthrough = require("../../packages/runtime/src")
 local process = require("@lune/process")
+-- No colour codes, so the text can be compared.
+process.env.NO_COLOR = "1"
+
+local Playthrough = require("../../packages/runtime/src")
 local junit = require("../../packages/cli/src/report/junit")
 local report = require("../../packages/cli/src/report/terminal")
 local test, expect = Playthrough.test, Playthrough.expect
-
--- No colour codes, so the text can be compared.
-process.env.NO_COLOR = "1"
 
 local RESULTS: { report.FileResult } = {
 	{
@@ -33,7 +33,7 @@ local RESULTS: { report.FileResult } = {
 
 return Playthrough.spec(function()
 	test("totals count each status and the files that did not run", function()
-		expect(report.totals(RESULTS)).toEqual({ passed = 1, failed = 1, skipped = 1, broken = 1 })
+		expect(report.totals(RESULTS)).toEqual({ passed = 1, failed = 1, skipped = 1, broken = 1, flaky = 0 })
 	end)
 
 	test("the summary names each failure with its line, screen and errors", function()

@@ -9,6 +9,7 @@
 --   runtime = "DevPackages/Playthrough" # where specs require Playthrough from
 --   timeout = 300                      # seconds per spec file, Studio's start included
 --   workers = 1                        # Studio instances run side by side
+--   retries = 0                        # times a failed spec file runs again
 --   coverage = ["src"]                 # what --coverage measures
 --   coverageThreshold = 0              # --coverage fails the run below this percentage
 --   coverageDir = "coverage"           # where lcov.info and index.html are written
@@ -26,6 +27,7 @@ export type Config = {
 	runtime: string,
 	timeout: number,
 	workers: number,
+	retries: number,
 	studio: string?,
 	coverage: { string },
 	coverageThreshold: number,
@@ -42,6 +44,7 @@ local DEFAULTS: Config = {
 	runtime = "DevPackages/Playthrough",
 	timeout = 300,
 	workers = 1,
+	retries = 0,
 	studio = nil,
 	coverage = { "src" },
 	coverageThreshold = 0,
@@ -56,6 +59,7 @@ local KINDS: { [string]: string } = {
 	runtime = "string",
 	timeout = "number",
 	workers = "number",
+	retries = "number",
 	studio = "string",
 	coverage = "table",
 	coverageThreshold = "number",
@@ -100,6 +104,9 @@ function config.load(path: string?): Config
 	end
 	if loaded.coverageThreshold < 0 or loaded.coverageThreshold > 100 then
 		error(`{file}: coverageThreshold must be from 0 to 100`, 0)
+	end
+	if loaded.retries < 0 or loaded.retries > 5 or loaded.retries % 1 ~= 0 then
+		error(`{file}: retries must be a whole number from 0 to 5`, 0)
 	end
 	if loaded.workers < 1 or loaded.workers % 1 ~= 0 then
 		error(`{file}: workers must be a whole number of at least 1`, 0)
