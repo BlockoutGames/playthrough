@@ -9,6 +9,9 @@
 #      container image ghcr.io/blockoutgames/playthrough;
 #   4. publishes the extension to the Visual Studio Marketplace and Open VSX by trusted publishing (no
 #      token: each store's trusted publisher names this repository and release.yml).
+# The release bot (a GitHub App, the only bypass of the "Release tags" ruleset besides admins) opens
+# the release pull request and writes the v* tags. Its key is a secret of the `release` environment,
+# which only main may use.
 name: release
 
 on:
@@ -26,22 +29,32 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: release
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     outputs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
       version: ${{ steps.release.outputs.version }}
     steps:
+      - id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - id: release
         uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          token: ${{ steps.bot.outputs.token }}
 
   release:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    environment: release
     permissions:
       contents: write
       packages: write
@@ -52,6 +65,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
       - name: Install the pinned tools
         # Rokit by hand: setup-rokit uses actions/cache by tag, which the org rule (actions pinned to a full SHA) refuses.
         env:
@@ -131,15 +145,20 @@ jobs:
             echo "::notice::$TAG is already published (immutable); its files stay as they are."
           fi
 
+      # The bot's token is made here, after the build, so no earlier step can reach it.
+      - id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
       - name: Move the major tag for the action
+        env:
+          BOT_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           major="v${VERSION%%.*}"
           git tag -f "$major" "$(git rev-parse HEAD)"
-          # The "Release tags" ruleset lets only admins write v* tags, so the job's token may be refused.
-          # The action still installs the newest $major.x.y release, so an older $major only lags in action.yml.
-          if ! git push -f origin "refs/tags/$major"; then
-            echo "::warning::Could not move $major (the Release tags ruleset allows admins only). An admin can run: git tag -f $major $TAG^{} && git push -f origin refs/tags/$major"
-          fi
+          git push -f "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$major"
 
       - name: Container image
         env:
