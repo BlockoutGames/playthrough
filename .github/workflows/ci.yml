@@ -50,6 +50,29 @@ jobs:
         with:
           name: coverage
           path: .playthrough/coverage/
+      - name: The HTML report, for the live page
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        run: rsync -a --exclude work/ .playthrough/ "$RUNNER_TEMP/site/"
+      - if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+
+  # Main's latest unit run, as a page anyone can open: the Pages site and the "github-pages" deployment.
+  pages:
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   vscode:
     runs-on: ubuntu-latest

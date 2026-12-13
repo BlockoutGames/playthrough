@@ -64,6 +64,38 @@ Upload `.playthrough/` as an artifact to keep the [HTML report](report.md) of ea
 Download it and open `index.html`, or run `playthrough show-report <folder>`. JUnit (`--junit`) and
 JSON (`--json`) files are still written for any other tool.
 
+### The report as a live page
+
+To publish main's latest report on GitHub Pages, set **Settings → Pages → Source** to
+**GitHub Actions** and add two steps after Playthrough's, then a job that deploys them:
+
+```yaml
+      # in the job that runs Playthrough, after its step
+      - if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        run: rsync -a --exclude work/ .playthrough/ "$RUNNER_TEMP/site/"
+      - if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  pages:
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+```
+
+The report is a single static page, so it needs nothing else. Playthrough's own report is at
+[blockoutgames.github.io/playthrough](https://blockoutgames.github.io/playthrough/).
+
 ## The runner kit
 
 [`packages/git/runner`](../packages/git/runner/README.md) sets up a runner machine in one go, for GitHub
