@@ -217,8 +217,16 @@ check_parents() {
 			echo "other accounts can write to the folder above it, $dir (mode $parent_mode)"
 			return
 		fi
-		# Only entries that allow changes: macOS gives every home folder a "deny delete" entry.
-		if ls -led "$dir" | tail -n +2 | grep -Eq 'allow.*(write|append|add_file|add_subdirectory|delete_child)'; then
+		# Any entry that lets another account do more than read: deny entries are fine (macOS gives
+		# every home folder "group:everyone deny delete"), and so is anything for this user.
+		if ls -led "$dir" | tail -n +2 | awk -v me="user:$user" '
+			$3 == "allow" && $2 != me {
+				n = split($4, rights, ",")
+				for (i = 1; i <= n; i++) {
+					if (rights[i] !~ /^(read|list|search|execute|readattr|readextattr|readsecurity|file_inherit|directory_inherit|limit_inherit|only_inherit)$/) { bad = 1 }
+				}
+			}
+			END { exit bad ? 0 : 1 }'; then
 			echo "the folder above it, $dir, has an access control entry that lets others change it (ls -led shows it)"
 			return
 		fi
