@@ -15,3 +15,6 @@ sourcemap.json
 node_modules/
 /packages/report-app/dist/
 /packages/report-app/samples/local/
+/docs/node_modules/
+/docs/.vitepress/dist/
+/docs/.vitepress/cache/

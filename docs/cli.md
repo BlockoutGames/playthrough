@@ -336,8 +336,8 @@ or the folder you name (`playthrough show-report shards/merged`). The page needs
 
 Joins the reports of several runs, such as the shards of a CI job, into one: their results side
 by side and their coverage added up. Each path is a report folder, a folder holding report
-folders, or a `data/*.json` file. The result goes to `.playthrough/`, or to `--report
-<folder>`. It exits 0 even when a merged run failed, because each shard's own job reports its
+folders, or a `data/*.json` file. The result goes to `.playthrough/`, or to `--report <folder>`
+. It exits 0 even when a merged run failed, because each shard's own job reports its
 failures. See [Merging reports](report.md#shards-merging-reports).
 
 ```bash
