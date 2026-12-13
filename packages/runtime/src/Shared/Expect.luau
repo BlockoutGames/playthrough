@@ -25,6 +25,26 @@ end
 
 Expect.fail = fail
 
+-- Whether an error came from a failed expectation (shown without a stack) or from the test's code.
+local function isFailure(problem: any): boolean
+	return type(problem) == "table" and problem.playthroughFailure == true
+end
+
+Expect.isFailure = isFailure
+
+-- Soft assertions (expect.soft) record their failures here instead of stopping the test; the
+-- runner gives each test a fresh list and fails the test at its end with every entry.
+export type SoftFailure = { message: string, snapshot: string?, trace: string }
+Expect.softFailures = {} :: { SoftFailure }
+
+local function failOrRecord(soft: boolean, message: string, snapshot: string?)
+	if soft then
+		table.insert(Expect.softFailures, { message = message, snapshot = snapshot, trace = debug.traceback() })
+	else
+		fail(message, snapshot)
+	end
+end
+
 -- Each value matcher returns (pass, message when it fails without `never`, message with `never`).
 type Matcher = (actual: any, ...any) -> (boolean, string, string)
 
@@ -142,14 +162,28 @@ local function withoutSelf(expectation: any, ...: any): { n: number, [number]: a
 	return args
 end
 
-local function build(actual: any, negate: boolean, poll: { timeout: number, interval: number }?): any
+local function build(actual: any, negate: boolean, poll: { timeout: number, interval: number }?, soft: boolean): any
 	local expectation = {}
 	if Locator.isLocator(actual) then
 		for name in LOCATOR_MATCHERS do
 			expectation[name] = function(...: any)
-				local result = actual:_assert(name, withoutSelf(expectation, ...), negate)
-				if not result.pass then
-					fail(result.message)
+				local args = withoutSelf(expectation, ...)
+				if not soft then
+					local result = actual:_assert(name, args, negate)
+					if not result.pass then
+						fail(result.message or name)
+					end
+					return
+				end
+				-- The session fails a locator assertion itself (with the screen): catch it to record.
+				local ok, result = pcall(actual._assert, actual, name, args, negate)
+				if ok and not result.pass then
+					failOrRecord(true, result.message or name)
+				elseif not ok then
+					if not isFailure(result) then
+						error(result, 0)
+					end
+					failOrRecord(true, result.message, result.snapshot)
 				end
 			end
 		end
@@ -172,13 +206,13 @@ local function build(actual: any, negate: boolean, poll: { timeout: number, inte
 				end
 				if passed == negate then
 					local text = if negate then negated else message
-					fail(if poll then `{text} (polled for {poll.timeout}s)` else text)
+					failOrRecord(soft, if poll then `{text} (polled for {poll.timeout}s)` else text)
 				end
 			end
 		end
 	end
 	if not negate then
-		expectation.never = build(actual, true, poll)
+		expectation.never = build(actual, true, poll, soft)
 	end
 	return expectation
 end
@@ -217,7 +251,7 @@ export type Expectation = {
 
 local expect = setmetatable({}, {
 	__call = function(_, actual: any): Expectation
-		return build(actual, false, nil)
+		return build(actual, false, nil, false)
 	end,
 })
 
@@ -227,16 +261,18 @@ function expect.poll(read: () -> any, options: { timeout: number?, interval: num
 	return build(read, false, {
 		timeout = (options and options.timeout) or 5,
 		interval = (options and options.interval) or 0.1,
-	})
+	}, false)
+end
+
+-- expect.soft(value).toBe(3): a failure is recorded and the test goes on; it fails at its end
+-- with every soft failure, so one run shows all that is wrong.
+function expect.soft(actual: any): Expectation
+	return build(actual, false, nil, true)
 end
 
 Expect.expect = (expect :: any) :: ((actual: any) -> Expectation) & {
 	poll: (read: () -> any, options: { timeout: number?, interval: number? }?) -> Expectation,
+	soft: (actual: any) -> Expectation,
 }
-
--- Whether an error came from a failed expectation (shown without a stack) or from the test's code.
-function Expect.isFailure(problem: any): boolean
-	return type(problem) == "table" and problem.playthroughFailure == true
-end
 
 return Expect

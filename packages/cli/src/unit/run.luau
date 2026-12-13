@@ -44,6 +44,11 @@ function unit.run(
 		replace = options.replace,
 		globals = options.globals,
 	})
+	-- The Runner of the runtime the specs load, not the CLI's own copy: they must share one
+	-- Expect, whose soft failures the Runner collects. The CLI's copy is the fallback for a runtime
+	-- path with no Shared/Runner (the specs then fail to load on their own).
+	local found, loadedRunner = pcall(modules.require, `{options.runtime}/Shared/Runner.luau`)
+	local runner = if found then loadedRunner else Runner
 	local results = {}
 	for _, spec in specs do
 		local started = os.clock()
@@ -56,7 +61,7 @@ function unit.run(
 		else
 			local collected, problem = pcall(definition.collect, definition)
 			if collected then
-				result.tests = Runner.run(problem, {
+				result.tests = runner.run(problem, {
 					scheduler = scheduler,
 					context = nil,
 					timeout = definition.options.timeout,

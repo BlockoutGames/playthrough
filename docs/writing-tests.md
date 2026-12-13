@@ -28,6 +28,15 @@ end)
   many files with one test each are not, unless you run them in parallel with `--workers`.
 - `test.only` runs just that test in its file; `test.skip` leaves one out; `--grep` filters by
   name from the command line.
+- The same test over several inputs is a loop, with the input in the name:
+
+  ```luau
+  for _, item in { "sword", "shield", "potion" } do
+  	test(`buying a {item} takes its price`, function(session)
+  		-- ...
+  	end)
+  end
+  ```
 
 ## Players
 

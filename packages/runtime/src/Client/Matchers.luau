@@ -114,9 +114,10 @@ function Matchers.check(args: Check): { pass: boolean, message: string? }
 		end
 		Input.frame()
 	until os.clock() >= deadline
-	local expected = if #args.args > 0 then ` {Values.format(args.args[1])}` else ""
+	-- The arguments as the test wrote them: toHaveText("Coins: 1"), toHaveAttribute("Level", 2).
+	local expected = if #args.args > 0 then Values.format(args.args[1]) else ""
 	if args.matcher == "toHaveAttribute" or args.matcher == "toHaveProperty" then
-		expected = ` {args.args[1]} = {Values.format(args.args[2])}`
+		expected = `{Values.format(args.args[1])}, {Values.format(args.args[2])}`
 	end
 	return {
 		pass = false,

@@ -183,6 +183,9 @@ function Runner.run(collected: Spec.Collected, options: Options): { Protocol.Tes
 		end
 		local limit = case.options.timeout or timeout
 		local started = scheduler.clock()
+		-- Each test gets its own list; the outer one comes back after (a runner can run in a test).
+		local outerSoft = Expect.softFailures
+		Expect.softFailures = {}
 		local ok, caught = Runner.withTimeout(scheduler, function()
 			for _, scope in chain do
 				for _, hook in scope.beforeEach do
@@ -200,10 +203,28 @@ function Runner.run(collected: Spec.Collected, options: Options): { Protocol.Tes
 			end
 		end
 		result.seconds = scheduler.clock() - started
+		local soft = Expect.softFailures
+		Expect.softFailures = outerSoft
+		local softText: string? = nil
+		if #soft > 0 then
+			local messages = {}
+			for _, entry in soft do
+				table.insert(messages, entry.message)
+			end
+			softText = table.concat(messages, "\n")
+		end
 		if not ok and caught then
 			result.status = "failed"
 			result.error, result.snapshot = Runner.describe(caught)
 			result.line = if options.chunkName then Runner.lineIn(caught.trace, options.chunkName) else nil
+			if softText then
+				result.error = `{softText}\n{result.error}`
+			end
+		elseif softText then
+			result.status = "failed"
+			result.error = softText
+			result.snapshot = soft[1].snapshot
+			result.line = if options.chunkName then Runner.lineIn(soft[1].trace, options.chunkName) else nil
 		end
 		if options.onTestEnd then
 			options.onTestEnd(case, result)

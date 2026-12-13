@@ -246,10 +246,20 @@ Each takes an optional last `{ timeout = seconds }` (default: the spec's `action
 `toHaveText(text)` (the whole text, whitespace collapsed), `toContainText(text)`,
 `toHaveCount(n)`, `toHaveAttribute(name, value)`, `toHaveProperty(name, value)`.
 
-### Inverting and polling
+### Inverting, polling and soft
 
 `expect(x).never.toBe(y)` inverts any matcher. `expect.poll(read, { timeout?, interval? })`
 calls `read()` until the matcher passes, for server-side values that change soon.
+
+`expect.soft(x)` takes the same matchers, locator ones included, but a failure does not stop the
+test: it is recorded, the test goes on, and at its end the test fails with every soft failure
+(then the hard one, if any). Use it to check many things about one screen in one run.
+
+```luau
+expect.soft(player:getByTestId("coins")).toHaveText("Coins: 0")
+expect.soft(player:getByTestId("level")).toHaveText("Level 1")
+expect.soft(player.player:GetAttribute("Tutorial")).toBe(true)
+```
 
 Matchers are called with a dot: `expect(x).toBe(1)`. A colon also works.
 
