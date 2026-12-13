@@ -4,8 +4,8 @@
 #      (Playthrough.rbxm);
 #   2. moves the major tag (v0, v1, ...) to this release, for `uses: BlockoutGames/playthrough@v0`;
 #   3. attaches the VS Code extension (.vsix) and pushes the container image ghcr.io/blockoutgames/playthrough;
-#   4. publishes the extension to the Visual Studio Marketplace and Open VSX, when the VSCE_PAT and
-#      OVSX_PAT secrets are set;
+#   4. publishes the extension to the Visual Studio Marketplace by trusted publishing (no token; the
+#      publisher's policy names this repository and release.yml), and to Open VSX when OVSX_PAT is set;
 #   5. publishes the runtime to Wally, when the WALLY_AUTH_TOKEN secret is set.
 # The tag must match the version in packages/runtime/wally.toml and packages/vscode/package.json.
 name: release
@@ -17,6 +17,7 @@ on:
 permissions:
   contents: write
   packages: write
+  id-token: write # trusted publishing to the Visual Studio Marketplace
 
 jobs:
   release:
@@ -121,15 +122,14 @@ jobs:
           docker push "$image:latest"
           docker logout ghcr.io
 
-      # Each secret is given to its own step only; vsce and ovsx read VSCE_PAT and OVSX_PAT from it.
-      # The publishing tools are pinned: they see a token.
+      # The publishing tools are pinned: they see a token. Each secret is given to its own step only.
       - name: Publish to the Visual Studio Marketplace
+        # Trusted publishing: vsce trades the job's OIDC token for a 15-minute Marketplace token.
+        # A failure here (no policy yet) leaves the other channels to publish.
+        continue-on-error: true
         env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          if [ -z "$VSCE_PAT" ]; then echo "::warning::No VSCE_PAT secret: the Visual Studio Marketplace skipped."; exit 0; fi
-          npx --yes @vscode/vsce@4.1.1 publish --packagePath "dist/playthrough-vscode-$VERSION.vsix"
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "dist/playthrough-vscode-$VERSION.vsix"
 
       - name: Publish to Open VSX
         env:
