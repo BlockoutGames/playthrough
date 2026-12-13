@@ -93,8 +93,18 @@ function boot.script(request: Request): string
 		"local args = { playthrough = true, spec = request.path, file = request.file, grep = request.grep, coverage = request.coverage, trace = request.trace }",
 		"local function start()",
 		"	return pcall(function()",
+		-- No players: a Run session, the server alone, with no client windows to open.
+		"		if clients == 0 then",
+		"			return StudioTestService:ExecuteRunModeAsync(args)",
+		"		end",
 		"		return StudioTestService:ExecuteMultiplayerTestAsync(clients, args)",
 		"	end)",
+		"end",
+		-- A Run session asked for before Studio's place is idle starts without its arguments and
+		-- never ends; nothing tells a script when the place is idle, so wait as a Run usually needs.
+		-- shortcut: a fixed wait, measured on one machine; replace it if Studio exposes idleness.
+		"if clients == 0 then",
+		"	task.wait(3)",
 		"end",
 		"local started = os.clock()",
 		"local ok, result = start()",

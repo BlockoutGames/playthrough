@@ -11,6 +11,7 @@ so the design leaves room for them, not as promises.
 ## Today: 0.1
 
 - End-to-end specs in real Studio sessions: 1 to 8 players, late joiners, leaving.
+- Server-only sessions (`clients = 0`): integration specs with no player windows.
 - Locators, auto-waiting actions through `VirtualInput`, retrying assertions.
 - Tests on the server with the game's real state; client functions.
 - The CLI: build, run in parallel, terminal, JUnit and JSON reports, `init` and `doctor`.
@@ -39,8 +40,6 @@ One API for all three: the same `Playthrough.spec`, `test` and `expect`.
 - **Engine stand-ins for unit specs**: `playthrough test` runs pure code today; stand-ins for
   the few Roblox types and services pure code touches (`Vector3`, `CFrame`, `Instance` trees,
   `task`) let more of a game's modules be unit tested.
-- **Server-only sessions** (`clients = 0`): integration specs without player windows, faster to
-  start.
 - **Open Cloud runs** (research): run server-only specs on Roblox's own servers with the
   Luau Execution API ([Open Cloud](https://create.roblox.com/docs/cloud)),
   so integration tests run on GitHub's hosted runners with no Studio at all.
@@ -89,8 +88,9 @@ is:
 
 ## Later
 
-- **Devices**: run a spec as a phone, a tablet or a console, with touch and gamepad input
-  (research: what `VirtualInput` and Studio's device emulator allow from a script).
+- **Devices**: run a spec as a phone, a tablet or a console. `VirtualInput` sends mouse, keys,
+  text and pointer gestures (wheel, pan, pinch) but no touch or gamepad events, so this waits on
+  the engine (research: Studio's device emulator from a script, for screen sizes alone).
 - **Screenshots and visual comparison** (research: capturing and reading pixels in a test session).
 - **Visual traces**: pictures of the screen in traces (they ship today as text outlines).
 

@@ -10,7 +10,7 @@ local Conditions = require("./Conditions")
 local Spec = {}
 
 export type Options = {
-	clients: number?, -- players in the session, 1 to 8 (default 1); ignored by unit specs
+	clients: number?, -- players in the session, 0 to 8 (default 1; 0 runs the server alone); ignored by unit specs
 	timeout: number?, -- seconds per test and per hook (default 30)
 	actionTimeout: number?, -- seconds an action or a locator assertion waits (default 5)
 	failOnErrors: boolean?, -- fail a test when the game logs an error during it (default false)
@@ -117,8 +117,8 @@ function Spec.define(options: Options | (() -> ()) | nil, body: (() -> ())?): De
 	assert(type(resolvedBody) == "function", "Playthrough.spec expects (options?, body)")
 	local clients = resolvedOptions.clients
 	assert(
-		clients == nil or (type(clients) == "number" and clients >= 1 and clients <= 8 and clients % 1 == 0),
-		"spec option clients must be a whole number from 1 to 8"
+		clients == nil or (type(clients) == "number" and clients >= 0 and clients <= 8 and clients % 1 == 0),
+		"spec option clients must be a whole number from 0 to 8"
 	)
 	-- Checked here, so a bad value fails the spec as it loads; the launcher applies the result.
 	local network = if resolvedOptions.network ~= nil then Conditions.resolve(resolvedOptions.network) else nil

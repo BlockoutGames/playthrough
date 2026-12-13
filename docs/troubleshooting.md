@@ -19,6 +19,11 @@ harness or in the game's client startup is the usual reason; look for `Error` li
 **"timed out after 300s."** Raise `timeout` in `playthrough.toml`, or `--timeout`. Studio's
 first start after an update can take a minute.
 
+**A server-only spec (`clients = 0`) times out.** Studio drops the arguments of a Run session
+asked for before the opened place is idle, and that session never ends. Playthrough waits three
+seconds before asking; on a slow machine, or with another Studio busy, that may be too short.
+Run the file again; if it keeps happening, open an issue with the `--keep` log.
+
 **"the spec module does not return Playthrough.spec(...)."** The file must end with
 `return Playthrough.spec(...)`.
 

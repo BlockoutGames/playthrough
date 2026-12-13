@@ -122,6 +122,9 @@ end
 -- Adds players to the running session and returns their handles once their harness is ready.
 function Session.addClients(self: Session, count: number): { ClientHandle.ClientHandle }
 	assert(count >= 1 and count % 1 == 0, "addClients(count) takes a whole number of at least 1")
+	if RunService:IsRunMode() then
+		error("a server-only session (clients = 0) cannot add players; give the spec clients = 1 or more", 2)
+	end
 	local before = #self.clients
 	StudioTestService:AddPlayers(count)
 	self:waitForClients(before + count, Session.JOIN_TIMEOUT)

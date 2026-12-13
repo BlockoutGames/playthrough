@@ -40,6 +40,7 @@ Every notable change to Playthrough. The format follows
 - Remote events: `session:remoteEvents` and `waitForRemoteEvent` for what clients sent,
   `client:remoteEvents` for what the server sent a player, and `client:fireServer` and
   `invokeServer` to play a modified client.
+- Server-only sessions (`clients = 0`): a Studio Run session with no player windows.
 - Sessions with 1 to 8 players, `addClients` for late joiners, `leave`, `waitFor`, `step`, and
   client functions that run on one player's client.
 - Locators: `getByText`, `getByRole`, `getByTestId`, `getByName`, Roblox selectors, `nth`,

@@ -55,6 +55,24 @@ local carol = session:addClients(1)[1] -- waits until Carol has joined and her h
 carol:leave()                           -- disconnects her and waits until the server sees it
 ```
 
+### Server-only sessions
+
+A spec with `clients = 0` runs the server alone, in a Studio **Run** session: the game's server
+scripts and the engine, with no player windows to open, so it starts in a few seconds. Use it for
+integration tests of services that need no player, such as a round timer, a DataStore wrapper
+or a matchmaking queue. `session.clients` is empty and `addClients` is refused.
+
+```luau
+return Playthrough.spec({ clients = 0 }, function()
+	test("a round ends after its time", function(session)
+		RoundService.start()
+		session:waitFor(function()
+			return RoundService.state() == "ended"
+		end, { timeout = 10 })
+	end)
+end)
+```
+
 ## Finding elements
 
 Prefer what a player sees: text and role. A test written that way breaks only when the player's

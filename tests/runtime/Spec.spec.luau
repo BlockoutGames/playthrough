@@ -12,11 +12,12 @@ return Playthrough.spec(function()
 		expect(bodyOnly.kind).toBe("PlaythroughSpec")
 	end)
 
-	test("clients must be a whole number from 1 to 8", function()
-		for _, bad in { 0, 9, 1.5 } do
+	test("clients must be a whole number from 0 to 8", function()
+		expect(Spec.define({ clients = 0 }, function() end).options.clients).toBe(0)
+		for _, bad in { -1, 9, 1.5 } do
 			expect(function()
 				Spec.define({ clients = bad }, function() end)
-			end).toThrow("clients must be a whole number from 1 to 8")
+			end).toThrow("clients must be a whole number from 0 to 8")
 		end
 	end)
 

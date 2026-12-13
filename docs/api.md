@@ -22,7 +22,7 @@ local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough
 
 | Option          | Default | Meaning                                                                       |
 | --------------- | ------- | ----------------------------------------------------------------------------- |
-| `clients`       | `1`     | Players in the session at the start, 1 to 8.                                  |
+| `clients`       | `1`     | Players in the session at the start, 0 to 8. `0` runs the server alone ([Server-only sessions](writing-tests.md#server-only-sessions)). |
 | `timeout`       | `30`    | Seconds each test (and each hook) may take.                                   |
 | `actionTimeout` | `5`     | Seconds an action waits for its element, and a locator assertion retries.     |
 | `failOnErrors`  | `false` | Fail a test when the game logs an error while it runs (Roblox's own are ignored). |

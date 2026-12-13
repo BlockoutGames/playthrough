@@ -54,7 +54,8 @@ end)
 - Each test sets up what it needs; tests in a file share one session, so never rely on an
   earlier test's state. Use `beforeEach` for shared setup.
 - Several players: `Playthrough.spec({ clients = 2 }, ...)`, `session:client(2)`;
-  `session:addClients(n)` for late joiners; `client:leave()`.
+  `session:addClients(n)` for late joiners; `client:leave()`; `clients = 0` for a server-only
+  integration spec.
 - The world: `client:moveTo(part)`, `client:triggerPrompt(prompt)`, `client:clickPart(part)`;
   `SurfaceGui` and `BillboardGui` buttons take the usual locators (they must be in `PlayerGui`).
   To skip a walk, move the character on the server: `client.player.Character:PivotTo(cframe)`.
