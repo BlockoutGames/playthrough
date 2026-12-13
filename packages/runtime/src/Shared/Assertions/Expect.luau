@@ -255,7 +255,7 @@ local valueMatchers: { [string]: Matcher } = {
 		local text = if type(problem) == "table" and problem.message then problem.message else tostring(problem)
 		local pass = not ok and (pattern == nil or string.find(text, pattern, 1, true) ~= nil)
 		return pass,
-			if ok
+			if ok or pattern == nil
 				then "expected the function to throw"
 				else `expected an error containing {string.format("%q", pattern)}, got {string.format("%q", text)}`,
 			`expected the function not to throw, it threw {string.format("%q", text)}`
