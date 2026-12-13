@@ -42,5 +42,7 @@ Before saying a change is done, run `playthrough test`, then `playthrough run` f
 the change touches (`playthrough run <name>`). A change a player can see gets an e2e spec.
 ```
 
-A run opens Studio windows and moves the real mouse, so give an agent a machine (or a
-[self-hosted runner](ci.md)) where that is fine, and one run at a time.
+On Windows a run keeps Studio out of sight ([Studio in the background](cli.md#studio-in-the-background)),
+so an agent can run tests on the machine you are using. On macOS a run opens Studio windows that
+real input disturbs, so give an agent a machine (or a [self-hosted runner](ci.md)) where that is
+fine. Either way, one run at a time.

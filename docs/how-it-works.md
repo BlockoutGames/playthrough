@@ -41,6 +41,15 @@ Each worker writes a boot script and starts Studio once:
 RobloxStudioBeta --task RunScript --localPlaceFile worker-1.rbxl --runScriptFile loop.luau --quitAfterExecution
 ```
 
+On Windows the command goes through a short PowerShell helper (Lune cannot call Win32 itself)
+unless the run is `--headed`: it puts itself in a job object that ends its processes when it
+ends, creates a desktop named `Playthrough` in the user's window station, and starts Studio there
+with `STARTUPINFO.lpDesktop`. Windows draw only on the desktop being shown, and input reaches
+only that one, so nothing on the hidden desktop is seen or takes focus; the player windows
+Studio opens inherit its desktop. Rendering and layout still run: the engine lays out every GUI
+and the tests read that layout, never pixels. The helper exits with Studio's exit code. If it
+cannot make the desktop or start Studio, the run starts Studio visibly and says so.
+
 The boot script runs in Studio's edit session with plugin permissions. It asks the CLI over
 localhost HTTP for a spec file (`studio/host.luau`), requires the spec module to read `clients`,
 then calls `StudioTestService:ExecuteMultiplayerTestAsync(clients, args)`: the same multiplayer
@@ -122,7 +131,8 @@ a missing chunk rather than misread it.
 - **Studio only.** `VirtualInput` and `StudioTestService` exist only in Studio, so tests do not
   run in a live server.
 - **Windows and macOS.** Studio does not run on Linux.
-- **Windows on screen.** Studio opens visible windows for the server and each player, and real
-  input on them interferes with the test.
+- **Windows on screen on macOS.** Background mode is Windows only: on macOS (and with
+  `--headed`) Studio opens visible windows for the server and each player, and real input on
+  them interferes with the test.
 - **Screen GUIs.** Locators search `PlayerGui`. Elements in `SurfaceGui`s and `BillboardGui`s
   in the world are not supported yet; Roblox's own interface can be neither found nor clicked.

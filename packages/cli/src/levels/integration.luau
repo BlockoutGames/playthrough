@@ -103,6 +103,7 @@ function level.run(parsed: args.Parsed, settings: config.Config, picked: common.
 	local retries = args.integer(parsed, "retries", section.retries, 0, 5)
 	local executable = studio.find(args.text(parsed, "studio") or settings.studio.path)
 	local keepLogs = parsed.flags.keep == true or settings.studio.keepLogs
+	studio.headed = parsed.flags.headed == true or settings.studio.headed
 
 	local started = os.clock()
 	print(`Building the integration place from {settings.project}...`)
@@ -185,7 +186,7 @@ function level.run(parsed: args.Parsed, settings: config.Config, picked: common.
 			pcall(fs.removeFile, logFile)
 		end
 		local problem = if outcome.timedOut
-			then `the session stopped during this file: it ran past {limit}s ({level.STARTUP}s to start, plus [integration] timeout per file); the files after it run in a new session`
+			then `the session stopped during this file: it ran past {limit}s ({level.STARTUP}s to start, plus [integration] timeout per file); the files after it run in a new session{studio.timeoutHint()}`
 			else `Studio exited (code {outcome.code}) during this file; the files after it run in a new session. Run with --keep and read {logFile}`
 		local read = level.read(requested, boot.results(outcome.log), problem)
 		-- The session's phases are shared by its files, so they go on the first one only.

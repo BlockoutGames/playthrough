@@ -108,8 +108,9 @@ playthrough test      # unit specs in Lune, then integration and end-to-end spec
 playthrough run       # only the end-to-end specs
 ```
 
-Studio's windows open while the tests run. Leave them alone until it finishes: a real mouse on a
-test window moves the same pointer the test uses.
+On Windows, Studio and its player windows run out of sight on a desktop of their own, so you can
+keep working; `--headed` shows them. On macOS they open on screen: leave them alone until the run
+finishes, as a real mouse on a test window moves the same pointer the test uses.
 
 → **[Getting started](docs/getting-started.md)** walks through a first test in ten minutes.
 

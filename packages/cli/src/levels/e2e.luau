@@ -36,6 +36,7 @@ function level.run(parsed: args.Parsed, settings: config.Config, picked: common.
 	local grep = args.text(parsed, "grep")
 	local executable = studio.find(args.text(parsed, "studio") or settings.studio.path)
 	local keepLogs = parsed.flags.keep == true or settings.studio.keepLogs
+	studio.headed = parsed.flags.headed == true or settings.studio.headed
 
 	local started = os.clock()
 	print(`Building the test place from {settings.project}...`)
@@ -127,7 +128,7 @@ function level.run(parsed: args.Parsed, settings: config.Config, picked: common.
 				seconds = os.clock() - fileStarted,
 				logs = {},
 				error = if outcome.timedOut
-					then `timed out after {timeout}s (raise [run] timeout in playthrough.toml, or --timeout)`
+					then `timed out after {timeout}s (raise [run] timeout in playthrough.toml, or --timeout){studio.timeoutHint()}`
 					else `Studio exited (code {outcome.code}) without a result; run with --keep and read the Studio log in {place.WORK}`,
 			}
 		result.file = spec.file

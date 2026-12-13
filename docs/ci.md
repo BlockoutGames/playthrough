@@ -154,8 +154,11 @@ The kit's [README](../packages/git/runner/README.md#remove) has every option.
    where Studio has no desktop and hangs.
 5. **Install [Rokit](https://github.com/rojo-rbx/rokit)** for that user, so jobs can
    `rokit install` the project's tools.
-6. **Leave the machine alone.** Turn off sleep and the screen saver's lock. Nobody should use its
-   mouse while jobs run: tests move the real pointer.
+6. **Leave the machine alone.** Turn off sleep and the screen saver's lock. On Windows, Studio
+   runs on a hidden desktop of the runner's session ([Studio in the background](cli.md#studio-in-the-background)),
+   so the session must still be signed in, but nobody using the machine disturbs a run. With
+   `--headed`, and on macOS, nobody should use its mouse while jobs run: real input reaches the
+   test windows.
 
 ## A workflow
 

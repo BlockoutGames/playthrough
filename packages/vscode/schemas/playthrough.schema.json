@@ -301,6 +301,11 @@
 			"additionalProperties": false,
 			"description": "Roblox Studio, for the integration and end-to-end levels.",
 			"properties": {
+				"headed": {
+					"default": false,
+					"description": "Show the windows of Studio and its test players (as --headed). false: on Windows they run on a desktop of their own, out of sight and never taking focus; macOS always shows them.",
+					"type": "boolean"
+				},
 				"keepLogs": {
 					"default": false,
 					"description": "Keep the Studio logs in .playthrough/work/ (as --keep).",

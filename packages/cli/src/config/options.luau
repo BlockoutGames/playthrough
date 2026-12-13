@@ -257,6 +257,12 @@ options.SECTIONS = {
 				default = false,
 				description = "Keep the Studio logs in .playthrough/work/ (as --keep).",
 			},
+			{
+				key = "headed",
+				kind = "boolean",
+				default = false,
+				description = "Show the windows of Studio and its test players (as --headed). false: on Windows they run on a desktop of their own, out of sight and never taking focus; macOS always shows them.",
+			},
 		},
 	},
 	{

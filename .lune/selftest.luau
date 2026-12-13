@@ -3,8 +3,9 @@
 --
 -- Builds the executable and runs `playthrough test` against the demo game in fixtures/demo:
 -- Playthrough's own integration and end-to-end test. Needs Roblox Studio installed and signed
--- in; Studio's windows open while it runs, and real mouse or keyboard input on them can disturb
--- a test. Fails unless each level passed exactly the tests the demo has.
+-- in. On Windows Studio runs out of sight; with `-- --headed` (and on macOS) its windows open, and
+-- real mouse or keyboard input on them can disturb a test. Fails unless each level passed exactly
+-- the tests the demo has.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")

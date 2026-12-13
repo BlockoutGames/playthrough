@@ -38,6 +38,7 @@ return {
 		"studio",
 		"config",
 		"keep",
+		"headed",
 		"coverage",
 		"no-coverage",
 		"trace",

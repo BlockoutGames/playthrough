@@ -65,6 +65,10 @@ args.OPTIONS = {
 		description = "Write the report here (default .playthrough, or report in playthrough.toml)",
 	},
 	{ name = "keep", description = "Keep the Studio logs in .playthrough/work/" },
+	{
+		name = "headed",
+		description = "Show the windows of Studio and its test players (Windows runs them out of sight)",
+	},
 	{ name = "port", value = "n", description = "The port serve listens on, on localhost (default 34873)" },
 	{ name = "runner", description = "Also check this machine as a CI runner for Studio (doctor)" },
 	{ name = "help", description = "Show the help" },

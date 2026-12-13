@@ -156,16 +156,21 @@ function World.triggerPrompt(prompt: ProximityPrompt, timeout: number)
 	local connection = prompt.Triggered:Connect(function()
 		triggered = true
 	end)
-	prompt:InputHoldBegin()
-	local holdUntil = os.clock() + prompt.HoldDuration
-	while os.clock() < holdUntil do
-		Input.frame()
-	end
-	prompt:InputHoldEnd()
+	-- A hold only counts once Roblox shows the prompt, which can be a moment after the character
+	-- is in range: hold again each second until it triggers.
 	local waitUntil = os.clock() + TRIGGER_WAIT
-	while not triggered and os.clock() < waitUntil do
-		Input.frame()
-	end
+	repeat
+		prompt:InputHoldBegin()
+		local holdUntil = os.clock() + prompt.HoldDuration
+		while os.clock() < holdUntil do
+			Input.frame()
+		end
+		prompt:InputHoldEnd()
+		local retryAt = os.clock() + 1
+		while not triggered and os.clock() < math.min(retryAt, waitUntil) do
+			Input.frame()
+		end
+	until triggered or os.clock() >= waitUntil
 	connection:Disconnect()
 	if not triggered then
 		error(

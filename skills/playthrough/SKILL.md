@@ -23,8 +23,9 @@ playthrough doctor                   # what is missing (Studio, Rojo, project, r
 ```
 
 Exit code 0: passed. 1: a test failed or a file did not run. 2: the run could not start (read
-the message; `playthrough doctor` says why). A run opens Studio windows and moves the real
-mouse: do not start two runs at once on one machine.
+the message; `playthrough doctor` says why). On Windows Studio runs out of sight (`--headed`
+shows it); on macOS its windows open on screen. Either way, do not start two runs at once on one
+machine: ending one Studio's test session ends every other's.
 
 ## Writing an end-to-end spec
 

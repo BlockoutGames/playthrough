@@ -116,6 +116,7 @@ Roblox Studio, for the integration and end-to-end levels.
 | `workers` | `1` | Studio instances run side by side for integration sessions. End-to-end files run one at a time on a machine: Studio ends every Studio's multiplayer test when one ends. Environment: `PLAYTHROUGH_STUDIO_WORKERS`. |
 | `reuse` | `true` | Keep each worker's Studio open from one end-to-end spec file to the next (each file still gets a fresh test session). false: launch Studio for every file. Environment: `PLAYTHROUGH_STUDIO_REUSE`. |
 | `keepLogs` | `false` | Keep the Studio logs in .playthrough/work/ (as --keep). Environment: `PLAYTHROUGH_STUDIO_KEEP_LOGS`. |
+| `headed` | `false` | Show the windows of Studio and its test players (as --headed). false: on Windows they run on a desktop of their own, out of sight and never taking focus; macOS always shows them. Environment: `PLAYTHROUGH_STUDIO_HEADED`. |
 
 ### `[coverage]`
 

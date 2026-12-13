@@ -1,9 +1,10 @@
 --!strict
 -- Finds Roblox Studio and runs one spec file in it: `--task RunScript` opens the test place,
--- runs the boot script and quits. Studio's window and the test clients' windows are visible
--- while it runs. A run past its timeout is stopped with its whole process tree (the clients
--- are child processes), found by the test place's path in its command line, so no other
--- Studio window is touched.
+-- runs the boot script and quits. On Windows Studio runs on a desktop of its own (see HELPER),
+-- so neither its window nor the test clients' windows show or take focus; --headed or
+-- [studio] headed shows them, as macOS always does. A run past its timeout is stopped with its
+-- whole process tree (the clients are child processes), found by the test place's path in its
+-- command line, so no other Studio window is touched.
 --
 -- The result comes back through Studio's own session log: current Studio builds accept
 -- --outputFile but do not write it, while every print of the RunScript session lands in the
@@ -133,13 +134,168 @@ export type Launched = {
 	child: any,
 }
 
+-- Show Studio's windows (--headed or [studio] headed); the levels set it. Off Windows they
+-- always show.
+studio.headed = false
+
+-- Seconds the helper may take to start Studio on its desktop before the launch shows Studio instead.
+studio.HELPER_TIMEOUT = 30
+
+-- Runs in Windows PowerShell (Lune cannot call Win32 itself). It joins a job object that ends
+-- its processes when the helper ends, so Studio and the clients it starts go with the helper
+-- even when the CLI is stopped; makes the desktop "Playthrough" in the user's own window
+-- station (as Sysinternals Desktops does; nothing is ever shown on it); starts Studio there,
+-- whose clients inherit it; prints "started"; and exits with Studio's exit code.
+local HELPER = [==[
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class PlaythroughDesktop {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct STARTUPINFO {
+        public int cb; public string lpReserved, lpDesktop, lpTitle;
+        public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+        public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct JOB_LIMITS {
+        public long PerProcessUserTimeLimit, PerJobUserTimeLimit; public int LimitFlags;
+        public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize; public int ActiveProcessLimit;
+        public UIntPtr Affinity; public int PriorityClass, SchedulingClass;
+        public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount, ReadTransferCount, WriteTransferCount, OtherTransferCount;
+        public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
+    }
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr attributes);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool CreateProcess(string application, System.Text.StringBuilder command, IntPtr processAttributes,
+        IntPtr threadAttributes, bool inherit, uint flags, IntPtr environment, string folder, ref STARTUPINFO startup,
+        out PROCESS_INFORMATION information);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref JOB_LIMITS info, int length);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+    [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
+    static IntPtr process;
+    public static void Start(string desktop, string command) {
+        IntPtr job = CreateJobObject(IntPtr.Zero, null);
+        JOB_LIMITS limits = new JOB_LIMITS();
+        limits.LimitFlags = 0x2000 | 0x800; // kill on job close, breakaway ok
+        if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits))
+            || !AssignProcessToJobObject(job, GetCurrentProcess()))
+            throw new System.ComponentModel.Win32Exception();
+        if (CreateDesktop(desktop, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero) == IntPtr.Zero)
+            throw new System.ComponentModel.Win32Exception();
+        STARTUPINFO startup = new STARTUPINFO();
+        startup.cb = Marshal.SizeOf(startup);
+        startup.lpDesktop = "WinSta0\\" + desktop;
+        PROCESS_INFORMATION information;
+        if (!CreateProcess(null, new System.Text.StringBuilder(command), IntPtr.Zero, IntPtr.Zero, false, 0,
+            IntPtr.Zero, null, ref startup, out information))
+            throw new System.ComponentModel.Win32Exception();
+        process = information.hProcess;
+    }
+    public static bool Exited(uint milliseconds) { return WaitForSingleObject(process, milliseconds) == 0; }
+    public static int Code() { uint code; GetExitCodeProcess(process, out code); return (int)code; }
+}
+'@
+[PlaythroughDesktop]::Start('Playthrough', $env:PLAYTHROUGH_DESKTOP_COMMAND)
+[Console]::Out.WriteLine('started')
+# Waits in steps, so Ctrl+C can still end the helper (and with it Studio).
+while (-not [PlaythroughDesktop]::Exited(500)) { }
+exit [PlaythroughDesktop]::Code()
+]==]
+
+-- One argument as Windows programs read it back (CommandLineToArgvW): quoted when it holds a
+-- space or a quote, with the backslashes before a quote doubled.
+local function quote(argument: string): string
+	if argument ~= "" and not string.find(argument, '[%s"]') then
+		return argument
+	end
+	local escaped = string.gsub(argument, '(\\*)"', function(slashes: string): string
+		return slashes .. slashes .. '\\"'
+	end)
+	escaped = string.gsub(escaped, "(\\*)$", "%1%1")
+	return `"{escaped}"`
+end
+
+-- The command line that runs `executable` with `arguments`.
+function studio.commandLine(executable: string, arguments: { string }): string
+	local parts = { quote(executable) }
+	for _, argument in arguments do
+		table.insert(parts, quote(argument))
+	end
+	return table.concat(parts, " ")
+end
+
+-- Whether Studio's windows show: on request, and always off Windows.
+function studio.showsWindows(headed: boolean, system: string): boolean
+	return headed or system ~= "windows"
+end
+
+-- Added to a timeout's message: a dialog Studio shows out of sight (a sign-in, an update) holds
+-- the run up unseen.
+function studio.timeoutHint(): string
+	return if studio.showsWindows(studio.headed, process.os)
+		then ""
+		else "; Studio ran out of sight: run with --headed to see a dialog that held it up"
+end
+
+-- Starts Studio through HELPER, on its own desktop. Returns the helper, whose exit code is
+-- Studio's, or nil and why it could not.
+local function startHidden(executable: string, arguments: { string }): (any?, string)
+	local ok, child = pcall(process.create, "powershell", {
+		"-NoProfile",
+		"-NonInteractive",
+		"-Command",
+		"iex $env:PLAYTHROUGH_DESKTOP_HELPER",
+	}, {
+		env = {
+			PLAYTHROUGH_DESKTOP_HELPER = HELPER,
+			PLAYTHROUGH_DESKTOP_COMMAND = studio.commandLine(executable, arguments),
+		},
+	})
+	if not ok then
+		return nil, string.match(tostring(child), "[^\r\n]+") or "PowerShell did not start"
+	end
+	local said, reading = "", true
+	task.spawn(function()
+		while not string.find(said, "started", 1, true) do
+			local chunk = child.stdout:read()
+			if not chunk then
+				break
+			end
+			said ..= chunk
+		end
+		reading = false
+	end)
+	local deadline = os.clock() + studio.HELPER_TIMEOUT
+	while reading and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if string.find(said, "started", 1, true) then
+		return child, ""
+	end
+	pcall(child.kill, child)
+	local _, problem = pcall(child.stderr.readToEnd, child.stderr)
+	local line = string.match(tostring(problem), "[^\r\n]+")
+	return nil, line or `no answer in {studio.HELPER_TIMEOUT}s`
+end
+
 -- Starts Studio on `placeFile` with `bootFile`, writing its log to `logFile`, without waiting.
 function studio.launch(executable: string, placeFile: string, bootFile: string, logFile: string): Launched
 	if fs.isFile(logFile) then
 		fs.removeFile(logFile)
 	end
 	local launchedAt = datetime.now().unixTimestampMillis
-	local child = process.create(executable, {
+	local arguments = {
 		"--task",
 		"RunScript",
 		"--localPlaceFile",
@@ -149,7 +305,17 @@ function studio.launch(executable: string, placeFile: string, bootFile: string, 
 		"--outputFile",
 		paths.native(logFile),
 		"--quitAfterExecution",
-	})
+	}
+	local child: any = nil
+	if not studio.showsWindows(studio.headed, process.os) then
+		local problem
+		child, problem = startHidden(executable, arguments)
+		if not child then
+			studio.headed = true -- for the rest of the run: one note, not one per launch
+			print(`  Studio could not start in the background ({problem}); its windows show for this run`)
+		end
+	end
+	child = child or process.create(executable, arguments)
 	local launched: Launched = {
 		finished = false,
 		code = 0,

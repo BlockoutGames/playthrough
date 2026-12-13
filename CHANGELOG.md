@@ -96,6 +96,10 @@ Every notable change to Playthrough. The format follows
 - A runner kit for CI: `packages/git/runner/setup.ps1` turns a Windows machine into a self-hosted Studio
   runner (Rokit, the GitHub runner in the user's session at log on, no sleep or lock), and
   `playthrough doctor --runner` checks a runner from inside a job.
+- Studio runs in the background on Windows: Studio and its player windows start on a desktop of
+  their own, so they never show or take focus, and end with the run. `--headed`, `[studio] headed`
+  or `PLAYTHROUGH_STUDIO_HEADED` shows them; a machine where the desktop cannot be made shows them
+  with a note.
 - The Studio plugin and `playthrough serve`: a Playthrough panel that runs spec files in the
   open Studio against the game as it is, showing each test's result there and in the terminal.
   Releases attach `Playthrough.rbxm`.

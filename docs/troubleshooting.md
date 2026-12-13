@@ -59,8 +59,9 @@ start.
 
 ## Clicks sometimes do nothing
 
-- **Something used the mouse.** Real input on a test window moves the same pointer. Leave the
-  machine alone while tests run.
+- **Something used the mouse.** With `--headed`, and on macOS, real input on a test window
+  moves the same pointer. Leave the machine alone while tests run, or run without `--headed` on
+  Windows.
 - **The game ignores fast input.** A debounce or a cooldown in the game can swallow a second
   click made right after the first. Assert the result of the first before the second.
 

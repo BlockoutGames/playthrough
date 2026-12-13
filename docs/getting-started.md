@@ -105,8 +105,10 @@ A few things to notice:
 playthrough run
 ```
 
-Studio opens, starts a test session with one player, runs the test and closes. **Leave the
-windows alone while it runs**: your mouse on a test window is the same pointer the test moves.
+Studio opens, starts a test session with one player, runs the test and closes. On Windows all of
+it happens out of sight, on a desktop of its own; add `--headed` to watch. On macOS the windows
+show: **leave them alone while it runs**, as your mouse on a test window is the same pointer the
+test moves.
 
 ```text
 Building the test place from default.project.json...

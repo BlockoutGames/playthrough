@@ -53,7 +53,24 @@ playthrough run --junit results.xml --json results.json
 | `--report <folder>` | `report` in the config, or `.playthrough` | Where the [HTML report](report.md) is written. |
 | `--coverage`, `--no-coverage` | `[coverage] enabled`, or off | Measure [coverage](coverage.md), or don't. |
 | `--keep`           |                               | Keep the boot scripts and Studio logs in `.playthrough/work/`. |
+| `--headed`         | `[studio] headed`, or off     | Show the windows of Studio and its players. Without it, Windows runs them out of sight ([Studio in the background](#studio-in-the-background)). |
 | `--update-snapshots` |                             | Rewrite snapshots that do not match, and remove those of tests that are gone ([Snapshots](#snapshots)). |
+
+### Studio in the background
+
+On Windows, Studio runs on a desktop of its own, made for the run in your sign-in session (as
+Sysinternals Desktops does): neither Studio nor the player windows it opens ever show, take
+focus or get your mouse and keyboard, so you can keep working while tests run. The tests do not
+need a visible screen: clicks and typing go through Roblox's virtual input, sizes and positions
+come from the engine's layout, and screens are outlines of the GUI tree, not pixels. The
+processes end with the run, even when it is stopped with Ctrl+C. One thing is still shared with
+a Studio of your own: ending a multiplayer test ends the test in every Studio on the machine, so
+a run and your own play test can still stop each other.
+
+`--headed` (or `[studio] headed = true`, or `PLAYTHROUGH_STUDIO_HEADED=true`) shows the windows,
+to watch a test or to see a Studio dialog that holds up a run. When the background desktop
+cannot be made or Studio cannot start on it, the run says why and shows the windows instead.
+macOS always shows them.
 
 Each worker needs its own Studio window and memory (about 1 to 2 GB per session with its
 players). End-to-end files run one worker at a time whatever `--workers` says: when a
