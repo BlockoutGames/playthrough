@@ -148,7 +148,7 @@ local index = 1
 while index <= #process.args do
 	if process.args[index] == "--target" then
 		index += 1
-		table.insert(targets, assert(process.args[index], "--target needs a value"))
+		table.insert(targets, (assert(process.args[index], "--target needs a value")))
 	end
 	index += 1
 end
