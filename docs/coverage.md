@@ -8,17 +8,17 @@ playthrough run --coverage     # end-to-end specs in Studio: the server and ever
 ```
 
 After the test report, the terminal shows each file's line coverage, how many of its functions
-were called at least once, and the lines that never ran:
+were called at least once, how many branches were taken, and the lines that never ran:
 
 ```text
 Coverage
-  File                          Lines  Functions  Missed
-  --------------------------------------------------------------------
-  src/client/Shop.client.luau   92.3%        7/8  41-44
-  src/server/Shop.server.luau  100.0%        5/5
-  src/shared/Price.luau         71.4%        3/4  18, 30-31
-  --------------------------------------------------------------------
-  All files                     90.1%      15/17  164/182 lines
+  File                          Lines  Functions   Branches  Missed
+  -------------------------------------------------------------------------------
+  src/client/Shop.client.luau   92.3%        7/8      11/14  41-44
+  src/server/Shop.server.luau  100.0%        5/5        6/6
+  src/shared/Price.luau         71.4%        3/4        2/5  18, 30-31
+  -------------------------------------------------------------------------------
+  All files                     90.1%      15/17      19/25  164/182 lines
 ```
 
 and writes two files to `coverage/`:
@@ -38,6 +38,11 @@ A **line** is covered when a statement on it ran at least once. Lines with no st
 lines, comments, `end`, type declarations) are not counted either way. A `local function` or
 `function M.name()` line counts when the function is defined, usually when the module loads;
 the statements inside it count only when it is called.
+
+A **branch** is one arm of an `if` statement: the `then` block, each `elseif`, and the `else`.
+An `if` with no `else` still has two branches, so a check that was never false shows as a branch
+not taken even when every line ran. In `lcov.info` (`BRDA`) a branch of an `if` that never ran
+reads `-`. The two sides of `and`/`or` and of an if-expression are not counted yet.
 
 ## Thresholds
 

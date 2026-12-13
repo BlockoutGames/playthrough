@@ -18,9 +18,12 @@ export type FileSummary = {
 	missed: { number },
 	functions: { FunctionSummary },
 	functionsCovered: number,
+	branches: { BranchSummary },
+	branchesCovered: number,
 }
 
 export type FunctionSummary = { name: string, line: number, calls: number }
+export type BranchSummary = { line: number, block: number, arm: number, taken: number }
 
 export type Summary = {
 	files: { FileSummary },
@@ -29,10 +32,14 @@ export type Summary = {
 	percent: number,
 	functionsCovered: number,
 	functionsTotal: number,
+	branchesCovered: number,
+	branchesTotal: number,
 }
 
 -- A file's functions as instrument.apply lists them: function k counts its calls at key -k.
 export type Functions = { [string]: { { name: string, line: number } } }
+-- A file's `if` arms as instrument.apply lists them: branch k counts at key -(#functions + k).
+export type Branches = { [string]: { { line: number, block: number, arm: number } } }
 
 -- Spec files and installed packages are never measured.
 local function excluded(file: string): boolean
@@ -80,11 +87,13 @@ end
 function summary.build(
 	instrumented: { [string]: { number } },
 	coverage: Protocol.Coverage,
-	functions: Functions?
+	functions: Functions?,
+	branches: Branches?
 ): Summary
 	local files = {}
 	local covered, total = 0, 0
 	local functionsCovered, functionsTotal = 0, 0
+	local branchesCovered, branchesTotal = 0, 0
 	for file, lines in instrumented do
 		local hits = coverage[file] or {}
 		local missed = {}
@@ -105,6 +114,18 @@ function summary.build(
 		end
 		functionsCovered += fileCalled
 		functionsTotal += #called
+		local arms = {}
+		local fileTaken = 0
+		local ifs: { { line: number, block: number, arm: number } } = if branches then branches[file] or {} else {}
+		for index, entry in ifs do
+			local taken = hits[-(#listed + index)] or 0
+			table.insert(arms, { line = entry.line, block = entry.block, arm = entry.arm, taken = taken })
+			if taken > 0 then
+				fileTaken += 1
+			end
+		end
+		branchesCovered += fileTaken
+		branchesTotal += #arms
 		local fileCovered = #lines - #missed
 		table.insert(files, {
 			file = file,
@@ -116,6 +137,8 @@ function summary.build(
 			missed = missed,
 			functions = called,
 			functionsCovered = fileCalled,
+			branches = arms,
+			branchesCovered = fileTaken,
 		})
 		covered += fileCovered
 		total += #lines
@@ -130,6 +153,8 @@ function summary.build(
 		percent = if total == 0 then 100 else covered / total * 100,
 		functionsCovered = functionsCovered,
 		functionsTotal = functionsTotal,
+		branchesCovered = branchesCovered,
+		branchesTotal = branchesTotal,
 	}
 end
 
@@ -171,8 +196,11 @@ function summary.markdown(result: Summary, limit: number?): string
 	local functions = if result.functionsTotal > 0
 		then `, {result.functionsCovered}/{result.functionsTotal} functions`
 		else ""
+	local branches = if result.branchesTotal > 0
+		then `, {result.branchesCovered}/{result.branchesTotal} branches`
+		else ""
 	local lines = {
-		`#### Coverage: {string.format("%.1f", result.percent)}% ({result.covered}/{result.total} lines{functions})`,
+		`#### Coverage: {string.format("%.1f", result.percent)}% ({result.covered}/{result.total} lines{functions}{branches})`,
 	}
 	local partial = {}
 	for _, file in result.files do
@@ -201,20 +229,21 @@ function summary.markdown(result: Summary, limit: number?): string
 	return table.concat(lines, "\n") .. "\n"
 end
 
--- "3/4", right-aligned under the Functions heading.
+-- "3/4", right-aligned under the Functions and Branches headings.
 local function ratio(covered: number, total: number): string
 	return string.format("%9s", `{covered}/{total}`)
 end
 
--- The terminal table: each file's line coverage, functions called, and the lines it missed.
+-- The terminal table: each file's line coverage, functions called, branches taken, and the lines
+-- it missed.
 function summary.table(result: Summary): string
 	local width = #"All files"
 	for _, file in result.files do
 		width = math.max(width, #file.file)
 	end
 	local lines = {
-		`  {"File"}{string.rep(" ", width - 4)}   Lines  Functions  Missed`,
-		`  {string.rep("-", width + 41)}`,
+		`  {"File"}{string.rep(" ", width - 4)}   Lines  Functions   Branches  Missed`,
+		`  {string.rep("-", width + 52)}`,
 	}
 	for _, file in result.files do
 		local missed = summary.ranges(file.missed, file.lines)
@@ -226,16 +255,16 @@ function summary.table(result: Summary): string
 			`  {file.file}{string.rep(" ", width - #file.file)}  {string.format("%6s", percent(file.percent))}  {ratio(
 				file.functionsCovered,
 				#file.functions
-			)}  {missed}`
+			)}  {ratio(file.branchesCovered, #file.branches)}  {missed}`
 		)
 	end
-	table.insert(lines, `  {string.rep("-", width + 41)}`)
+	table.insert(lines, `  {string.rep("-", width + 52)}`)
 	table.insert(
 		lines,
 		`  All files{string.rep(" ", width - 9)}  {string.format("%6s", percent(result.percent))}  {ratio(
 			result.functionsCovered,
 			result.functionsTotal
-		)}  {result.covered}/{result.total} lines`
+		)}  {ratio(result.branchesCovered, result.branchesTotal)}  {result.covered}/{result.total} lines`
 	)
 	return table.concat(lines, "\n")
 end

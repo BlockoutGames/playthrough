@@ -43,4 +43,13 @@ function prepare.functions(prepared: Prepared): summary.Functions
 	return functions
 end
 
+-- The `if` arms of each prepared file, for summary.build.
+function prepare.branches(prepared: Prepared): summary.Branches
+	local branches = {}
+	for file, result in prepared do
+		branches[file] = result.branches
+	end
+	return branches
+end
+
 return prepare

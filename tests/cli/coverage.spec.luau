@@ -168,6 +168,41 @@ return Playthrough.spec(function()
 			expect(result.functions).toEqual({ { name = "g", line = 2 } })
 		end)
 
+		test("counts each arm of an if, empty arms and the implicit else included", function()
+			local source = table.concat({
+				"local function sign(n: number): string", -- 1
+				"\tif n > 0 then return '+' elseif n < 0 then return '-' else return '0' end", -- 2
+				"end", -- 3
+				"local function touch(flag: boolean)", -- 4
+				"\tif flag then end", -- 5
+				"\tif flag then", -- 6
+				"\t\tif not flag then end", -- 7
+				"\tend", -- 8
+				"end", -- 9
+				"sign(1) sign(2) sign(0)", -- 10
+				"touch(true) touch(false)", -- 11
+			}, "\n")
+			local result = instrument.apply(source, "file.luau")
+			expect(#result.functions).toBe(2)
+			expect(result.branches).toEqual({
+				{ line = 2, block = 1, arm = 0 },
+				{ line = 2, block = 1, arm = 1 },
+				{ line = 2, block = 1, arm = 2 },
+				{ line = 5, block = 2, arm = 0 },
+				{ line = 5, block = 2, arm = 1 },
+				{ line = 6, block = 3, arm = 0 },
+				{ line = 7, block = 4, arm = 0 },
+				{ line = 7, block = 4, arm = 1 },
+				{ line = 6, block = 3, arm = 1 },
+			})
+			local hits = run(source)
+			local taken = {}
+			for index = 1, #result.branches do
+				table.insert(taken, hits[-(2 + index)] or 0)
+			end
+			expect(taken).toEqual({ 2, 0, 1, 1, 1, 1, 0, 1, 1 })
+		end)
+
 		test("a traceback still points at the original line", function()
 			local result = instrument.apply("local a = 1\n\nerror('third')", "file.luau")
 			local chunk = luau.load(result.source, { debugName = "=file.luau", environment = { _G = {} } })
@@ -239,6 +274,30 @@ return Playthrough.spec(function()
 			expect(summary.markdown(result)).toContain("1/2 functions")
 			expect(lcov.write(result)).toContain(
 				"FN:1,get:1\nFN:2,<anonymous>:2\nFNDA:3,get:1\nFNDA:0,<anonymous>:2\nFNF:2\nFNH:1\nDA:1,1"
+			)
+		end)
+
+		test("branches taken, in the totals, the table, the summary and lcov", function()
+			local result = summary.build(
+				{ ["src/A.luau"] = { 1, 4 } },
+				{ ["src/A.luau"] = { [1] = 2, [-1] = 1, [-2] = 2 } },
+				{ ["src/A.luau"] = { { name = "f", line = 1 } } },
+				{
+					["src/A.luau"] = {
+						{ line = 1, block = 1, arm = 0 },
+						{ line = 1, block = 1, arm = 1 },
+						{ line = 4, block = 2, arm = 0 },
+						{ line = 4, block = 2, arm = 1 },
+					},
+				}
+			)
+			expect(result.branchesCovered).toBe(1)
+			expect(result.branchesTotal).toBe(4)
+			expect(summary.table(result)).toContain("1/4")
+			expect(summary.markdown(result)).toContain("1/1 functions, 1/4 branches")
+			-- Line 4 never ran: its arms are "-", not 0.
+			expect(lcov.write(result)).toContain(
+				"BRDA:1,1,0,2\nBRDA:1,1,1,0\nBRDA:4,2,0,-\nBRDA:4,2,1,-\nBRF:4\nBRH:1\nDA:1,2"
 			)
 		end)
 

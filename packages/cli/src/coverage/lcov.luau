@@ -1,6 +1,6 @@
 --!strict
 -- The lcov tracefile format (lcov.info): read by Codecov, Coveralls, SonarQube, editors' coverage
--- gutters and `genhtml`. Lines and functions.
+-- gutters and `genhtml`. Lines, functions and branches.
 
 local summary = require("./summary")
 
@@ -24,6 +24,15 @@ function lcov.write(result: summary.Summary): string
 		if #file.functions > 0 then
 			table.insert(out, `FNF:{#file.functions}`)
 			table.insert(out, `FNH:{file.functionsCovered}`)
+		end
+		for _, branch in file.branches do
+			-- "-": the `if` itself never ran, so neither arm had the chance.
+			local ran = (file.hits[branch.line] or 0) > 0
+			table.insert(out, `BRDA:{branch.line},{branch.block},{branch.arm},{if ran then branch.taken else "-"}`)
+		end
+		if #file.branches > 0 then
+			table.insert(out, `BRF:{#file.branches}`)
+			table.insert(out, `BRH:{file.branchesCovered}`)
 		end
 		for _, line in file.lines do
 			table.insert(out, `DA:{line},{file.hits[line] or 0}`)

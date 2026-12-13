@@ -18,7 +18,7 @@ export type Settings = { coverageDir: string, coverageThreshold: number }
 
 -- Reports and returns whether the threshold was met.
 function report.write(prepared: prepare.Prepared, hits: Protocol.Coverage, settings: Settings): boolean
-	local result = summary.build(prepare.lines(prepared), hits, prepare.functions(prepared))
+	local result = summary.build(prepare.lines(prepared), hits, prepare.functions(prepared), prepare.branches(prepared))
 	print("\nCoverage")
 	print(summary.table(result))
 	if not fs.isDir(settings.coverageDir) then

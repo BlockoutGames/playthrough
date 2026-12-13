@@ -12,6 +12,11 @@ local statements = {}
 export type Statement = { start: number, line: number }
 -- A function: its name (or "<anonymous>"), the line it is written on, and where its body starts.
 export type Function = { name: string, line: number, start: number }
+-- One way through an `if` statement (lcov's BRDA): `block` numbers the `if`, `arm` is 0 for
+-- `then`, then each `elseif`, then `else`. An `if` without `else` gets an implicit arm at its
+-- `end`, so "never false" shows. shortcut: if-expressions and `and`/`or` are not branches here;
+-- count them if users ask.
+export type Branch = { line: number, block: number, arm: number, start: number, implicit: boolean }
 
 type Token = lexer.Token
 
@@ -49,13 +54,15 @@ local BLOCK_END = { ["end"] = true, ["else"] = true, ["elseif"] = true, ["until"
 
 local OPENERS = { ["("] = ")", ["{"] = "}", ["["] = "]", ["<"] = ">" }
 
--- Returns the statements of `source` in the order they appear, and its functions in the order
--- their bodies start.
-function statements.find(source: string): ({ Statement }, { Function })
+-- Returns the statements of `source` in the order they appear, its functions in the order their
+-- bodies start, and the arms of its `if` statements.
+function statements.find(source: string): ({ Statement }, { Function }, { Branch })
 	local tokens = lexer.tokenize(source)
 	local position = 1
 	local found: { Statement } = {}
 	local functions: { Function } = {}
+	local branches: { Branch } = {}
+	local blocks = 0
 	local counting = true
 
 	local function peek(offset: number?): Token
@@ -461,19 +468,35 @@ function statements.find(source: string): ({ Statement }, { Function })
 			end
 			functionBody(table.concat(parts), token.line)
 		elseif value == "if" then
+			blocks += 1
+			local id, arms = blocks, 0
+			local function arm(implicit: boolean)
+				if counting then
+					table.insert(
+						branches,
+						{ line = token.line, block = id, arm = arms, start = peek().start, implicit = implicit }
+					)
+				end
+				arms += 1
+			end
 			advance()
 			expression()
 			expect("then")
+			arm(false)
 			block()
 			while is("elseif") do
 				advance()
 				expression()
 				expect("then")
+				arm(false)
 				block()
 			end
 			if is("else") then
 				advance()
+				arm(false)
 				block()
+			else
+				arm(true)
 			end
 			expect("end")
 		elseif value == "while" then
@@ -532,7 +555,7 @@ function statements.find(source: string): ({ Statement }, { Function })
 	if peek().kind ~= "eof" then
 		fail("the end of the file")
 	end
-	return found, functions
+	return found, functions, branches
 end
 
 return statements
