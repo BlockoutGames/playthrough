@@ -1,9 +1,9 @@
 --!strict
 -- Runs the tests a spec collected: picks which run (only, skip, grep), runs each describe
--- block's beforeAll and afterAll around its tests, beforeEach and the test inside one timeout,
--- then afterEach and the test's fixtures' teardown, and records a result per test. Fake timers go
--- back to real time after each test. The same scheduler runs end-to-end specs on the
--- Studio server and unit specs in Lune; what differs (threads, frames, the clock) is injected.
+-- block's beforeAll and afterAll around its tests, the test's fixtures, beforeEach and the test
+-- inside one timeout, then afterEach and the fixtures' teardown, and records a result per test.
+-- Fake timers go back to real time after each test. The same scheduler runs end-to-end specs on
+-- the Studio server and unit specs in Lune; what differs (threads, frames, the clock) is injected.
 -- Pure.
 
 local Expect = require("./Expect")
@@ -39,14 +39,11 @@ export type Options = {
 	onTestEnd: ((case: Spec.TestCase, result: Protocol.TestResult) -> ())?,
 }
 
--- Calls fn, catching an error with its traceback (one caught and raised again by a test's
--- fixtures, Fixtures.call, as it was first caught).
+-- Calls fn, catching an error with its traceback.
 function Runner.protect(fn: () -> ()): (boolean, Caught?)
 	local caught: Caught? = nil
 	local ok = xpcall(fn, function(problem)
-		caught = if type(problem) == "table" and problem.playthroughCaught
-			then problem.playthroughCaught
-			else { problem = problem, trace = debug.traceback(nil, 2) }
+		caught = { problem = problem, trace = debug.traceback(nil, 2) }
 		return nil
 	end)
 	return ok, caught
@@ -210,28 +207,24 @@ function Runner.run(collected: Spec.Collected, options: Options): ({ Protocol.Te
 		-- A test of a test.extend receives its fixtures, with the context showing through.
 		local fixtures = if case.fixtures then Fixtures.new(case.fixtures, context, scheduler) else nil
 		local argument = if fixtures then fixtures.argument else context
-		local function invoke(fn: (argument: any) -> ())
-			if fixtures then
-				fixtures.call(fn)
-			else
-				fn(argument)
-			end
-		end
 		-- Each test gets its own list; the outer one comes back after (a runner can run in a test).
 		local outerSoft = Expect.softFailures
 		Expect.softFailures = {}
 		local ok, caught = Runner.withTimeout(scheduler, function()
+			if fixtures then
+				fixtures.setUp()
+			end
 			for _, scope in chain do
 				for _, hook in scope.beforeEach do
-					invoke(hook)
+					hook(argument)
 				end
 			end
-			invoke(case.fn)
+			case.fn(argument)
 		end, limit)
 		for index = #chain, 1, -1 do
 			for _, hook in chain[index].afterEach do
 				local hookOk, hookCaught = Runner.withTimeout(scheduler, function()
-					invoke(hook)
+					hook(argument)
 				end, limit)
 				if ok and not hookOk then
 					ok, caught = hookOk, hookCaught

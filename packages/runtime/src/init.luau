@@ -35,7 +35,7 @@ Playthrough.spec = Spec.define
 -- test(name, fn), test(name, { timeout = 60 }, fn), test.skip, test.only, test.beforeAll,
 -- test.afterAll, test.beforeEach, test.afterEach. Each test receives the session.
 -- test.extend({ name = function(use, context) ... end }) makes a test whose tests also receive
--- those fixtures, each set up when a test first reads it and torn down after the test.
+-- those fixtures, set up before each test and torn down after it.
 Playthrough.test = Spec.test
 
 -- expect(value) for plain values; expect(locator) for elements, retried until they pass;

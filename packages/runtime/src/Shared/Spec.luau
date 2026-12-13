@@ -29,6 +29,9 @@ export type Hook = (context: any) -> ()
 -- `context` is the test's argument: other fixtures, and the session in an end-to-end spec.
 export type Fixture = (use: (value: any) -> (), context: any) -> ()
 export type Fixtures = { [string]: Fixture }
+-- A test's fixtures in the order they are set up: each extend's after the one it extends, each
+-- extend's own by name.
+export type FixtureList = { { name: string, fixture: Fixture } }
 
 -- A describe block, or the spec file itself (the root). Hooks apply to every test inside.
 export type Scope = {
@@ -49,10 +52,30 @@ export type TestCase = {
 	fn: (context: any) -> (),
 	scope: Scope,
 	line: number?, -- the spec line that declared it, for a test explorer to link to
-	fixtures: Fixtures?, -- set for a test of a test.extend: what its argument can read
+	fixtures: FixtureList?, -- set for a test of a test.extend: what is set up before it
 }
 
 export type Collected = { tests: { TestCase }, root: Scope }
+
+export type Describe = ((name: string, body: () -> ()) -> ()) & {
+	skip: (name: string, body: () -> ()) -> (),
+	only: (name: string, body: () -> ()) -> (),
+}
+
+export type TestFunction =
+	((name: string, fn: (context: any) -> ()) -> ())
+	& ((name: string, options: TestOptions, fn: (context: any) -> ()) -> ())
+	& {
+		skip: (name: string, fn: (context: any) -> ()) -> (),
+		only: (name: string, fn: (context: any) -> ()) -> (),
+		beforeAll: (fn: Hook) -> (),
+		afterAll: (fn: Hook) -> (),
+		beforeEach: (fn: Hook) -> (),
+		afterEach: (fn: Hook) -> (),
+		describe: Describe,
+		-- A test whose tests also get these fixtures, set up before each test.
+		extend: (fixtures: Fixtures) -> TestFunction,
+	}
 
 export type Definition = {
 	kind: "PlaythroughSpec",
@@ -183,7 +206,7 @@ local function declaringLine(): number?
 	return nil
 end
 
-local function register(title: string, options: any, fn: any, fixtures: Fixtures?)
+local function register(title: string, options: any, fn: any, fixtures: FixtureList?)
 	if type(options) == "function" then
 		fn = options
 		options = {}
@@ -244,7 +267,7 @@ local function hook(kind: HookKind): (fn: Hook) -> ()
 	end
 end
 
-local describe = setmetatable({}, {
+local describe: any = setmetatable({}, {
 	__call = function(_, name: string, body: () -> ())
 		group(name, body, {})
 	end,
@@ -261,7 +284,7 @@ end
 -- test(name, fn), test(name, { timeout = 60 }, fn); test.skip, test.only; the four hooks;
 -- test.describe(name, body) with describe.skip and describe.only; test.extend(fixtures), a test
 -- whose tests also receive those fixtures.
-local function testFunction(fixtures: Fixtures?): any
+local function testFunction(fixtures: FixtureList?): TestFunction
 	local made: any = setmetatable({}, {
 		__call = function(_, name: string, options: any, fn: any)
 			register(name, options, fn, fixtures)
@@ -278,19 +301,30 @@ local function testFunction(fixtures: Fixtures?): any
 	made.beforeEach = hook("beforeEach")
 	made.afterEach = hook("afterEach")
 	made.describe = describe
-	function made.extend(more: Fixtures): any
+	function made.extend(more: Fixtures): TestFunction
 		assert(type(more) == "table", "test.extend(fixtures): fixtures is a table of name = function(use, context)")
-		local merged = table.clone(fixtures or {})
+		local names = {}
 		for name, fixture in more do
 			assert(
 				type(name) == "string" and type(fixture) == "function",
 				"test.extend(fixtures): fixtures is a table of name = function(use, context)"
 			)
-			merged[name] = fixture
+			table.insert(names, name)
 		end
-		return testFunction(merged)
+		table.sort(names)
+		-- One given again replaces the old, and is set up with the new ones.
+		local list: FixtureList = {}
+		for _, entry in (fixtures or {}) :: FixtureList do
+			if more[entry.name] == nil then
+				table.insert(list, entry)
+			end
+		end
+		for _, name in names do
+			table.insert(list, { name = name, fixture = more[name] })
+		end
+		return testFunction(list)
 	end
-	return made
+	return made :: TestFunction
 end
 
 local test = testFunction(nil)

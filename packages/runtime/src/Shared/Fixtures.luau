@@ -1,13 +1,12 @@
 --!strict
--- Fixtures (test.extend): values a test receives, set up for it and torn down after it. Each
--- fixture runs on its own thread up to `use(value)` and waits there until the test is over, so
--- the code after `use` is its teardown.
+-- Fixtures (test.extend): values a test receives, set up before it and torn down after it. Every
+-- fixture the test's extend chain declares is set up before its beforeEach hooks, one after
+-- another in the chain's order, each on its own thread up to `use(value)`; it waits there until
+-- the test is over, so the code after `use` is its teardown.
 --
--- A fixture is set up the first time the test, a hook or another fixture reads its name from the
--- argument table, so a test pays only for what it reads. Luau cannot wait inside a table read
--- (__index), so when the fixture has to wait while it sets up (a session command), the read
--- stops whoever made it; that hook, test or fixture waits for the fixture outside the read and
--- starts over. Reading fixtures first, before anything else, keeps that free. Pure.
+-- A fixture reads the ones it needs from its context. One that is set up later in the order is
+-- started right there; it must reach use(value) without waiting, since Luau cannot wait inside a
+-- table read. One that waits (a session command) goes in an earlier extend instead. Pure.
 
 local Expect = require("./Expect")
 local Spec = require("./Spec")
@@ -18,9 +17,7 @@ export type Scheduler = { spawn: (fn: () -> ()) -> thread, step: () -> () }
 
 export type Set = {
 	argument: any, -- what the test receives: the fixtures, and the context's members beside them
-	-- Calls fn(argument), starting it over when it read a fixture that had to wait. A failure is
-	-- raised as { playthroughCaught = { problem, trace } }, for the runner to report as it was.
-	call: (fn: (argument: any) -> ()) -> (),
+	setUp: () -> (), -- sets up every fixture, in order; raises the first that fails
 	teardown: () -> (), -- tears down what was set up, last first; raises the first failure
 }
 
@@ -29,60 +26,40 @@ type Running = {
 	ready: boolean,
 	released: boolean,
 	finished: boolean,
-	value: any,
 	problem: string?,
-	waitingFor: string?, -- the fixture it stopped at, while it waits to start over
+	startedBy: Running?, -- the fixture whose read started it
 }
 
-type Caught = { problem: any, trace: string }
-
-local function describe(caught: Caught): string
-	if Expect.isFailure(caught.problem) then
-		return caught.problem.message
+local function describe(problem: any): string
+	if Expect.isFailure(problem) then
+		return problem.message
 	end
-	return `{tostring(caught.problem)}\n{caught.trace}`
+	return `{tostring(problem)}\n{debug.traceback(nil, 3)}`
+end
+
+local function failure(state: Running): string
+	return `fixture "{state.name}" failed: {state.problem or "it returned without calling use(value)"}`
 end
 
 -- The fixtures of one test. `context` (the session, or nil in a unit spec) shows through the
 -- argument for every name that is not a fixture.
-function Fixtures.new(definitions: Spec.Fixtures, context: any, scheduler: Scheduler): Set
+function Fixtures.new(list: Spec.FixtureList, context: any, scheduler: Scheduler): Set
+	local definitions: { [string]: Spec.Fixture } = {}
+	for _, entry in list do
+		definitions[entry.name] = entry.fixture
+	end
 	local running: { [string]: Running } = {}
 	local owner: { [thread]: Running } = {} -- each fixture's thread
 	local ready: { Running } = {} -- in the order they became ready: a fixture after those it read
 	local argument: any = nil
 
-	-- fn(argument) until it does not stop at a fixture that is setting up: nil, or its error.
-	local function attempt(fn: (argument: any) -> ()): Caught?
-		local me = owner[coroutine.running()]
-		while true do
-			local waiting: string? = nil
-			local caught: Caught? = nil
-			local ok = xpcall(fn, function(problem: any)
-				waiting = if type(problem) == "table" then problem.playthroughFixtureWait else nil
-				caught = if waiting then nil else { problem = problem, trace = debug.traceback(nil, 2) }
-			end, argument)
-			if ok or not waiting then
-				return caught
-			end
-			local state = running[waiting :: string]
-			if me then
-				me.waitingFor = waiting
-			end
-			while not state.ready and not state.finished do
-				scheduler.step()
-			end
-			if me then
-				me.waitingFor = nil
-			end
-		end
-	end
-
-	local function start(name: string)
-		local state: Running = { name = name, ready = false, released = false, finished = false }
+	local function start(name: string, startedBy: Running?): Running
+		local state: Running = { name = name, ready = false, released = false, finished = false, startedBy = startedBy }
 		running[name] = state
 		local function use(value: any)
 			assert(not state.ready, `fixture "{name}" called use() twice`)
-			state.value = value
+			-- A plain field from now on: reading it is a table read, with nothing to wait for.
+			rawset(argument, name, value)
 			state.ready = true
 			table.insert(ready, state)
 			while not state.released do
@@ -91,41 +68,40 @@ function Fixtures.new(definitions: Spec.Fixtures, context: any, scheduler: Sched
 		end
 		scheduler.spawn(function()
 			owner[coroutine.running()] = state
-			local caught = attempt(function(given: any)
-				definitions[name](use, given)
-			end)
-			state.problem = if caught then describe(caught) else nil
+			xpcall(definitions[name], function(problem: any)
+				state.problem = describe(problem)
+			end, use, argument)
 			state.finished = true
 		end)
+		return state
 	end
 
+	-- A fixture read before it is ready: by a fixture setting up, or by one that read nil.
 	local function read(name: string): any
-		if not running[name] then
-			start(name)
-		end
-		local state = running[name]
-		if state.ready then
-			return state.value
-		elseif state.finished then
-			Expect.fail(`fixture "{name}" failed: {state.problem or "it returned without calling use(value)"}`)
-		end
 		local reader = owner[coroutine.running()]
-		local node: Running? = state
-		while node and reader do
-			if node == reader then
-				Expect.fail(
-					if state == reader
-						then `fixture "{name}" depends on itself`
-						else `fixtures "{reader.name}" and "{name}" read each other`
-				)
+		local state = running[name]
+		if state and not state.ready and not state.finished then
+			local node: Running? = reader
+			while node do
+				if node == state then
+					Expect.fail(
+						if reader == state
+							then `fixture "{name}" depends on itself`
+							else `fixtures "{(reader :: Running).name}" and "{name}" read each other`
+					)
+				end
+				node = node.startedBy
 			end
-			node = if node.waitingFor then running[node.waitingFor] else nil
 		end
-		if reader and reader.ready then
-			Expect.fail(`fixture "{reader.name}" read "{name}" after use(value): read it before`)
+		state = state or start(name, reader)
+		if state.ready then
+			return rawget(argument, name)
+		elseif state.finished then
+			Expect.fail(failure(state))
 		end
-		-- It is setting up and has to wait: stop the reader, which waits outside this read.
-		error({ playthroughFixtureWait = name }, 0)
+		return Expect.fail(
+			`fixture "{name}" was read before it was set up, and it waits while it sets up: declare it in an earlier test.extend than the fixtures that read it`
+		)
 	end
 
 	argument = setmetatable({}, {
@@ -146,10 +122,15 @@ function Fixtures.new(definitions: Spec.Fixtures, context: any, scheduler: Sched
 		end,
 	})
 
-	local function call(fn: (argument: any) -> ())
-		local caught = attempt(fn)
-		if caught then
-			error({ playthroughCaught = caught }, 0)
+	local function setUp()
+		for _, entry in list do
+			local state = running[entry.name] or start(entry.name, nil)
+			while not state.ready and not state.finished do
+				scheduler.step()
+			end
+			if not state.ready then
+				Expect.fail(failure(state))
+			end
 		end
 	end
 
@@ -174,7 +155,7 @@ function Fixtures.new(definitions: Spec.Fixtures, context: any, scheduler: Sched
 		end
 	end
 
-	return { argument = argument, call = call, teardown = teardown }
+	return { argument = argument, setUp = setUp, teardown = teardown }
 end
 
 return Fixtures

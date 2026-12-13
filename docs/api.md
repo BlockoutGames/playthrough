@@ -104,40 +104,46 @@ shopTest("buys a sword", function(context)
 end)
 ```
 
+- Every fixture the test's `extend` chain declares is set up before each of its tests, before
+  the `beforeEach` hooks, whether the test reads it or not. A plain `test` sets up none.
 - A test receives one table: its fixtures and, in an end-to-end spec, the session's members
   beside them (`context:client(1)` is `session:client(1)`). Its `beforeEach` and `afterEach`
   hooks receive the same table.
-- A fixture is set up the first time the test, a hook or another fixture reads it, once per
-  test. A test that never reads `shop` never builds one.
-- A fixture reads the fixtures it needs from its own `context`. Teardown goes in reverse: a
-  fixture comes down before the ones it read.
+- Setup may wait, as a session command does: each fixture runs on its own thread until it calls
+  `use`, and the next starts after that.
+- Order: the fixtures of `test.extend` first, then those a later `.extend` adds; within one
+  `extend`, by name. A fixture reads the ones it needs from its own `context`. Teardown goes in
+  reverse: a fixture comes down before the ones it read.
 - `shopTest.extend({ ... })` adds more, and replaces a fixture of the same name. An extended
   test has `skip`, `only`, `describe` and the four hooks, as `test` does.
 - A fixture that fails, or returns without calling `use`, fails the test with its name:
-  `fixture "shop" failed: ...`.
+  `fixture "shop" failed: ...`. So do two fixtures that read each other.
 
-**Fixtures that wait.** Luau cannot wait inside a table read. So when a fixture has to wait while
-it sets up (a session command, `task.wait`), reading it stops the test, hook or fixture that read
-it; that one waits for the fixture to be ready, then starts again from its first line. Read
-fixtures first, before anything else, and starting again repeats nothing:
+A fixture that reads one set up after it starts that one there and then. Luau cannot wait inside a
+table read, so that one must reach `use` without waiting. One that waits goes in an earlier
+`extend`, so it is ready first:
 
 ```luau
-local shopTest = Playthrough.test.extend({
-	shopOpen = function(use, session)
+local playerTest = Playthrough.test.extend({
+	player = function(use, session)
 		local player = session:client(1)
-		player:getByRole("button", { name = "Shop" }):click()
+		player:getByTestId("tutorial-skip"):click()
 		use(player)
-		player:press("Escape")
+	end,
+})
+
+local shopTest = playerTest.extend({
+	shopOpen = function(use, context)
+		context.player:getByRole("button", { name = "Shop" }):click()
+		use(context.player)
+		context.player:press("Escape")
 	end,
 })
 
 shopTest("buys a sword", function(context)
-	local player = context.shopOpen -- first line: nothing before it runs twice
-	player:getByText("Sword"):click()
+	context.shopOpen:getByText("Sword"):click()
 end)
 ```
-
-A fixture that reads another after its `use(value)` fails: read it before.
 
 ## Fake timers
 

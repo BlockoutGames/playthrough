@@ -32,7 +32,7 @@ local function run(body: () -> (), context: any?): { [string]: any }
 end
 
 return Playthrough.spec(function()
-	test("a test reads its fixtures, set up when first read and torn down after it", function()
+	test("every fixture of the test is set up before it and its hooks, and torn down after", function()
 		local calls = {}
 		local results = run(function()
 			local shopTest = Spec.test.extend({
@@ -41,91 +41,95 @@ return Playthrough.spec(function()
 					use({ stock = 3 })
 					table.insert(calls, "shop down")
 				end,
-				unused = function(use)
-					table.insert(calls, "unused up")
+				unread = function(use)
+					table.insert(calls, "unread up")
 					use(true)
+					table.insert(calls, "unread down")
 				end,
 			})
-			shopTest("buys", function(context)
-				table.insert(calls, `test sees {context.shop.stock}`)
-				table.insert(calls, `same value: {context.shop == context.shop}`)
+			shopTest.describe("shop", function()
+				shopTest.beforeEach(function(context)
+					table.insert(calls, `hook sees {context.shop.stock}`)
+				end)
+				shopTest("buys", function(context)
+					table.insert(calls, `test sees {context.shop.stock}`)
+				end)
+			end)
+			Spec.test("plain", function(context)
+				table.insert(calls, `plain gets {context}`)
 			end)
 		end)
-		expect(results["buys"].status).toBe("passed")
-		expect(calls).toEqual({ "shop up", "test sees 3", "same value: true", "shop down" })
+		expect(results["shop › buys"].status).toBe("passed")
+		expect(calls).toEqual({
+			"shop up",
+			"unread up",
+			"hook sees 3",
+			"test sees 3",
+			"unread down",
+			"shop down",
+			"plain gets nil",
+		})
 	end)
 
 	test("teardown runs when the test fails, and a fixture's dependencies come down after it", function()
 		local calls = {}
 		local results = run(function()
-			local shopTest = Spec.test.extend({
+			local withCoins = Spec.test.extend({
 				coins = function(use)
+					-- Setting up may wait, as a session's commands do.
+					task.wait()
 					use(100)
 					table.insert(calls, "coins down")
 				end,
-				shop = function(use, context)
-					-- Setting up may wait, as a session's commands do.
-					task.wait()
-					use({ coins = context.coins })
-					table.insert(calls, "shop down")
+			})
+			local shopTest = withCoins.extend({
+				-- "price" sorts after "account" but is read by it: it starts there.
+				account = function(use, context)
+					use({ coins = context.coins, price = context.price })
+					table.insert(calls, "account down")
+				end,
+				price = function(use)
+					use(25)
+					table.insert(calls, "price down")
 				end,
 			})
 			shopTest("fails", function(context)
-				expect(context.shop.coins).toBe(100)
+				expect(context.account).toEqual({ coins = 100, price = 25 })
 				error("broke")
 			end)
 		end)
 		expect(results["fails"].status).toBe("failed")
 		expect(results["fails"].error).toContain("broke")
-		expect(results["fails"].line).toBe(75) -- the error("broke") line, through the restart
-		expect(calls).toEqual({ "shop down", "coins down" })
+		expect(results["fails"].line).toBe(98)
+		expect(calls).toEqual({ "account down", "price down", "coins down" })
 	end)
 
-	test("a read of a fixture that waits to set up starts the test over once it is ready", function()
-		local starts, setups = 0, 0
+	test("a fixture read before its turn that waits, and fixtures that read each other, are named", function()
 		local results = run(function()
-			local slow = Spec.test.extend({
-				player = function(use)
-					setups += 1
+			local early = Spec.test.extend({
+				account = function(use, context)
+					use(context.slow)
+				end,
+				slow = function(use)
 					task.wait()
-					use("alice")
+					use(1)
 				end,
 			})
-			slow("reads first", function(context)
-				starts += 1
-				expect(context.player).toBe("alice")
-			end)
-		end)
-		expect(results["reads first"].status).toBe("passed")
-		expect(starts).toBe(2)
-		expect(setups).toBe(1)
-	end)
-
-	test("fixtures that read each other, or read one after use, are named", function()
-		local results = run(function()
 			local tangled = Spec.test.extend({
 				left = function(use, context)
-					task.wait()
 					use(context.right)
 				end,
 				right = function(use, context)
-					task.wait()
 					use(context.left)
 				end,
-				late = function(use, context)
-					use(1)
-					local _ = context.left
-				end,
 			})
-			tangled("cycle", function(context)
-				local _ = context.left
-			end)
-			tangled("late", function(context)
-				local _ = context.late
-			end)
+			early("early", function() end)
+			tangled("cycle", function() end)
 		end)
+		expect(results["early"].error).toContain(
+			'fixture "slow" was read before it was set up, and it waits while it sets up: declare it in an earlier test.extend'
+		)
 		expect(results["cycle"].error).toContain('fixtures "right" and "left" read each other')
-		expect(results["late"].error).toContain('fixture "late" read "left" after use(value)')
 	end)
 
 	test("extend chains, and the context shows through with its methods", function()
@@ -164,37 +168,26 @@ return Playthrough.spec(function()
 
 	test("a fixture that fails names itself, in setup and in teardown", function()
 		local results = run(function()
-			local broken = Spec.test.extend({
-				shop = function()
-					error("no stock table")
-				end,
-				lazy = function() end,
-				leaky = function(use)
-					use(1)
-					error("could not close")
-				end,
-				loop = function(use, context)
-					use(context.loop)
-				end,
-			})
-			broken("setup", function(context)
-				local _ = context.shop
+			local function only(name: string, fixture: Spec.Fixture)
+				Spec.test.extend({ [name] = fixture })(name, function() end)
+			end
+			only("shop", function()
+				error("no stock table")
 			end)
-			broken("no use", function(context)
-				local _ = context.lazy
+			only("lazy", function() end)
+			only("leaky", function(use)
+				use(1)
+				error("could not close")
 			end)
-			broken("teardown", function(context)
-				local _ = context.leaky
-			end)
-			broken("cycle", function(context)
-				local _ = context.loop
+			only("loop", function(use, context)
+				use(context.loop)
 			end)
 		end)
-		expect(results["setup"].error).toContain('fixture "shop" failed: ')
-		expect(results["setup"].error).toContain("no stock table")
-		expect(results["no use"].error).toContain('fixture "lazy" failed: it returned without calling use(value)')
-		expect(results["teardown"].error).toContain('fixture "leaky" failed in its teardown: ')
-		expect(results["cycle"].error).toContain('fixture "loop" depends on itself')
+		expect(results["shop"].error).toContain('fixture "shop" failed: ')
+		expect(results["shop"].error).toContain("no stock table")
+		expect(results["lazy"].error).toContain('fixture "lazy" failed: it returned without calling use(value)')
+		expect(results["leaky"].error).toContain('fixture "leaky" failed in its teardown: ')
+		expect(results["loop"].error).toContain('fixture "loop" depends on itself')
 	end)
 
 	test("extend refuses what is not a table of functions", function()

@@ -91,7 +91,7 @@ Every notable change to Playthrough. The format follows
 - Failure reports with the spec line, the player's screen as text, and the game's errors.
 - Roblox's chat window and bar are hidden during tests unless a spec sets `showChat`.
 - Fixtures: `test.extend({ name = function(use, context) ... end })` makes a `test` whose tests
-  receive values set up the first time they are read and torn down after the test, even when it
+  receive values set up before each test (setup may wait) and torn down after it, even when it
   failed. Fixtures read each other, `extend` chains, and a failing fixture is named. In unit and
   end-to-end specs.
 - Snapshots: `expect(value).toMatchSnapshot(hint?)` in Playthrough and Jest-Lua specs, kept
