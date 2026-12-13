@@ -8,6 +8,18 @@ Every notable change to Playthrough. The format follows
 
 ### Added
 
+- Tests generated from the code, as IntelliJ does for JUnit: `playthrough inspect <module>`
+  lists a module's exported functions, methods and constructor with their parameters, types and
+  lines, its types, and which spec tests cover each; `playthrough generate <module>` writes a
+  test for each untested function into its spec (`tests/unit/<path>.spec.luau`), with arguments
+  built from the types, edge cases per parameter type (0, negative, huge and NaN numbers, empty
+  and long strings, empty tables, nil for optional parameters, both booleans, zero Roblox
+  datatypes) and checks that run, with a TODO for each exact value. An existing spec only gains
+  tests. `--json` on both for agents and editors; `--level`, `--member`, `--dry-run`.
+- VS Code: **Go to Test or Create Test** (Ctrl+Shift+T) between a module and its specs, a
+  CodeLens over each exported function ("N tests" or "Generate test"), and completion of whole
+  tests for the untested functions of the module a spec requires.
+
 - The `playthrough` command: `run`, `test`, `init`, `doctor`, `help` and `--version`. `run` builds the
   test place with Rojo, runs each spec file in its own Studio session (`--workers` side by side),
   and reports to the terminal, JUnit XML (`--junit`) and JSON (`--json`).
@@ -174,5 +186,10 @@ Every notable change to Playthrough. The format follows
   `Enum`, `Instance.new` and the other datatypes from Lune's Roblox library, and `script`,
   `game` and `workspace` built as real instances from the sourcemap, so `Instance.new` trees with
   attributes can be parented into the game.
+
+### Fixed
+
+- `expect(fn).toThrow()` with no message, and `.never.toThrow()`, no longer error themselves
+  when `fn` throws.
 
 [Unreleased]: https://github.com/BlockoutGames/playthrough/commits/main

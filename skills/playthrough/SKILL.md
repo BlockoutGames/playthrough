@@ -15,6 +15,8 @@ Folders come from `playthrough.toml` (`specs`, `unit`).
 
 ```bash
 playthrough test                     # unit specs, seconds; run these first
+playthrough inspect src/shared/Shop.luau --json  # functions, types, which are tested
+playthrough generate src/shared/Shop.luau        # write tests for the untested ones
 playthrough run                      # every e2e spec, one Studio session per file
 playthrough run shop --grep "buys"   # files whose path contains "shop", tests whose name contains "buys"
 playthrough run --json results.json  # every result, with each failure's screen, as JSON
@@ -74,6 +76,13 @@ end)
 The full API: https://github.com/BlockoutGames/playthrough/blob/main/docs/api.md
 
 ## Writing a unit spec
+
+Start from the code, not a blank file. `playthrough inspect <module> --json` lists the module's
+functions with their parameter and return types and the tests that already cover each;
+`playthrough generate <module>` writes a test for each untested one into its spec (arguments
+from the types, edge cases, checks that run) and adds to an existing spec without changing it.
+Then replace each TODO with the exact value the behaviour should give, and run the spec. Write
+by hand only what generation cannot know: setup, collaborators, the expected values.
 
 Same `spec`, `test`, `describe`, hooks and `expect`, with no session. Require the module under
 test by relative path (`require("../src/shared/Price")`), or by instance

@@ -13,7 +13,14 @@ export type Parsed = {
 
 -- Every option, with its value's name when it takes one, and the line `playthrough help` shows.
 -- `optional`: the value is only given with `=` (`--only-changed=main`); alone the flag is true.
-export type Option = { name: string, value: string?, optional: boolean?, description: string }
+-- `switchFor`: commands where the option takes no value (`inspect --json` prints JSON).
+export type Option = {
+	name: string,
+	value: string?,
+	optional: boolean?,
+	switchFor: { string }?,
+	description: string,
+}
 
 args.OPTIONS = {
 	{ name = "unit", description = "Run the unit level (with --integration or --e2e, those too)" },
@@ -49,7 +56,19 @@ args.OPTIONS = {
 		description = "Run a failed spec file again up to n times; a test that then passes is flaky",
 	},
 	{ name = "junit", value = "file", description = "Also write a JUnit XML report (for CI)" },
-	{ name = "json", value = "file", description = "Also write the raw results as JSON" },
+	{
+		name = "json",
+		value = "file",
+		switchFor = { "inspect", "generate" },
+		description = "Also write the raw results as JSON (inspect, generate: print JSON, no file)",
+	},
+	{
+		name = "level",
+		value = "level",
+		description = "The level generate writes a spec for: unit (default) or integration",
+	},
+	{ name = "dry-run", description = "Print what generate would write, and write nothing" },
+	{ name = "member", value = "name", description = "Only the tests of this function of the module (generate)" },
 	{ name = "studio", value = "path", description = "Use this RobloxStudioBeta executable" },
 	{ name = "config", value = "file", description = "Read this file instead of playthrough.toml" },
 	{
@@ -78,7 +97,9 @@ args.OPTIONS = {
 local VALUED: { [string]: boolean } = {}
 local SWITCHES: { [string]: boolean } = {}
 local OPTIONAL: { [string]: boolean } = {}
+local SWITCH_FOR: { [string]: { string } } = {}
 for _, option in args.OPTIONS do
+	SWITCH_FOR[option.name] = option.switchFor or {}
 	if option.optional then
 		OPTIONAL[option.name] = true
 	elseif option.value then
@@ -108,7 +129,12 @@ function args.parse(list: { string }): Parsed
 			name = "version"
 		end
 		if name then
-			if OPTIONAL[name] then
+			if SWITCH_FOR[name] and table.find(SWITCH_FOR[name], parsed.command) then
+				if inline ~= nil then
+					error(`--{name} does not take a value here`, 0)
+				end
+				parsed.flags[name] = true
+			elseif OPTIONAL[name] then
 				parsed.flags[name] = if inline ~= nil and inline ~= "" then inline else true
 			elseif VALUED[name] then
 				local value = inline

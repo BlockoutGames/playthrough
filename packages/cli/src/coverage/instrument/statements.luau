@@ -4,14 +4,33 @@
 -- expressions, function bodies, tables, if-expressions, compound assignment, `continue`, and type
 -- annotations, casts and declarations. Types are stepped over and never counted (they do not
 -- run), nor is code inside a `type function` (it runs while the code is checked).
+--
+-- The test generator (generate/inspect.luau) reads modules with it too: each statement's depth
+-- (0 at the file's top, 1 inside one function), and each function's parameters, their type
+-- annotations and its return type, as written.
 
 local lexer = require("./lexer")
 
 local statements = {}
 
-export type Statement = { start: number, line: number }
--- A function: its name (or "<anonymous>"), the line it is written on, and where its body starts.
-export type Function = { name: string, line: number, start: number }
+export type Statement = { start: number, line: number, depth: number }
+-- A parameter: its name ("..." for varargs) and its type annotation's text, if any.
+export type Param = { name: string, type: string? }
+-- A function: its name (or "<anonymous>"), the line it is written on, and where its body starts;
+-- `at` is where it is written (its `function` keyword, or its declaration), `finish` one past
+-- its `end`, `depth` the number of functions around it, `returns` its return type's text and
+-- `returnsValue` whether one of its own `return` statements has a value.
+export type Function = {
+	name: string,
+	line: number,
+	start: number,
+	at: number,
+	finish: number,
+	depth: number,
+	params: { Param },
+	returns: string?,
+	returnsValue: boolean,
+}
 -- One way through a branch (lcov's BRDA); `block` numbers the branch point.
 --   An `if` statement: `arm` is 0 for `then`, then each `elseif`, then `else`. An `if` without
 --   `else` gets an implicit arm at its `end`, so "never false" shows. These count at `start`.
@@ -98,6 +117,7 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 	local blocks = 0
 	local counting = true
 	local lastEnd = 1 -- one past the last character of the token most recently consumed
+	local enclosing: { Function } = {} -- the functions around the current token, innermost last
 
 	local function peek(offset: number?): Token
 		return tokens[math.min(position + (offset or 0), #tokens)]
@@ -230,21 +250,26 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 		end
 	end
 
-	local function functionBody(label: string, line: number)
+	-- A type annotation, stepped over; returns its text.
+	local function typeText(): string
+		local first = peek().start
+		parseType()
+		return string.sub(source, first, lastEnd - 1)
+	end
+
+	local function functionBody(label: string, line: number, at: number)
 		if is("<") then
 			skipBalanced()
 		end
 		expect("(")
+		local params: { Param } = {}
 		while not is(")") do
-			if is("...") then
-				advance()
-			else
-				name()
-			end
+			local param: Param = { name = if is("...") then advance().value else name().value }
 			if is(":") then
 				advance()
-				parseType()
+				param.type = typeText()
 			end
+			table.insert(params, param)
 			if is(",") then
 				advance()
 			elseif not is(")") then
@@ -252,15 +277,30 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 			end
 		end
 		advance()
+		local returns = nil
 		if is(":") then
 			advance()
-			parseType()
+			returns = typeText()
 		end
+		local record: Function = {
+			name = label,
+			line = line,
+			start = peek().start,
+			at = at,
+			finish = 0,
+			depth = #enclosing,
+			params = params,
+			returns = returns,
+			returnsValue = false,
+		}
 		if counting then
-			table.insert(functions, { name = label, line = line, start = peek().start })
+			table.insert(functions, record)
 		end
+		table.insert(enclosing, record)
 		block()
+		table.remove(enclosing)
 		expect("end")
+		record.finish = lastEnd
 	end
 
 	local function tableConstructor()
@@ -357,10 +397,10 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 			attributes()
 			local keyword = peek()
 			expect("function")
-			functionBody("<anonymous>", keyword.line)
+			functionBody("<anonymous>", keyword.line, keyword.start)
 		elseif is("function") then
 			local keyword = advance()
-			functionBody("<anonymous>", keyword.line)
+			functionBody("<anonymous>", keyword.line, keyword.start)
 		elseif is("if") then
 			local keyword = advance()
 			blocks += 1
@@ -442,7 +482,7 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 			local named = name()
 			local was = counting
 			counting = false
-			functionBody(named.value, named.line)
+			functionBody(named.value, named.line, named.start)
 			counting = was
 			return
 		end
@@ -495,7 +535,7 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 			return
 		end
 		if counting then
-			table.insert(found, { start = token.start, line = token.line })
+			table.insert(found, { start = token.start, line = token.line, depth = #enclosing })
 		end
 		local value = token.value
 		if token.kind == "name" and value == "export" and is("type", 1) then
@@ -514,7 +554,7 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 			if is("function") then
 				advance()
 				local named = name()
-				functionBody(named.value, named.line)
+				functionBody(named.value, named.line, token.start)
 			else
 				bindings()
 				if is("=") then
@@ -533,7 +573,7 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 				advance()
 				table.insert(parts, ":" .. name().value)
 			end
-			functionBody(table.concat(parts), token.line)
+			functionBody(table.concat(parts), token.line, token.start)
 		elseif value == "if" then
 			blocks += 1
 			local id, arms = blocks, 0
@@ -598,6 +638,9 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 			local next = peek()
 			local ends = next.kind == "eof" or (next.kind == "keyword" and BLOCK_END[next.value]) or is(";")
 			if not ends then
+				if #enclosing > 0 then
+					enclosing[#enclosing].returnsValue = true
+				end
 				expressionList()
 			end
 		else

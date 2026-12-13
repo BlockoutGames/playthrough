@@ -4,7 +4,17 @@
 
 local serde = require("@lune/serde")
 
-local LISTS = { tests = true, logs = true, steps = true, trace = true, files = true }
+local LISTS = {
+	tests = true,
+	logs = true,
+	steps = true,
+	trace = true,
+	files = true,
+	members = true,
+	params = true,
+	types = true,
+	specs = true,
+}
 
 local json = {}
 
