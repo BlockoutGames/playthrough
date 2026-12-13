@@ -21,6 +21,32 @@ local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough
 | `Playthrough.clientFunction(name, fn)`   | Declares code a test can run on one client with `client:call`. Call it at the top level of the spec module; `name` is unique across the session. |
 | `Playthrough.version`                    | The runtime's version, such as `"0.1.0"`.                             |
 
+### Types
+
+A test's `session` is typed, so luau-lsp completes `session:client(1):getByTestId("x"):click()`
+and, in `--!strict`, marks a misspelled method (`Type 'Locator' does not have key 'clik'`). The
+types are exported for your own helpers:
+
+| Type                         | Is                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| `Playthrough.Session`        | What each test and hook receives ([Session](#session)).                |
+| `Playthrough.ClientHandle`   | A player, `session:client(n)` ([Client](#client)).                     |
+| `Playthrough.Locator`        | Elements on one player's screen ([Locator](#locator)).                 |
+| `Playthrough.RecordedEvent`  | A remote event, as `remoteEvents` and `waitForRemoteEvent` return it.  |
+| `Playthrough.Expectation`    | What `expect(value)` returns.                                          |
+| `Playthrough.Options`        | A spec's options.                                                      |
+
+```luau
+local function openShop(player: Playthrough.ClientHandle): Playthrough.Locator
+	player:getByTestId("open-shop"):click()
+	return player:getByTestId("shop")
+end
+```
+
+A test of `test.extend` receives its fixtures beside the session's members, so its argument is
+untyped. `expect`'s matchers complete, but an unknown one is not an error: custom matchers
+(`expect.extend`) are called by name.
+
 ### Spec options
 
 | Option          | Default | Meaning                                                                       |

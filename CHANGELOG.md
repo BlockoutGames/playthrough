@@ -19,6 +19,17 @@ Every notable change to Playthrough. The format follows
 - VS Code: **Go to Test or Create Test** (Ctrl+Shift+T) between a module and its specs, a
   CodeLens over each exported function ("N tests" or "Generate test"), and completion of whole
   tests for the untested functions of the module a spec requires.
+- Types for end-to-end specs: a test's `session`, `session:client(n)` and locators have real
+  types (`Playthrough.Session`, `ClientHandle`, `Locator`, `RecordedEvent`), so luau-lsp
+  completes them and strict mode marks a misspelled method.
+- End-to-end specs from the survey: `playthrough survey --targets` (with `--json`) gives a locator
+  per button and text box, each remote, prompt and click target as code, and whole tests; VS Code
+  completes e2e specs from it, and the MCP tool `e2e_targets` hands it to agents. `survey --write`
+  also writes `ClickDetectors.e2e.luau` (each part clicked, the server sees the click) and
+  `Tools.e2e.luau` (each tool equipped), and the generated specs pass `--!strict`.
+- The plugin's recorder saves to disk: **Save as spec** has `playthrough serve` write the
+  recording as a new spec in the e2e folder (`POST /api/save-spec`), never over a file and never
+  outside the project.
 
 - The `playthrough` command: `run`, `test`, `init`, `doctor`, `help` and `--version`. `run` builds the
   test place with Rojo, runs each spec file in its own Studio session (`--workers` side by side),

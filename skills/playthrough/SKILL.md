@@ -36,7 +36,9 @@ in a few lines instead of a whole run's output. `last_results` or `list_tests` f
 `run_tests` with `level`, `files` or `grep` to run as little as needed; `get_failure` for one
 failure (error, source lines, screen, game errors); `read_log` to grep a log; `coverage_gaps`
 after a run with `coverage = true`; `flaky_tests` before blaming a test. For a game with no
-specs: `survey_game`, then `generate_survey_specs`, then `run_tests`.
+specs: `survey_game`, then `generate_survey_specs`, then `run_tests`. Before writing an e2e spec
+by hand, `e2e_targets` gives the game's real locators, remotes and prompts as code. `session`,
+client handles and locators are typed: in `--!strict`, a misspelled method is an error.
 
 Exit code 0: passed. 1: a test failed or a file did not run. 2: the run could not start (read
 the message; `playthrough doctor` says why). On Windows Studio runs out of sight (`--headed`
