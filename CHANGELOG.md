@@ -6,6 +6,11 @@ Every notable change to Playthrough. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - Unreleased
+
+The first release.
+
+
 ### Added
 
 - Tests generated from the code, as IntelliJ does for JUnit: `playthrough inspect <module>`
@@ -212,4 +217,5 @@ Every notable change to Playthrough. The format follows
 - `expect(fn).toThrow()` with no message, and `.never.toThrow()`, no longer error themselves
   when `fn` throws.
 
-[Unreleased]: https://github.com/BlockoutGames/playthrough/commits/main
+[Unreleased]: https://github.com/BlockoutGames/playthrough/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/BlockoutGames/playthrough/releases/tag/v0.1.0

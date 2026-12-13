@@ -39,8 +39,9 @@ jobs:
 | Input               | Default  | Meaning                                                      |
 | ------------------- | -------- | ------------------------------------------------------------ |
 | `args`              | `test`   | The command and its options, as on the command line.          |
-| `version`           | `latest` | A release tag such as `v0.2.0`. Pin one for repeatable runs.  |
+| `version`           | (empty)  | A release tag such as `v0.2.0`, or `latest`. Empty: the release matching the action's ref (`@v0` gets the newest `v0.x.y`). |
 | `working-directory` | `.`      | The project folder, where `playthrough.toml` is.              |
+| `token`             | `github.token` | Downloads the release and comments on the pull request. |
 | `coverage-comment`  | `true`   | On a pull request, post the coverage summary as one comment that each run updates. |
 | `coverage-summary`  | `.playthrough/coverage/summary.md` | The summary it posts, relative to `working-directory`. |
 

@@ -21,8 +21,11 @@ inputs:
     description: The command and its options, as on the command line, such as "test --coverage" or "run --workers 2".
     default: test
   version:
-    description: A release tag such as "v0.2.0", or "latest".
-    default: latest
+    description: >-
+      A release tag such as "v0.2.0", or "latest". Empty (the default): the release that matches
+      the action's own ref, so "@v0.2.0" gets v0.2.0 and "@v0" the newest v0.x.y; any other ref
+      (a branch or a commit) gets the latest release.
+    default: ""
   working-directory:
     description: The project folder, where playthrough.toml is.
     default: .
@@ -46,7 +49,25 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token }}
         VERSION: ${{ inputs.version }}
+        ACTION_REF: ${{ github.action_ref }}
       run: |
+        repo=BlockoutGames/playthrough
+        if [ -z "$VERSION" ]; then
+          if [[ "$ACTION_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            VERSION="$ACTION_REF"
+          elif [[ "$ACTION_REF" =~ ^v[0-9]+$ ]]; then
+            # A major tag: the newest full release of that major, never a pre-release such as v1.0.0-rc.1.
+            VERSION=$(gh release list --repo "$repo" --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName' \
+              | grep -E "^$ACTION_REF\.[0-9]+\.[0-9]+$" | sort -V | tail -n 1) || true
+            if [ -z "$VERSION" ]; then
+              echo "::error::Playthrough found no release $ACTION_REF.x.y in $repo for the action's ref $ACTION_REF. Set the version input to a release tag."
+              exit 1
+            fi
+          else
+            VERSION=latest
+          fi
+        fi
+
         case "$RUNNER_OS-$RUNNER_ARCH" in
           Windows-X64) target=windows-x86_64 ;;
           Linux-X64) target=linux-x86_64 ;;
@@ -57,10 +78,13 @@ runs:
         folder="$RUNNER_TEMP/playthrough"
         rm -rf "$folder"
         mkdir -p "$folder/bin"
-        if [ "$VERSION" = "latest" ]; then
-          gh release download --repo BlockoutGames/playthrough --pattern "playthrough-*-$target.zip" --dir "$folder"
-        else
-          gh release download "$VERSION" --repo BlockoutGames/playthrough --pattern "playthrough-*-$target.zip" --dir "$folder"
+        # gh downloads the latest release when no tag is given.
+        tag=()
+        [ "$VERSION" = "latest" ] || tag=("$VERSION")
+        if ! output=$(gh release download "${tag[@]}" --repo "$repo" --pattern "playthrough-*-$target.zip" --dir "$folder" 2>&1); then
+          echo "::error::Playthrough could not download release $VERSION ($target) from $repo: the release may not exist yet, or the token cannot read it."
+          echo "$output"
+          exit 1
         fi
         unzip -o -q "$folder"/playthrough-*-"$target".zip -d "$folder/bin"
         chmod +x "$folder/bin/"* || true

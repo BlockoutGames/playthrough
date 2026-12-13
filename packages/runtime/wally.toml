@@ -8,7 +8,8 @@ realm = "shared"
 registry = "https://github.com/UpliftGames/wally-index"
 homepage = "https://github.com/BlockoutGames/playthrough"
 repository = "https://github.com/BlockoutGames/playthrough"
-# This folder is the package: the runtime, its Rojo project and readme, and the licence the
-# release workflow copies in. The CLI ships as a Rokit tool from GitHub Releases.
+# This folder is the package: the runtime, its Rojo project, readme and licence (a copy of the
+# repository's LICENSE.md, so a local publish ships it too). The CLI ships as a Rokit tool from
+# GitHub Releases.
 
 [dependencies]
