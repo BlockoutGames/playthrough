@@ -2,8 +2,6 @@
 -- playthrough test: the unit specs (*.spec.luau, and Jest-Lua's *.spec.lua and *.test.lua(u))
 -- in Lune, with no Studio.
 
-local fs = require("@lune/fs")
-
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 local args = require("../util/args")
 local coverageReport = require("../coverage/report")
@@ -13,8 +11,8 @@ local document = require("../report/document")
 local embedded = require("../embedded")
 local instances = require("../unit/instances")
 local outputs = require("../report/outputs")
-local place = require("../project/place")
 local prepare = require("../coverage/prepare")
+local selection = require("../project/selection")
 local site = require("../report/site")
 local terminal = require("../report/terminal")
 local unit = require("../unit/run")
@@ -23,13 +21,25 @@ return {
 	name = "test",
 	usage = "test [filters...]",
 	summary = "Run the unit specs (*.spec.luau, Jest-Lua's too) in Lune, no Studio needed",
-	options = { "grep", "junit", "json", "config", "coverage", "report" },
+	options = { "grep", "test", "last-failed", "junit", "json", "config", "coverage", "report" },
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
 		local specs = discover.specs(settings.unit, parsed.positional, "unit")
 		if #specs == 0 then
 			error(`no spec files (*.spec.luau, *.test.luau) in {settings.unit} match`, 0)
 		end
+		local reportFolder = args.text(parsed, "report") or settings.report
+		local chosen = selection.choose(
+			specs,
+			args.text(parsed, "test"),
+			parsed.flags["last-failed"] == true,
+			site.runs(reportFolder).unit
+		)
+		if chosen.empty then
+			print(chosen.empty)
+			return 0
+		end
+		specs = chosen.specs
 		local started = os.clock()
 		local measuring = parsed.flags.coverage == true
 		local prepared: prepare.Prepared = if measuring then prepare.files(settings.coverage) else {}
@@ -37,19 +47,7 @@ return {
 		for file, result in prepared do
 			replace[file] = result.source
 		end
-		-- The instance tree, for specs written for Roblox (require(script.Parent.Module)); a
-		-- project with no builder installed still runs its path-based specs.
-		local tree, treeProblem = nil, nil
-		if fs.isFile(settings.project) then
-			local made, map = pcall(place.sourcemap, settings.project, settings.builder)
-			if made then
-				tree = instances.new(map)
-			else
-				treeProblem = tostring(map)
-			end
-		else
-			treeProblem = `there is no project file at {settings.project}`
-		end
+		local tree, treeProblem = instances.fromProject(settings.project, settings.builder)
 		local globals = {}
 		local results = unit.run(specs, {
 			tree = tree,
@@ -57,6 +55,7 @@ return {
 			runtime = settings.runtime,
 			runtimeFiles = embedded.runtime,
 			grep = args.text(parsed, "grep"),
+			names = chosen.names,
 			replace = replace,
 			globals = globals,
 		}, function(result)
@@ -78,7 +77,7 @@ return {
 			hits,
 			settings.coverageThreshold
 		)
-		local index = site.write(args.text(parsed, "report") or settings.report, doc)
+		local index = site.write(reportFolder, doc)
 		print(`\n  Report: {index} (open it with playthrough show-report)`)
 		return code
 	end,

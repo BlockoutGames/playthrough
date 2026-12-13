@@ -29,70 +29,71 @@ so the design leaves room for them, not as promises.
   with flaky tests reported.
 - Rojo or Argon; an agent skill for Claude Code, Codex and other agents.
 
-## Next: one framework for every level of test
+## 0.1.0: what each part adds
 
-| Level          | Runs in                                | Speed     | For                                   |
-| -------------- | -------------------------------------- | --------- | ------------------------------------- |
-| **Unit**       | Lune, no Roblox                        | ms        | Pure modules: formulas, parsing, config, migrations |
-| **Integration**| Studio's server, no player windows; or Roblox's servers through Open Cloud | seconds | Services, DataStores, remotes, with the engine |
-| **End-to-end** | Studio, with players                   | 15 s + tests | What a player sees and does        |
+Playthrough ships as four things and a command: the **runtime** (the Wally package specs
+require), the **CLI** (a Rokit tool), the **Studio plugin** and the **VS Code extension**. This is
+the plan for the first release, by part. Each item gets a doc section and a spec.
 
-One API for all three: the same `Playthrough.spec`, `test` and `expect`.
+### Runtime (Wally: `blockoutgames/playthrough`)
 
-- **Engine stand-ins for unit specs**: `playthrough test` runs pure code today; stand-ins for
-  the few Roblox types and services pure code touches (`Vector3`, `CFrame`, `Instance` trees,
-  `task`) let more of a game's modules be unit tested.
-- **Open Cloud runs** (research): run server-only specs on Roblox's own servers with the
-  Luau Execution API ([Open Cloud](https://create.roblox.com/docs/cloud)),
-  so integration tests run on GitHub's hosted runners with no Studio at all.
+| Feature | What it gives a spec |
+| ------- | -------------------- |
+| **Fixtures** | `test.extend` makes a `test` whose tests receive values set up and torn down for them (a shop with stock, a player with coins), shared across files. |
+| **Matrices** | A spec's `matrix` runs it once per combination (`network = { "wifi", "3g" }`, `clients = { 1, 2 }`), each named for its values. |
+| **Perf budgets** | `expect(fn).toFinishWithin(seconds)`, and a spec's `budgets` (frame time, memory, data sent) checked on every client through each test. |
+| **Accessibility checks** | `expect(locator).toBeAccessible()`: text contrast, text size, truncated text and small touch targets, each issue with the element's path. |
+| **Screen snapshots** | `expect(locator).toMatchScreenSnapshot()`: the element's outline (what the trace shows) kept beside the spec and compared on every run. |
+| **Snapshots** | `expect(value).toMatchSnapshot()` for any value, in Playthrough and Jest-Lua specs; `--update-snapshots` rewrites them. |
+| **Fake timers** | `jest.useFakeTimers()`, `advanceTimersByTime`, `runAllTimers`: `task.delay` and `task.wait` without waiting. |
+| **Engine stand-ins** | Unit specs get `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim2`, `Instance.new` trees with attributes and signals, and `task`, so more of a game's modules run in Lune. |
+| **Remo names** | Remote recording and firing by Remo's names (`"shop.buy"`) as well as instance paths. |
+| **Ordered DataStores** | `GetOrderedDataStore` in the in-memory stores, with sorted pages, for leaderboards. |
 
-## Next: works with the packages games use
+### CLI (Rokit: `BlockoutGames/playthrough`)
 
-Playthrough has no dependencies, and it stays that way: integrations are small optional
-modules in the runtime that take your package's objects, so they work with whatever version you
-installed. Each comes with a spec in the self-test.
+| Feature | What it does |
+| ------- | ------------ |
+| **`--last-failed`** | Runs only the tests that failed last time. |
+| **`--only-changed`** | Runs the spec files that changed since a git ref, and the specs that require changed modules. |
+| **`--update-snapshots`** | Rewrites snapshots instead of comparing them. |
+| **Branch coverage** | Branches of `and`/`or` and if-expressions, as well as `if` statements. |
+| **Pull request coverage** | `coverage/summary.md` on every coverage run, with the changed files first; the Action posts it as one comment it keeps up to date. |
+| **Shell completions** | `playthrough completions bash`, `zsh`, `fish` or `powershell`. |
+| **`playthrough list`** | Every spec file and test, with its line, as JSON: what editors build their test trees from. |
+| **macOS runner** | `runner/setup.sh`: the runner kit for a Mac. |
 
-| Package              | What Playthrough adds                                                                   |
-| -------------------- | --------------------------------------------------------------------------------------- |
-| **Fusion**           | Works today: Fusion builds instances. Recipes for test ids in components.              |
-| **Charm / CharmSync**| Works today: atoms are functions, so `expect.poll` reads them ([Packages](packages.md)). |
-| **Remo / remotes**   | Remote events are recorded and can be fired from a client today ([Remote events](api.md#remote-events)). Next: Remo's names (`"shop.buy"`) instead of instance names, and recording remote functions. |
-| **ProfileStore / DataStores** | In-memory DataStores per session, seeded by a spec's `dataStores` ([Saves](api.md#saves)); ProfileStore through `ProfileStore.Mock` ([Packages](packages.md)). Next: ordered stores for leaderboards. |
-| **Promise**          | Works today: `promise:timeout(n):expect()` in a test ([Packages](packages.md)).          |
-| **TopbarPlus**       | Locators for top-bar icons (research: whether `VirtualInput` may click inside the top-bar area). |
-| **Lune, Jest-Lua**   | Existing Jest-Lua suites run unchanged under `playthrough test` ([Jest-Lua](jest.md)). Next: snapshots and fake timers. |
+### Studio plugin
 
-## Next: more coverage
+| Feature | What it does |
+| ------- | ------------ |
+| **Test explorer** | Shipped: each test as a row, run one test, jump to its line, rerun failures. |
+| **Watch** | Shipped: a changed file reruns the specs. |
+| **Coverage** | Shipped: each script's coverage, and its uncovered lines a click away. |
+| **Locator picker** | Pick an element in Studio or a running test client and get the best locator for it, ready to paste. |
+| **Recorder** | Play the game and get spec code for what you clicked, typed and triggered. |
+| **Creator Store** | Publish the plugin so it installs with a click. |
 
-Line, function and branch coverage ship today ([Coverage](coverage.md)); branches are the arms of
-`if` statements. Next: branches of `and`/`or` and if-expressions, coverage in pull request
-comments and annotations, and coverage in the Studio plugin, below.
+### VS Code extension
 
-## The Studio plugin
-
-The **Playthrough** panel ships today ([Studio plugin](plugin.md)): `playthrough serve` and the
-panel list the spec files, run one or all in the open Studio with a click, and show each test's
-result there and in the terminal. Next:
-
-- **Test explorer**: each test as its own row, run one test, and jump from a failure to its line.
-- **Creator Store**: publish the plugin so it installs with a click.
-- **Coverage**: each script's coverage from the last run, and the uncovered lines one click away.
-- **Locator picker**: point at an element in a running test client and get the best locator for
-  it (`getByRole("button", { name = "Buy" })`), ready to paste.
-- **Recorder** (research): play the game and get a spec of what you did.
-
-## CI and runners
-
-The runner kit ships today ([Continuous integration](ci.md#the-runner-kit)): `runner/setup.ps1`
-turns a Windows machine into a Studio runner, and `playthrough doctor --runner` checks it from a
-job. Next: the same script for macOS.
+| Feature | What it does |
+| ------- | ------------ |
+| **Test explorer** | Spec files and tests in VS Code's Testing view; run a file, a test or everything, unit or end-to-end. |
+| **Failures inline** | A failed test's error on its line, with the run's output. |
+| **Coverage** | The last coverage run in VS Code's coverage view and gutters. |
+| **Commands** | Run the file, the test at the cursor, the failures; show the report; `init`, `doctor`, `serve`. |
+| **Config help** | A schema for `playthrough.toml` (completion and checks through Even Better TOML), and snippets for specs. |
 
 ## Later
 
 - **Devices**: run a spec as a phone, a tablet or a console. `VirtualInput` sends mouse, keys,
   text and pointer gestures (wheel, pan, pinch) but no touch or gamepad events, so this waits on
   the engine (research: Studio's device emulator from a script, for screen sizes alone).
-- **Screenshots and visual comparison** (research: capturing and reading pixels in a test session).
+- **Pixel screenshots and visual comparison** (research: capturing and reading pixels in a test
+  session; screen snapshots compare outlines today).
+- **Open Cloud runs** (research): server-only specs on Roblox's own servers with the Luau
+  Execution API, so integration tests run on hosted runners with no Studio at all.
+- **TopbarPlus** (research: whether `VirtualInput` may click inside the top-bar area).
 - **Visual traces**: pictures of the screen in traces (they ship today as text outlines).
 
 ## How to help

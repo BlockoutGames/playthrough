@@ -5,7 +5,9 @@
 -- GetFullName; `require` of an instance found that way loads the file it was built from.
 -- Nothing else of an instance is there: pure modules need no more.
 
+local fs = require("@lune/fs")
 local paths = require("../util/paths")
+local place = require("../project/place")
 
 local instances = {}
 
@@ -18,7 +20,9 @@ export type Tree = {
 	nameOf: (instance: any) -> string?, -- the instance's name, or nil for anything else
 }
 
-function instances.new(root: Node): Tree
+-- `lenient` (for listing tests, which must not depend on what the game builds as it runs): a
+-- WaitForChild of a missing child gets an empty one instead of an error.
+function instances.new(root: Node, lenient: boolean?): Tree
 	local nodeOf: { [any]: Node } = {}
 	local proxyOf: { [Node]: any } = {}
 	local parentOf: { [Node]: Node } = {}
@@ -66,6 +70,14 @@ function instances.new(root: Node): Tree
 
 	local proxy: (node: Node) -> any
 
+	local function add(node: Node, name: string, className: string): Node
+		local made: Node = { name = name, className = className, children = {} }
+		node.children = node.children or {}
+		table.insert(node.children :: { Node }, made)
+		parentOf[made] = node
+		return made
+	end
+
 	local function found(self: any, name: string, method: string): Node
 		local node = nodeOf[self]
 		local child = childNamed(node, name)
@@ -82,10 +94,14 @@ function instances.new(root: Node): Tree
 		end,
 		-- Nothing appears later in Lune: a child that is not there now never will be.
 		WaitForChild = function(self: any, name: string): any
+			if lenient then
+				return proxy(childNamed(nodeOf[self], name) or add(nodeOf[self], name, "Instance"))
+			end
 			return proxy(found(self, name, "WaitForChild"))
 		end,
+		-- A service the sourcemap leaves out (Players, RunService) is there, empty, as in Roblox.
 		GetService = function(self: any, name: string): any
-			return proxy(found(self, name, "GetService"))
+			return proxy(childNamed(nodeOf[self], name) or add(nodeOf[self], name, name))
 		end,
 		GetChildren = function(self: any): { any }
 			local children = {}
@@ -150,6 +166,19 @@ function instances.new(root: Node): Tree
 			return if node then node.name else nil
 		end,
 	}
+end
+
+-- The project's tree, for specs written for Roblox (require(script.Parent.Module)), or why there
+-- is none: a project with no builder installed still runs its path-based specs.
+function instances.fromProject(project: string, builder: string, lenient: boolean?): (Tree?, string?)
+	if not fs.isFile(project) then
+		return nil, `there is no project file at {project}`
+	end
+	local made, map = pcall(place.sourcemap, project, builder)
+	if not made then
+		return nil, tostring(map)
+	end
+	return instances.new(map, lenient), nil
 end
 
 return instances

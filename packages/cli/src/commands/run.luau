@@ -17,6 +17,7 @@ local outputs = require("../report/outputs")
 local paths = require("../util/paths")
 local place = require("../project/place")
 local prepare = require("../coverage/prepare")
+local selection = require("../project/selection")
 local site = require("../report/site")
 local studio = require("../studio/studio")
 local terminal = require("../report/terminal")
@@ -30,6 +31,8 @@ return {
 	summary = "Run the end-to-end specs (*.e2e.luau) in Roblox Studio",
 	options = {
 		"grep",
+		"test",
+		"last-failed",
 		"workers",
 		"timeout",
 		"shard",
@@ -54,6 +57,18 @@ return {
 		if #specs == 0 then
 			error(`no spec files (*.e2e.luau) in {settings.specs} match`, 0)
 		end
+		local reportFolder = args.text(parsed, "report") or settings.report
+		local chosen = selection.choose(
+			specs,
+			args.text(parsed, "test"),
+			parsed.flags["last-failed"] == true,
+			site.runs(reportFolder)["end-to-end"]
+		)
+		if chosen.empty then
+			print(chosen.empty)
+			return 0
+		end
+		specs = chosen.specs
 		local shard = args.text(parsed, "shard")
 		if shard then
 			specs = discover.shard(specs, shard)
@@ -107,6 +122,7 @@ return {
 					file = spec.file,
 					path = spec.path,
 					grep = grep,
+					names = if chosen.names then chosen.names[spec.file] else nil,
 					coverage = measuring,
 					trace = parsed.flags.trace == true,
 					restoreNetwork = pending,
@@ -200,7 +216,7 @@ return {
 			hits,
 			settings.coverageThreshold
 		)
-		local index = site.write(args.text(parsed, "report") or settings.report, doc)
+		local index = site.write(reportFolder, doc)
 		print(`\n  Report: {index} (open it with playthrough show-report)`)
 		return code
 	end,

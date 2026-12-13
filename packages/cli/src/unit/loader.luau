@@ -178,6 +178,7 @@ function loader.new(options: Options): Loader
 				then tree.scriptOf(file) or absent(`{file} is not in the project's sourcemap, so it has no script`)
 				else absent(noTree),
 			game = if tree then tree.game else absent(noTree),
+			workspace = if tree then tree.game:GetService("Workspace") else absent(noTree),
 		}
 		for name, value in (extra or {}) :: { [string]: any } do
 			environment[name] = value

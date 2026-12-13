@@ -16,6 +16,8 @@ export type Option = { name: string, value: string?, description: string }
 
 args.OPTIONS = {
 	{ name = "grep", value = "text", description = "Only tests whose full name contains the text" },
+	{ name = "test", value = "name", description = "Only the test with this exact full name" },
+	{ name = "last-failed", description = "Only the tests that failed in the last run" },
 	{
 		name = "workers",
 		value = "n",

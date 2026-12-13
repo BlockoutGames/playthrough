@@ -23,6 +23,8 @@ Builds the test place, then runs each spec file in its own Roblox Studio session
 playthrough run                    # every spec file
 playthrough run shop inventory     # files whose path contains "shop" or "inventory"
 playthrough run --grep "buys"      # tests whose name contains "buys"
+playthrough run --test "shop › buys a sword"   # one test, by its full name
+playthrough run --last-failed      # only the tests that failed last time
 playthrough run --workers 4        # four Studio instances side by side
 playthrough run --shard 2/4        # the second quarter of the files, on the second of four machines
 playthrough run --retries 1        # run a failed file once more; report tests that then pass as flaky
@@ -32,6 +34,8 @@ playthrough run --junit results.xml --json results.json
 | Option             | Default                       | Meaning                                                     |
 | ------------------ | ----------------------------- | ----------------------------------------------------------- |
 | `--grep <text>`    |                               | Only tests whose name contains the text.                   |
+| `--test <name>`    |                               | Only the test with this exact full name, describe blocks first (`"shop › buys a sword"`). |
+| `--last-failed`    |                               | Only the tests that failed in the last run of the same kind, read from the report folder. A file that did not load runs whole. With no failures, nothing runs and the exit code is 0. |
 | `--workers <n>`    | `workers` in the config, or 1 | Studio instances run side by side, 1 to 8.                  |
 | `--timeout <s>`    | `timeout` in the config, or 300 | Seconds per spec file, Studio's start included.          |
 | `--shard <i/n>`    |                               | Only every nth spec file, starting at the ith ([CI](ci.md#several-machines)). |
@@ -113,7 +117,7 @@ playthrough test price --grep "level"
 playthrough test --junit unit.xml
 ```
 
-Options: `--grep`, `--junit`, `--json`, `--config`, `--coverage` and `--report`, as for `run`.
+Options: `--grep`, `--test`, `--last-failed`, `--junit`, `--json`, `--config`, `--coverage` and `--report`, as for `run`.
 Exit codes as for `run`.
 
 A unit spec requires the code under test by relative path, as Roblox's require-by-string does
@@ -129,6 +133,21 @@ load the same files. Only the instance tree is there (names, `Parent`, children,
 (`Instance.new`, services' methods) needs Studio: test it end to end instead.
 
 Specs written for Jest-Lua run unchanged ([Jest-Lua](jest.md)).
+
+## `playthrough list`
+
+Prints every spec file and its tests as JSON, without running them: what editors build their
+test trees from (the [VS Code extension](vscode.md) does).
+
+```json
+{ "version": 1, "files": [{ "file": "e2e/Shop.e2e.luau", "kind": "e2e",
+  "tests": [{ "name": "the shop › opens and closes", "line": 10, "skip": false }] }] }
+```
+
+A file that fails to load has an `error` and no tests. Path filters work as for `run`. Each file
+is loaded in Lune to collect its tests, as `playthrough test` does; for an end-to-end spec, a
+`WaitForChild` of something the game builds as it runs gets an empty stand-in, since only test
+bodies need the real game.
 
 ## `playthrough show-report`
 

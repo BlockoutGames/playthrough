@@ -20,6 +20,7 @@ export type Options = {
 	runtime: string,
 	runtimeFiles: { [string]: string }?,
 	grep: string?,
+	names: { [string]: { string } }?, -- file -> the only tests to run in it
 	replace: { [string]: string }?, -- instrumented sources, with --coverage
 	globals: { [any]: any }?, -- the shared `_G`, where coverage counters land
 	tree: instances.Tree?, -- the project's sourcemap, for specs that require by instance
@@ -39,12 +40,10 @@ local scheduler: Runner.Scheduler = {
 	clock = os.clock,
 }
 
--- Runs each file in order through one loader, so modules load once for the whole run.
-function unit.run(
-	specs: { discover.SpecFile },
-	options: Options,
-	onFile: ((Protocol.FileResult) -> ())?
-): { Protocol.FileResult }
+type Environment = { modules: loader.Loader, runner: any, spec: any, jestGlobals: any }
+
+-- One loader for the whole run, so modules load once, and the runtime's own Runner and Spec.
+local function environment(options: Options): Environment
 	local modules: loader.Loader
 	local function fromRuntime(path: string, fallback: any): any
 		local found, value = pcall(modules.require, `{options.runtime}/{path}`)
@@ -64,38 +63,57 @@ function unit.run(
 	-- The Runner of the runtime the specs load, not the CLI's own copy: they must share one
 	-- Expect, whose soft failures the Runner collects. The CLI's copy is the fallback for a runtime
 	-- path with no Shared/Runner (the specs then fail to load on their own).
-	local runner = fromRuntime("Shared/Runner.luau", Runner)
-	local spec = fromRuntime("Shared/Spec.luau", Spec)
-	local jestGlobals = fromRuntime("Shared/Jest.luau", nil)
+	return {
+		modules = modules,
+		runner = fromRuntime("Shared/Runner.luau", Runner),
+		spec = fromRuntime("Shared/Spec.luau", Spec),
+		jestGlobals = fromRuntime("Shared/Jest.luau", nil),
+	}
+end
+
+-- Loads one file and collects its tests: the tests and the spec's timeout, or why it did not load.
+local function collect(env: Environment, file: discover.SpecFile): (any, number?, string?)
+	-- Loaded inside a collection, so a Jest-Lua file's tests are collected as it loads.
+	local definition: any = nil
+	local jestFile = env.spec.define(function()
+		definition = env.modules.require(file.file, env.jestGlobals)
+	end)
+	local loaded, jestTests = pcall(jestFile.collect, jestFile)
+	if not loaded then
+		return nil, nil, `the spec failed to load: {jestTests}`
+	elseif type(definition) == "table" and definition.kind == "PlaythroughSpec" then
+		local collected, tests = pcall(definition.collect, definition)
+		if not collected then
+			return nil, nil, `the spec body failed: {tests}`
+		end
+		return tests, definition.options.timeout, nil
+	elseif definition ~= nil then
+		return nil, nil, "the spec module does not return Playthrough.spec(...)"
+	end
+	return jestTests, nil, nil
+end
+
+-- Runs each file in order.
+function unit.run(
+	specs: { discover.SpecFile },
+	options: Options,
+	onFile: ((Protocol.FileResult) -> ())?
+): { Protocol.FileResult }
+	local env = environment(options)
 	local results = {}
 	for _, file in specs do
 		local started = os.clock()
 		local result: Protocol.FileResult = { file = file.file, tests = {}, logs = {}, seconds = 0 }
-		-- Loaded inside a collection, so a Jest-Lua file's tests are collected as it loads.
-		local definition: any = nil
-		local jestFile = spec.define(function()
-			definition = modules.require(file.file, jestGlobals)
-		end)
-		local loaded, jestTests = pcall(jestFile.collect, jestFile)
-		local collected, tests: any, timeout = loaded, jestTests, nil
-		if not loaded then
-			result.error = `the spec failed to load: {jestTests}`
-		elseif type(definition) == "table" and definition.kind == "PlaythroughSpec" then
-			collected, tests = pcall(definition.collect, definition)
-			timeout = definition.options.timeout
-			if not collected then
-				result.error = `the spec body failed: {tests}`
-			end
-		elseif definition ~= nil then
-			collected = false
-			result.error = "the spec module does not return Playthrough.spec(...)"
-		end
-		if collected then
-			result.tests = runner.run(tests, {
+		local tests, timeout, problem = collect(env, file)
+		if problem then
+			result.error = problem
+		else
+			result.tests = env.runner.run(tests, {
 				scheduler = scheduler,
 				context = nil,
 				timeout = timeout,
 				grep = options.grep,
+				names = if options.names then options.names[file.file] else nil,
 				chunkName = file.file,
 			})
 		end
@@ -106,6 +124,33 @@ function unit.run(
 		end
 	end
 	return results
+end
+
+export type Listed = { name: string, line: number?, skip: boolean }
+
+-- Each file's tests without running them, for `playthrough list`: an end-to-end spec loads in
+-- Lune as well, since only its test bodies touch the engine.
+function unit.list(
+	specs: { discover.SpecFile },
+	options: Options
+): { { file: string, tests: { Listed }, error: string? } }
+	local env = environment(options)
+	local out = {}
+	for _, file in specs do
+		local tests, _, problem = collect(env, file)
+		local listed: { Listed } = {}
+		for _, case in (if problem then {} else tests.tests) :: { Spec.TestCase } do
+			local skipped = case.options.skip == true
+			local scope: Spec.Scope? = case.scope
+			while scope and not skipped do
+				skipped = scope.skip
+				scope = scope.parent
+			end
+			table.insert(listed, { name = case.name, line = case.line, skip = skipped })
+		end
+		table.insert(out, { file = file.file, tests = listed, error = problem })
+	end
+	return out
 end
 
 return unit
