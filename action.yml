@@ -9,7 +9,7 @@
 #
 # Unit specs (`test`) run on any hosted runner. End-to-end specs (`run`) need Roblox Studio:
 # a self-hosted runner, see docs/ci.md.
-name: Playthrough
+name: Playthrough Test
 description: End-to-end and unit tests for Roblox games, with failure annotations, a job summary and coverage.
 author: Blockout Games
 branding:

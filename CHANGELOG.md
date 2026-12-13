@@ -1,16 +1,8 @@
 # Changelog
 
-Every notable change to Playthrough. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+Every notable change to Playthrough. From 0.2.0 on, release-please writes each entry from the
+commit titles (`type(scope): subject`); versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
-## [Unreleased]
-
-### Removed
-
-- The Wally package. The runtime ships inside the `playthrough` command, which `playthrough init`
-  copies into the project, so there is one way to install Playthrough. Its version is now
-  `Playthrough.version` in the runtime.
 
 ## [0.1.1] - 2026-12-13
 
@@ -234,6 +226,5 @@ The first release.
 - `expect(fn).toThrow()` with no message, and `.never.toThrow()`, no longer error themselves
   when `fn` throws.
 
-[Unreleased]: https://github.com/BlockoutGames/playthrough/compare/v0.1.1...HEAD
 [0.1.1]: https://github.com/BlockoutGames/playthrough/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/BlockoutGames/playthrough/releases/tag/v0.1.0

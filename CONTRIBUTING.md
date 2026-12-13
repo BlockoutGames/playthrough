@@ -113,9 +113,12 @@ squash-merge, so the pull request title becomes the commit on `main`.
 
 ## Releases
 
-Maintainers release by tagging `vX.Y.Z` on `main`, after setting that version as
-`Playthrough.version` in `packages/runtime/src/init.luau` and in `packages/vscode/package.json`.
-The release workflow builds the executables for Windows, macOS and Linux and attaches them, the
-Studio plugin and the VS Code extension to a GitHub Release (which is what Rokit installs), pushes
-the container image, and publishes the extension to the Visual Studio Marketplace and Open VSX. Versions follow [Semantic Versioning](https://semver.org);
+Releases come from a pull request. On every push to `main`, release-please keeps one open pull
+request, "chore(main): release X.Y.Z", which bumps every version (`version.txt`,
+`Playthrough.version`, the extension's `package.json`) and writes `CHANGELOG.md` from the commit
+titles: `feat` is a minor version before 1.0.0, `fix` a patch, `!` a breaking change. Merging it
+releases: the executables for Windows, macOS and Linux, the Studio plugin and the VS Code extension
+go on a GitHub Release (which is what Rokit installs), the container image is pushed, and the
+extension is published to the Visual Studio Marketplace and Open VSX. Don't change version
+numbers by hand. Versions follow [Semantic Versioning](https://semver.org);
 before 1.0.0, a minor version may change the API.
