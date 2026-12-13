@@ -87,8 +87,15 @@ export type Picked = {
 	skip: string?, -- files matched, but the selection left nothing to run, saying why
 }
 
--- The spec files of a level this run takes, in order.
-function common.pick(level: Level, parsed: args.Parsed, settings: config.Config, reportFolder: string): Picked
+-- The spec files of a level this run takes, in order. `files`, from --watch: only the specs those
+-- changed files touch, as --only-changed picks them.
+function common.pick(
+	level: Level,
+	parsed: args.Parsed,
+	settings: config.Config,
+	reportFolder: string,
+	files: { string }?
+): Picked
 	local section = common.section(settings, level)
 	local specs = common.specs(settings, level, parsed.positional)
 	if #specs == 0 then
@@ -105,6 +112,10 @@ function common.pick(level: Level, parsed: args.Parsed, settings: config.Config,
 	end
 	local nothing
 	specs, nothing = changed.apply(chosen.specs, parsed.flags["only-changed"])
+	if files and not nothing then
+		specs = changed.select(specs, files)
+		nothing = if #specs == 0 then "No spec file is touched by the change." else nil
+	end
 	if nothing then
 		return { specs = {}, skip = nothing }
 	end

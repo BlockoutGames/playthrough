@@ -45,6 +45,7 @@ playthrough run --junit results.xml --json results.json
 | `--test <name>`    |                               | Only the test with this exact full name, describe blocks first (`"shop › buys a sword"`). |
 | `--last-failed`    |                               | Only the tests that failed in the last run of the same kind, read from the report folder. A file that did not load runs whole. With no failures, nothing runs and the exit code is 0. |
 | `--only-changed[=<ref>]` |                         | Only the spec files changed since `HEAD` (or since where the branch left `<ref>`), and those with a `require` that names a changed module ([Git](git.md#only-what-changed)). |
+| `--watch`          |                               | Run, then keep watching: each save runs again the spec files it touches (changed specs, and specs whose `require` names a changed module). Ctrl+C stops. `test` only. |
 | `--workers <n>`    | `[studio] workers`, or 1     | Studio instances run side by side, 1 to 8.                  |
 | `--timeout <s>`    | `[run] timeout`, or 300       | Seconds per spec file, Studio's start included.          |
 | `--shard <i/n>`    |                               | Only every nth spec file, starting at the ith ([CI](ci.md#several-machines)). |
