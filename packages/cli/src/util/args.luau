@@ -93,6 +93,10 @@ args.OPTIONS = {
 	{ name = "write", description = "Write specs from the survey, never over a file someone edited (survey)" },
 	{ name = "dry-run", description = "Say which specs --write would write, without writing (survey)" },
 	{ name = "cached", description = "Use the last survey instead of starting Studio (survey)" },
+	{
+		name = "targets",
+		description = "With --json: what e2e specs can reach (locators, remotes, prompts, tests), not the survey (survey)",
+	},
 	{ name = "help", description = "Show the help" },
 	{ name = "version", description = "Print the version" },
 } :: { Option }

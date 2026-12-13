@@ -183,6 +183,17 @@ local function unmarked(text: string): string
 	return (string.gsub(text, OPEN .. "%d+" .. MID .. "(.-)" .. CLOSE, "%1"))
 end
 
+-- Marks `text` as tab stop `index` of a snippet (see spec.finish).
+function spec.mark(index: number, text: string): string
+	return `{OPEN}{index}{MID}{text}{CLOSE}`
+end
+
+-- Code with marked tab stops, as plain code and as a VS Code snippet.
+function spec.finish(text: string): (string, string)
+	local escaped = string.gsub(text, "[%$}\\]", "\\%0")
+	return unmarked(text), (string.gsub(escaped, OPEN .. "(%d+)" .. MID .. "(.-)" .. CLOSE, "${%1:%2}"))
+end
+
 -- The width of a line as StyLua counts it: a tab is four.
 local function width(line: string): number
 	return #unmarked(line) + 3 * #(string.match(line, "^\t*") :: string)
@@ -219,9 +230,7 @@ local function build(name: string, member: Member, kind: "main" | "edge", lines:
 		table.insert(body, wrapLine(line))
 	end
 	local text = `test("{name}", function()\n{indent(table.concat(body, "\n"), "\t")}\nend)`
-	local code = unmarked(text)
-	local escaped = string.gsub(text, "[%$}\\]", "\\%0")
-	local snippet = string.gsub(escaped, OPEN .. "(%d+)" .. MID .. "(.-)" .. CLOSE, "${%1:%2}")
+	local code, snippet = spec.finish(text)
 	return { name = name, member = member.name, kind = kind, code = code, snippet = snippet }
 end
 

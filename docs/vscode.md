@@ -57,6 +57,23 @@ command line and agents write the same tests. Results are kept per file version,
 a spec is saved. CodeLenses show on saved files, since the CLI reads the file from disk. In Luau
 files, Ctrl+Shift+T takes the place of **Reopen Closed Editor**, which keeps it elsewhere.
 
+## Completing end-to-end specs
+
+In an end-to-end spec (a `.e2e.luau` file, or a spec in `[run] specs`, `tests/e2e/` by default),
+the editor completes what the game has, from the last [survey](cli.md#playthrough-survey):
+
+| Where you type                              | You get                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------- |
+| After a client handle: `player:`, `session:client(1):` | A locator for each button and text box (`getByTestId("open-shop")`, or by its text or name when it has no test id), `fireServer`/`invokeServer` for each remote, `triggerPrompt(...)` for each ProximityPrompt and `clickPart(...)` for each ClickDetector's part. Hidden elements are marked "hidden on join". |
+| Inside `getByTestId("`, `getByText("`, `getByName("`, `getByRole("button", { name = "` | The game's test ids, button texts or names.          |
+| Inside `getByRole("`                        | The roles locators know.                                                |
+| Inside `fireServer("`, `waitForRemoteEvent("`, `remoteEvents("`, `invokeServer("` | Each remote's name: its Remo name, else its full path. |
+| `test` at the start of a line               | A whole test per button, text box, remote, prompt and click target, with tab stops for its name and what it checks. |
+
+A client handle is `session:client(n)` or a local assigned from it. It all comes from
+`playthrough survey --cached --targets --json -`, read again when the survey file changes. With
+no survey yet, the editor offers to run `playthrough survey`.
+
 ## Coverage
 
 **Run with coverage** adds `--coverage`, then reads `lcov.info` from the coverage folder

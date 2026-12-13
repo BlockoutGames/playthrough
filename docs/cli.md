@@ -282,7 +282,11 @@ Spawns (1): Workspace.Spawn
 
 Everything goes to `.playthrough/survey.json`. `--json <file>` writes it elsewhere too, and
 `--json -` prints only the JSON (the rest goes to stderr). `--cached` reuses the saved survey
-instead of starting Studio. Options: `--studio`, `--headed`, `--keep`, `--config`.
+instead of starting Studio. `--targets` makes the JSON what end-to-end specs can reach: a locator
+per button and text box, each remote by the name a test gives it, the code that finds each prompt,
+click detector and tool, and whole tests built from them. The [VS Code extension](vscode.md#completing-end-to-end-specs)
+completes specs from `survey --cached --targets --json -`. Options: `--studio`, `--headed`,
+`--keep`, `--config`.
 
 ### Specs from the survey
 

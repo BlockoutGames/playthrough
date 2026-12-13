@@ -3,7 +3,8 @@
 -- modules, tools, spawns), found by one Studio session with one player (survey/survey.luau).
 -- --write writes specs from it (survey/specs.luau); --dry-run says what --write would do;
 -- --cached reuses the last survey instead of starting Studio. --json <file> writes it as JSON;
--- --json - prints only the JSON, with what would be printed going to stderr.
+-- --json - prints only the JSON, with what would be printed going to stderr. --targets makes that
+-- JSON what e2e specs can reach (survey/targets.luau), for the VS Code extension.
 
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
@@ -13,12 +14,13 @@ local config = require("../config/config")
 local specs = require("../survey/specs")
 local studio = require("../studio/studio")
 local survey = require("../survey/survey")
+local targets = require("../survey/targets")
 
 return {
 	name = "survey",
 	usage = "survey",
 	summary = "List what the game has, by playing it; --write writes specs from it",
-	options = { "json", "write", "dry-run", "cached", "studio", "config", "keep", "headed" },
+	options = { "json", "targets", "write", "dry-run", "cached", "studio", "config", "keep", "headed" },
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
 		local jsonFile = args.text(parsed, "json")
@@ -42,10 +44,11 @@ return {
 				say = say,
 			})
 		end
+		local output: any = if parsed.flags.targets then targets.build(found) else found
 		if jsonFile == "-" then
-			print(serde.encode("json", found))
+			print(serde.encode("json", output))
 		elseif jsonFile then
-			fs.writeFile(jsonFile, serde.encode("json", found, true))
+			fs.writeFile(jsonFile, serde.encode("json", output, true))
 		end
 		say(survey.text(found))
 		say(`\nSurvey: {survey.file(settings)}`)

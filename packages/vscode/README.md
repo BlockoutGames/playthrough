@@ -31,6 +31,8 @@ server. This extension runs them all from the Testing view.
 - **Failures at their line**: the message sits on the failing line and opens in a peek.
 - **Tests from your code**: Ctrl+Shift+T between a module and its tests, a CodeLens per function,
   and whole tests offered as you type `test`.
+- **End-to-end specs from your game**: its real buttons, remotes and prompts completed as you
+  type, from the last `playthrough survey`.
 - **Coverage in the editor**: covered and missed lines, functions and branches.
 - **One-click Studio plugin link**: start `playthrough serve` from the status bar.
 - **`playthrough.toml` checking**: completion and errors for every setting.
@@ -89,6 +91,18 @@ one. In a spec, it goes back to the module. Each exported function has a CodeLen
 lists them, **Generate test** writes its tests, with arguments built from its types, edge cases
 and a TODO for each exact value. In a spec, type `test` to insert a whole test for a function of
 the module that has none, its arguments as tab stops.
+</details>
+
+<details>
+<summary><b>End-to-end specs from your game</b></summary>
+<br>
+
+After `playthrough survey`, end-to-end specs complete with what the game has. After a client
+handle (`player:`), you get a locator for each button and text box, `fireServer` or
+`invokeServer` for each remote, and `triggerPrompt` or `clickPart` for each prompt and click
+target. Inside `getByTestId("`, `getByText("`, `getByName("` or `fireServer("`, you get the
+game's test ids, texts, names and remotes. Type `test` for whole tests: click a button, type in
+a box, fire a remote, walk to a prompt and trigger it. With no survey yet, it offers to run one.
 </details>
 
 <details>

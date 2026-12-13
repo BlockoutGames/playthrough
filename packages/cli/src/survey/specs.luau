@@ -342,7 +342,7 @@ end
 -- How a test finds an element: its test id, else its text when no other shown element of its
 -- kind has it, else its name when unique, else its name and position among the same names. A
 -- text box's survey text is its placeholder, which locators do not match: by test id or name.
-local function locator(element: survey.Element, all: { survey.Element }, role: string): string
+function specs.locator(element: survey.Element, all: { survey.Element }, role: string): string
 	if element.testId then
 		return `getByTestId({quote(element.testId)})`
 	end
@@ -388,7 +388,7 @@ local function interface(found: survey.Survey, file: string, runtime: string): s
 			tests,
 			table.concat({
 				`\ttest({quote(name .. " is accessible and takes a click")}, function(session)`,
-				`\t\tlocal button = session:client(1):{locator(button, buttons, "button")}`,
+				`\t\tlocal button = session:client(1):{specs.locator(button, buttons, "button")}`,
 				"\t\texpect.soft(button).toBeAccessible()",
 				"\t\tbutton:click()",
 				"\tend)",
@@ -401,7 +401,7 @@ local function interface(found: survey.Survey, file: string, runtime: string): s
 			tests,
 			table.concat({
 				`\ttest({quote(name .. " takes typing")}, function(session)`,
-				`\t\tlocal box = session:client(1):{locator(input, inputs, "textbox")}`,
+				`\t\tlocal box = session:client(1):{specs.locator(input, inputs, "textbox")}`,
 				'\t\tbox:fill("Playthrough")',
 				'\t\texpect(box).toHaveText("Playthrough")',
 				"\tend)",
