@@ -50,6 +50,28 @@ Inside GitHub Actions, Playthrough adds two things by itself:
 
 JUnit (`--junit`) and JSON (`--json`) files are still written for any other tool.
 
+## The runner kit
+
+On Windows, [`runner/setup.ps1`](../runner/setup.ps1) does the setup below in one go. Install
+Roblox Studio and sign in with the CI account first, then, signed in as that Windows user, in a
+PowerShell window opened with **Run as administrator**:
+
+```powershell
+# The token: your repository's Settings > Actions > Runners > New self-hosted runner.
+.\setup.ps1 -Url https://github.com/you/your-game -Token <registration token>
+```
+
+It checks that Studio is installed, installs Rokit if it is missing, downloads the GitHub
+Actions runner to `C:\actions-runner` and registers it with the label `studio` (not as a
+service), adds a scheduled task that starts the runner when the user logs on, and turns off
+sleep and the screen saver's lock. `-DryRun` shows each step without changing anything;
+`-Labels` and `-RunnerFolder` change the defaults. Automatic sign-in stays a manual step,
+because it stores the password (Microsoft's
+[Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon) does it safely).
+
+Then make `playthrough doctor --runner` the first step of the e2e job: it fails the job early,
+with the reason, when the runner has no desktop session or a tool is missing.
+
 ## Setting up a runner machine
 
 1. **A dedicated Windows or macOS machine or VM**, with a desktop session. Studio draws windows,
@@ -89,6 +111,10 @@ jobs:
         run: rokit install
       - name: Packages
         run: wally install
+      - name: Runner check
+        uses: BlockoutGames/playthrough@v0
+        with:
+          args: doctor --runner
       - name: End-to-end tests
         uses: BlockoutGames/playthrough@v0
         with:

@@ -79,11 +79,11 @@ result there and in the terminal. Next:
   it (`getByRole("button", { name = "Buy" })`), ready to paste.
 - **Recorder** (research): play the game and get a spec of what you did.
 
-## Next: CI and runners
+## CI and runners
 
-- **A runner kit**: a script that turns a Windows machine into a Studio runner (the GitHub
-  runner in the signed-in session, Studio, Rokit, power settings), checked by
-  `playthrough doctor --runner`.
+The runner kit ships today ([Continuous integration](ci.md#the-runner-kit)): `runner/setup.ps1`
+turns a Windows machine into a Studio runner, and `playthrough doctor --runner` checks it from a
+job. Next: the same script for macOS.
 
 ## Later
 

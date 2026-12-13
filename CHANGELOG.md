@@ -25,6 +25,9 @@ Every notable change to Playthrough. The format follows
   executable.
 - `--shard i/n` to split spec files across machines, and `--retries n` (or `retries` in
   `playthrough.toml`) to run a failed file again and report tests that then pass as flaky.
+- A runner kit for CI: `runner/setup.ps1` turns a Windows machine into a self-hosted Studio
+  runner (Rokit, the GitHub runner in the user's session at log on, no sleep or lock), and
+  `playthrough doctor --runner` checks a runner from inside a job.
 - The Studio plugin and `playthrough serve`: a Playthrough panel that runs spec files in the
   open Studio against the game as it is, showing each test's result there and in the terminal.
   Releases attach `Playthrough.rbxm`.

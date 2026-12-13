@@ -140,7 +140,11 @@ Files that exist are left alone.
 ## `playthrough doctor`
 
 Checks the config, Roblox Studio, the builder (Rojo or Argon), the project, the spec folder and the runtime, and
-says what is missing. Options: `--config`, `--studio`. Exits with `2` when something is.
+says what is missing. Options: `--config`, `--studio`, `--runner`. Exits with `2` when something is.
+
+`--runner` also checks the machine as a CI runner for Studio: that the process has a desktop
+session (a runner installed as a Windows service runs in session 0, where Studio cannot open)
+and that Rokit is installed ([Continuous integration](ci.md#the-runner-kit)).
 
 ## Environment
 

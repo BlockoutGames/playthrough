@@ -8,13 +8,14 @@ local args = require("../util/args")
 local config = require("../project/config")
 local discover = require("../project/discover")
 local embedded = require("../embedded")
+local runner = require("../studio/runner")
 local studio = require("../studio/studio")
 
 return {
 	name = "doctor",
 	usage = "doctor",
 	summary = "Check that everything a run needs is here",
-	options = { "config", "studio" },
+	options = { "config", "studio", "runner" },
 	run = function(parsed: args.Parsed): number
 		local problems = 0
 		local function line(ok: boolean, text: string)
@@ -53,6 +54,11 @@ return {
 					then `runtime from the project ({settings.runtime})`
 					else `runtime built into playthrough {embedded.version} (install the Wally package for editor types)`
 			)
+		end
+		if parsed.flags.runner then
+			line(runner.session(process.os, process.env))
+			local rokit = pcall(process.exec, "rokit", { "--version" })
+			line(rokit, if rokit then "rokit" else "rokit is not installed (runner/setup.ps1 installs it)")
 		end
 		print(if problems == 0 then "\nready to run" else `\n{problems} problem(s)`)
 		return if problems == 0 then 0 else 2

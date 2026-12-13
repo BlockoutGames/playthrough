@@ -40,6 +40,7 @@ args.OPTIONS = {
 	{ name = "trace", description = "Keep each failed test's commands and screens; write .playthrough/trace.html" },
 	{ name = "keep", description = "Keep each spec's Studio log in .playthrough/" },
 	{ name = "port", value = "n", description = "The port serve listens on, on localhost (default 34873)" },
+	{ name = "runner", description = "Also check this machine as a CI runner for Studio (doctor)" },
 	{ name = "help", description = "Show the help" },
 	{ name = "version", description = "Print the version" },
 } :: { Option }
