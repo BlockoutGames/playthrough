@@ -219,9 +219,12 @@ check_parents() {
 		fi
 		# Any entry that lets another account do more than read: deny entries are fine (macOS gives
 		# every home folder "group:everyone deny delete"), and so is anything for this user.
+		# Fails closed: an allow entry that does not read exactly as expected is refused too.
 		if ls -led "$dir" | tail -n +2 | awk -v me="user:$user" '
-			$3 == "allow" && $2 != me {
-				n = split($4, rights, ",")
+			/allow/ {
+				if ($0 !~ /^ *[0-9]+: (user|group):[^ ]+ (inherited )?allow [a-z_,]+$/) { bad = 1; next }
+				if ($2 == me) next
+				n = split($NF, rights, ",")
 				for (i = 1; i <= n; i++) {
 					if (rights[i] !~ /^(read|list|search|execute|readattr|readextattr|readsecurity|file_inherit|directory_inherit|limit_inherit|only_inherit)$/) { bad = 1 }
 				}
