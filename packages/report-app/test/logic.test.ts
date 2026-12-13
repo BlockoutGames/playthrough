@@ -26,9 +26,12 @@ test("kinds come unit, integration, end-to-end, then unknown ones by name", () =
 });
 
 test("the command to run a test again names its level", () => {
-	assert.equal(rerun("unit", "a.spec.luau", "x"), 'playthrough test "a.spec.luau" --test "x"');
-	assert.equal(rerun("integration", "a.spec.luau", "x"), 'playthrough test --integration "a.spec.luau" --test "x"');
-	assert.equal(rerun("end-to-end", "a.e2e.luau", 'say "$hi"'), 'playthrough run "a.e2e.luau" --test "say \\"\\$hi\\""');
+	assert.equal(rerun("unit", "a.spec.luau", "x"), "playthrough test --unit 'a.spec.luau' --test 'x'");
+	assert.equal(rerun("integration", "a.spec.luau", "x"), "playthrough test --integration 'a.spec.luau' --test 'x'");
+	// $, backticks and double quotes are literal inside single quotes in both shells.
+	assert.equal(rerun("end-to-end", "a.e2e.luau", 'say "$(hi)" `x`'), "playthrough run 'a.e2e.luau' --test 'say \"$(hi)\" `x`'");
+	assert.equal(rerun("unit", "a.spec.luau", "it's"), "");
+	assert.equal(rerun("unit", "a.spec.luau", "a\nb"), "");
 });
 
 test("errors read back into diffs and frames; signatures drop what varies", () => {

@@ -451,7 +451,7 @@ export function TestDetail({ c, r }: { c: Ctx; r: Route }) {
 					</span>
 				</div>
 				<div class="mt-4 flex flex-wrap gap-2">
-					<CopyButton text={cmd}>Copy the command to run it again</CopyButton>
+					{cmd && <CopyButton text={cmd}>Copy the command to run it again</CopyButton>}
 					{edit && (
 						<LinkButton href={edit} title="Open in VS Code">
 							<ExternalLink size={13} aria-hidden="true" /> Open in editor

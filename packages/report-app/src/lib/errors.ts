@@ -99,9 +99,13 @@ export function editorHref(root: string | undefined, file: string, line?: number
 	return "vscode://file/" + encodeURI((root + "/" + file).replace(/\\/g, "/")) + ":" + (line || 1);
 }
 
-/** The command that runs one test again. */
+/**
+ * The command that runs one test again, or "" when it cannot be quoted safely. Single quotes are
+ * literal in POSIX shells and PowerShell alike; a ' or control character has no escape both share,
+ * and the names come from the report's data, so those get no command rather than a risky one.
+ */
 export function rerun(kind: string, file: string, name: string): string {
-	const quote = (s: string) => '"' + s.replace(/(["\\$`])/g, "\\$1") + '"';
-	const command = kind === "unit" ? "test" : kind === "integration" ? "test --integration" : "run";
-	return "playthrough " + command + " " + quote(file) + " --test " + quote(name);
+	if (/['\x00-\x1f\x7f]/.test(file + name)) return "";
+	const command = kind === "unit" ? "test --unit" : kind === "integration" ? "test --integration" : "run";
+	return "playthrough " + command + " '" + file + "' --test '" + name + "'";
 }
