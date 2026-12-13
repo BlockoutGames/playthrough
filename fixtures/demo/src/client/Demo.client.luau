@@ -1,7 +1,8 @@
 --!strict
 -- The demo game's interface, built in plain instances: a top bar with Shop and Collect buttons,
--- the player's coins and the server's total, a shop window with a list and a close button, and
--- a name form. Every piece a spec reaches has a TestId attribute or readable text.
+-- the player's coins and the server's total, a shop window with a list and a close button,
+-- a name form, and buttons on a sign, a floor pad and a billboard in the world. Every piece a
+-- spec reaches has a TestId attribute or readable text.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -167,3 +168,50 @@ end
 player:GetAttributeChangedSignal("Coins"):Connect(refresh)
 ReplicatedStorage:GetAttributeChangedSignal("Total"):Connect(refresh)
 refresh()
+
+-- Interfaces in the world, in PlayerGui with an Adornee as Roblox needs for them to take clicks:
+-- a sign's front and back, a pad on the floor, and a billboard over the kiosk. Each button sits
+-- off centre, so a click placed on the wrong side of a face would miss it.
+local function worldButton(testId: string, position: UDim2): TextButton
+	local pressed = make("TextButton", {
+		Name = testId,
+		TestId = testId,
+		Text = "Press",
+		Size = UDim2.fromScale(0.5, 0.5),
+		Position = position,
+		TextScaled = true,
+	})
+	pressed.Activated:Connect(function()
+		pressed.Text = "Pressed"
+	end)
+	return pressed
+end
+
+local sign = workspace:WaitForChild("Sign")
+make("SurfaceGui", { Name = "SignFront", Adornee = sign, Face = Enum.NormalId.Back, Parent = player.PlayerGui }, {
+	worldButton("sign-press", UDim2.fromScale(0.5, 0)),
+	make(
+		"TextLabel",
+		{ Name = "Welcome", Text = "Welcome", Size = UDim2.fromScale(0.5, 0.5), Position = UDim2.fromScale(0, 0.5) }
+	),
+})
+make("SurfaceGui", { Name = "SignBack", Adornee = sign, Face = Enum.NormalId.Front, Parent = player.PlayerGui }, {
+	make("TextButton", { Name = "Behind", TestId = "sign-behind", Text = "Behind", Size = UDim2.fromScale(1, 1) }),
+})
+make(
+	"SurfaceGui",
+	{ Name = "PadTop", Adornee = workspace:WaitForChild("Pad"), Face = Enum.NormalId.Top, Parent = player.PlayerGui },
+	{
+		worldButton("pad-press", UDim2.fromScale(0, 0)),
+	}
+)
+make("BillboardGui", {
+	Name = "KioskBoard",
+	Adornee = workspace:WaitForChild("Kiosk"),
+	Size = UDim2.fromOffset(160, 60),
+	StudsOffset = Vector3.new(0, 4, 0),
+	Active = true,
+	Parent = player.PlayerGui,
+}, {
+	worldButton("kiosk-ping", UDim2.fromScale(0.5, 0.5)),
+})

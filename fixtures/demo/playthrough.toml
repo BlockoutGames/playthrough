@@ -1,4 +1,8 @@
 # The self-test game: Playthrough's own specs run against it in CI and before every release.
+# Integration specs are in tests/integration (the default); the end-to-end specs predate the
+# tests/ layout and stay in e2e/.
 project = "default.project.json"
+
+[run]
 specs = "e2e"
 timeout = 240

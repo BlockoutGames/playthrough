@@ -1,0 +1,22 @@
+# Playthrough's hooks for the pre-commit framework (https://pre-commit.com). See docs/git.md.
+# Both run the playthrough on PATH (language: system): rokit install installs it.
+
+- id: playthrough-test-changed
+  name: playthrough test --only-changed
+  description: Runs the unit specs that changed, or whose modules changed.
+  entry: playthrough test --only-changed
+  language: system
+  pass_filenames: false
+  files: \.luau?$
+  stages: [pre-commit]
+  minimum_pre_commit_version: "3.2.0"
+
+- id: playthrough-test
+  name: playthrough test
+  description: Runs every unit spec.
+  entry: playthrough test
+  language: system
+  pass_filenames: false
+  always_run: true
+  stages: [pre-push]
+  minimum_pre_commit_version: "3.2.0"

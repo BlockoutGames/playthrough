@@ -1,0 +1,146 @@
+# Pull request hygiene: labels for what a pull request touches (area), what kind of change it is
+# (type, from the title) and how big it is (size), then checks on the title, the branch and the
+# description. One small job with no checkout and no toolchain; the real verification is ci.yml.
+#
+# Labels come first, so a pull request is labelled even while its title still fails the check.
+#   area   .github/labeler.yml (paths -> labels; a label whose paths are untouched is removed)
+#   type   the title's type: feat -> feature, fix -> bug, refactor/perf -> refactor; a `!` adds breaking
+#   size   lines changed, generated files not counted: tiny < 10 <= small < 50 <= medium
+#          < 250 <= large < 1000 <= massive
+# Missing labels are created from .github/labels.json on the base branch.
+#
+# pull_request_target so it can label pull requests from forks and Dependabot; it never checks out
+# or runs the pull request's code, and its configuration is always the base branch's.
+name: pull-request
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  hygiene:
+    name: Title, branch, description and labels
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.pull_request.number }}
+      BASE: ${{ github.event.pull_request.base.ref }}
+    steps:
+      - name: Labels exist
+        run: |
+          # Only the missing ones: one API call when nothing is new.
+          if ! wanted=$(gh api "repos/$REPO/contents/.github/labels.json?ref=$BASE" --jq '.content' | base64 -d); then
+            echo "::notice::No .github/labels.json on $BASE; labels are created without colours."
+            exit 0
+          fi
+          existing=$(gh label list --repo "$REPO" --limit 200 --json name --jq '.[].name')
+          printf '%s' "$wanted" | jq -c '.[]' | while IFS= read -r label; do
+              name=$(printf '%s' "$label" | jq -r '.name')
+              if ! printf '%s\n' "$existing" | grep -qxF "$name"; then
+                gh label create "$name" --repo "$REPO" \
+                  --color "$(printf '%s' "$label" | jq -r '.color')" \
+                  --description "$(printf '%s' "$label" | jq -r '.description')" || true
+              fi
+            done
+
+      - name: Area labels, from the paths touched
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7
+        with:
+          sync-labels: true
+
+      - name: Type and size labels
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          # Swaps one label of a set: removes the others in `set`, adds `wanted` (if any).
+          swap() {
+            wanted="$1"; set="$2"
+            current=$(gh pr view "$NUMBER" --repo "$REPO" --json labels --jq '.labels[].name' | grep -xE "$set" || true)
+            printf '%s\n' "$current" | while IFS= read -r label; do
+              if [ -n "$label" ] && [ "$label" != "$wanted" ]; then
+                gh pr edit "$NUMBER" --repo "$REPO" --remove-label "$label" > /dev/null
+              fi
+            done
+            if [ -n "$wanted" ]; then
+              gh pr edit "$NUMBER" --repo "$REPO" --add-label "$wanted" > /dev/null
+            fi
+          }
+
+          case "$TITLE" in
+            feat*)           type='feature' ;;
+            fix*)            type='bug' ;;
+            refactor*|perf*) type='refactor' ;;
+            *)               type='' ;;
+          esac
+          # docs, tests and tooling are areas, which the labeler keeps in step with the paths.
+          swap "$type" 'feature|bug|refactor'
+          if printf '%s' "$TITLE" | grep -Eq '^[a-z]+(\([a-z0-9-]+\))?!:'; then
+            swap 'breaking' 'breaking'
+          else
+            swap '' 'breaking'
+          fi
+
+          # Generated files do not count towards the size.
+          lines=$(gh api "repos/$REPO/pulls/$NUMBER/files" --paginate --jq '
+            [.[] | select(.filename | test("^(packages/cli/src/report/bundle\\.luau|packages/.*/package-lock\\.json|packages/vscode/schemas/.*|docs/configuration\\.md|CHANGELOG\\.md|.*\\.snap\\.luau)$") | not)
+                 | .additions + .deletions] | add // 0' | awk '{ total += $1 } END { print total + 0 }')
+          if   [ "$lines" -lt 10 ];   then size='tiny'
+          elif [ "$lines" -lt 50 ];   then size='small'
+          elif [ "$lines" -lt 250 ];  then size='medium'
+          elif [ "$lines" -lt 1000 ]; then size='large'
+          else                             size='massive'
+          fi
+          swap "$size" 'tiny|small|medium|large|massive'
+          echo "$lines lines changed: $size"
+
+      - name: Title, branch and description
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          BODY: ${{ github.event.pull_request.body }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          status=0
+
+          # Squash merges use the title as the commit message: it must follow CONTRIBUTING.md.
+          types='feat|fix|docs|test|refactor|perf|build|ci|chore'
+          if ! printf '%s' "$TITLE" | grep -Eq "^($types)(\([a-z0-9-]+\))?!?: [^A-Z[:space:]].{2,}$"; then
+            echo "::error::Title must be \"type(scope): subject\" with a lowercase subject. Types: $types"
+            status=1
+          fi
+          if printf '%s' "$TITLE" | grep -Eq '\.$'; then
+            echo "::error::No full stop at the end of the title."
+            status=1
+          fi
+          if [ ${#TITLE} -gt 72 ] && [ "$ACTOR" != 'dependabot[bot]' ]; then
+            echo "::error::Title is ${#TITLE} characters; keep it to 72."
+            status=1
+          fi
+
+          case "$BRANCH" in
+            feature/*|feat/*|fix/*|docs/*|test/*|refactor/*|chore/*|ci/*|perf/*|build/*|dependabot/*|release-please--*) ;;
+            *) echo "::error::Branch \"$BRANCH\" should be <type>/<short-name>, e.g. feature/matrices."
+               status=1 ;;
+          esac
+
+          # The template's "What this changes" must be written, not deleted or left empty.
+          if [ "$ACTOR" != 'dependabot[bot]' ] && [[ "$BRANCH" != release-please--* ]]; then
+            summary=$(printf '%s\n' "$BODY" | sed -n '/^## What this changes/,/^## /p' | grep -v '^##' | grep -v '^<!--' | grep -v '^[[:space:]]*$' || true)
+            if [ -z "$summary" ]; then
+              echo "::error::Fill in the \"What this changes\" section of the pull request description."
+              status=1
+            fi
+          fi
+
+          exit $status

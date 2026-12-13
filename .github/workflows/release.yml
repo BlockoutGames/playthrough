@@ -1,0 +1,99 @@
+# Releases a version when a maintainer pushes a tag vX.Y.Z on main:
+#   1. builds the executable for each platform and attaches them to a GitHub Release, named so
+#      Rokit picks the right one (rokit add BlockoutGames/playthrough), with the Studio plugin
+#      (Playthrough.rbxm);
+#   2. moves the major tag (v0, v1, ...) to this release, for `uses: BlockoutGames/playthrough@v0`;
+#   3. publishes the runtime to Wally (needs the WALLY_AUTH_TOKEN secret).
+# The tag must match the version in packages/runtime/wally.toml.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install the pinned tools
+        # Rokit by hand: setup-rokit uses actions/cache by tag, which the org rule (actions pinned to a full SHA) refuses.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.2.0 -R rojo-rbx/rokit -p 'rokit-1.2.0-linux-x86_64.zip' -O "$RUNNER_TEMP/rokit.zip"
+          unzip -q "$RUNNER_TEMP/rokit.zip" -d "$RUNNER_TEMP/rokit"
+          "$RUNNER_TEMP/rokit/rokit" self-install
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          # Signed in with the job token: unauthenticated GitHub API calls hit the shared rate limit (403).
+          "$HOME/.rokit/bin/rokit" authenticate github --token "$GITHUB_TOKEN" --skip-verify
+          "$HOME/.rokit/bin/rokit" install --no-trust-check
+          "$HOME/.rokit/bin/lune" setup
+
+      - name: The tag matches the Wally manifest
+        id: version
+        run: |
+          version=$(grep -m1 '^version' packages/runtime/wally.toml | sed -E 's/version = "(.*)"/\1/')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match packages/runtime/wally.toml version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check
+        run: lune run check
+
+      - name: Build every platform
+        run: >
+          lune run bundle --
+          --target windows-x86_64
+          --target macos-x86_64
+          --target macos-aarch64
+          --target linux-x86_64
+
+      - name: Package for Rokit
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          for target in windows-x86_64 macos-x86_64 macos-aarch64 linux-x86_64; do
+            folder="dist/$target"
+            mkdir -p "$folder"
+            if [ "$target" = "windows-x86_64" ]; then
+              cp "build/playthrough-$target.exe" "$folder/playthrough.exe"
+            else
+              cp "build/playthrough-$target" "$folder/playthrough"
+              chmod +x "$folder/playthrough"
+            fi
+            (cd "$folder" && zip -q "../playthrough-$VERSION-$target.zip" ./*)
+          done
+
+      - name: Build the Studio plugin
+        run: rojo build packages/plugin/default.project.json --output dist/Playthrough.rbxm
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/Playthrough.rbxm --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+
+      - name: Move the major tag for the action
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          major="v${VERSION%%.*}"
+          git tag -f "$major" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$major"
+
+      - name: Publish to Wally
+        env:
+          WALLY_AUTH_TOKEN: ${{ secrets.WALLY_AUTH_TOKEN }}
+        # The package is packages/runtime; it ships with the repository's licence.
+        run: |
+          cp LICENSE.md packages/runtime/LICENSE.md
+          wally login --token "$WALLY_AUTH_TOKEN"
+          wally publish --project-path packages/runtime

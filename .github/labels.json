@@ -1,0 +1,22 @@
+[
+  { "name": "runtime", "color": "4353e0", "description": "packages/runtime: the spec API and what runs in the game" },
+  { "name": "cli", "color": "4353e0", "description": "packages/cli: the playthrough command" },
+  { "name": "plugin", "color": "4353e0", "description": "packages/plugin: the Studio plugin" },
+  { "name": "vscode", "color": "4353e0", "description": "packages/vscode: the VS Code extension" },
+  { "name": "report", "color": "4353e0", "description": "The HTML report: packages/report-app and the CLI's report modules" },
+  { "name": "mcp", "color": "4353e0", "description": "playthrough mcp, survey and generate: the tools for agents" },
+  { "name": "git", "color": "4353e0", "description": "packages/git: hooks and CI runners" },
+  { "name": "fixtures", "color": "4353e0", "description": "fixtures/: the self-test games" },
+  { "name": "tests", "color": "4353e0", "description": "Playthrough's own specs (tests/)" },
+  { "name": "docs", "color": "4353e0", "description": "Documentation and the agent skill (docs: in the title, or *.md changed)" },
+  { "name": "tooling", "color": "4353e0", "description": "Workflows, scripts, tool config (build / ci / chore)" },
+  { "name": "feature", "color": "0ca30c", "description": "feat: something new" },
+  { "name": "bug", "color": "d03b3b", "description": "fix: something wrong put right" },
+  { "name": "refactor", "color": "8a8996", "description": "refactor / perf: behaviour unchanged" },
+  { "name": "breaking", "color": "d03b3b", "description": "A ! in the title: something users depend on changes" },
+  { "name": "tiny", "color": "e8e8ef", "description": "Under 10 lines changed" },
+  { "name": "small", "color": "c9c9d8", "description": "Under 50 lines changed" },
+  { "name": "medium", "color": "a4a4bb", "description": "Under 250 lines changed" },
+  { "name": "large", "color": "7c8ae8", "description": "Under 1,000 lines changed" },
+  { "name": "massive", "color": "d03b3b", "description": "1,000 lines or more. Split it" }
+]

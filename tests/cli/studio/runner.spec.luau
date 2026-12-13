@@ -1,0 +1,30 @@
+--!strict
+local Playthrough = require("../../../packages/runtime/src")
+local runner = require("../../../packages/cli/src/studio/runner")
+local test, expect = Playthrough.test, Playthrough.expect
+
+return Playthrough.spec(function()
+	test("a Windows runner needs a desktop session, not session 0", function()
+		local ok, text = runner.session("windows", { SESSIONNAME = "Console" })
+		expect(ok).toBe(true)
+		expect(text).toContain("Console")
+		expect((runner.session("windows", { SESSIONNAME = "RDP-Tcp#3" }))).toBe(true)
+		local service, reason = runner.session("windows", { SESSIONNAME = "Services" })
+		expect(service).toBe(false)
+		expect(reason).toContain("session 0")
+		expect(reason).never.toContain("run.cmd") -- GitHub's runner only; the kit also sets up GitLab's
+		expect((runner.session("windows", {}))).toBe(false)
+	end)
+
+	test("macOS passes in the desktop session only; Linux cannot run Studio", function()
+		expect((runner.session("macos", {}, "Aqua"))).toBe(true)
+		local daemon, why = runner.session("macos", {}, "System")
+		expect(daemon).toBe(false)
+		expect(why).toContain("LaunchAgent")
+		expect((runner.session("macos", {}, "Background"))).toBe(false)
+		expect((runner.session("macos", {}))).toBe(false)
+		local ok, reason = runner.session("linux", {})
+		expect(ok).toBe(false)
+		expect(reason).toContain("Windows or macOS")
+	end)
+end)

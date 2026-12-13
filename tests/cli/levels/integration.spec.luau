@@ -1,0 +1,108 @@
+--!strict
+local Playthrough = require("../../../packages/runtime/src")
+local boot = require("../../../packages/cli/src/studio/boot")
+local common = require("../../../packages/cli/src/levels/common")
+local config = require("../../../packages/cli/src/config/config")
+local discover = require("../../../packages/cli/src/specs/discover")
+local integration = require("../../../packages/cli/src/levels/integration")
+local test, expect = Playthrough.test, Playthrough.expect
+
+local function specs(count: number): { any }
+	local list = {}
+	for index = 1, count do
+		table.insert(list, { file = `integration/F{index}.spec.luau`, path = { "integration", `F{index}.spec` } })
+	end
+	return list
+end
+
+local function result(file: string, status: string): any
+	return {
+		file = file,
+		tests = { { name = "t", status = status, seconds = 0, steps = {}, logs = {} } },
+		logs = {},
+		seconds = 1,
+	}
+end
+
+return Playthrough.spec(function()
+	test("files are split into one session per worker, in order; isolated, one per file", function()
+		local batches = integration.batches(specs(5), 2, false)
+		expect(#batches).toBe(2)
+		expect(#batches[1]).toBe(3)
+		expect(batches[2][1].file).toBe("integration/F4.spec.luau")
+		expect(#integration.batches(specs(2), 4, false)).toBe(2)
+		expect(#integration.batches(specs(3), 1, true)).toBe(3)
+	end)
+
+	test("a finished session gives each file its result, attempts combined", function()
+		local batch = specs(3)
+		local outcome = integration.read(batch, {
+			result(batch[1].file, "passed"),
+			result(batch[2].file, "failed"),
+			result(batch[2].file, "passed"),
+			{ done = true, ran = 2, coverage = { ["src/A.luau"] = "1:1" } },
+		}, "unused")
+		-- The third file never started: the session stopped at maxFailures.
+		expect(#outcome.results).toBe(2)
+		expect(outcome.results[2].attempts).toBe(2)
+		expect(outcome.results[2].tests[1].flaky).toBe(true)
+		expect(#outcome.left).toBe(0)
+		expect(outcome.coverage).toEqual({ ["src/A.luau"] = "1:1" })
+	end)
+
+	test("a session that died keeps what it printed, fails the file it was on and leaves the rest", function()
+		local batch = specs(4)
+		local outcome = integration.read(batch, { result(batch[1].file, "passed") }, "Studio exited")
+		expect(#outcome.results).toBe(2)
+		expect(outcome.results[2].file).toBe(batch[2].file)
+		expect(outcome.results[2].error).toBe("Studio exited")
+		expect(#outcome.left).toBe(2)
+		expect(outcome.left[1].file).toBe(batch[3].file)
+	end)
+
+	test("a session Studio could not start fails every file with the reason", function()
+		local outcome = integration.read(specs(2), { { sessionError = "no Run mode" } }, "unused")
+		expect(#outcome.results).toBe(2)
+		expect(outcome.results[2].error).toBe("no Run mode")
+		expect(#outcome.left).toBe(0)
+	end)
+
+	test("the session's boot script asks for a Run session with every file", function()
+		local script = boot.session({
+			files = { { file = "integration/A.spec.luau", path = { "integration", "A.spec" } } },
+			retries = 1,
+			maxFailures = 0,
+			timeout = 60,
+		})
+		expect(script).toContain("ExecuteRunModeAsync")
+		expect(script).toContain("args.integration = true")
+		expect(script).toContain('"integration/A.spec.luau"')
+		expect(script).never.toContain("ExecuteMultiplayerTestAsync")
+	end)
+
+	test("a file's level comes from its suffix anywhere, or from the level folder that holds it", function()
+		local roots = { unit = "tests/unit", integration = "tests/integration", e2e = "tests/e2e" }
+		expect(discover.claims("tests/unit/shop/Buy.spec.luau", roots)).toEqual({ "unit" })
+		expect(discover.claims("tests/integration/Saves.spec.lua", roots)).toEqual({ "integration" })
+		expect(discover.claims("tests/shop/Buy.e2e.luau", roots)).toEqual({ "e2e" })
+		expect(discover.claims("src/shop/Price.unit.luau", roots)).toEqual({ "unit" })
+		-- A suffix wins over the folder.
+		expect(discover.claims("tests/unit/Saves.integration.luau", roots)).toEqual({ "integration" })
+		expect(discover.claims("tests/shared/helpers.luau", roots)).toEqual({})
+		-- Globs, and overlapping folders, which the run refuses.
+		local overlapping = { unit = "tests", integration = "tests/integration", e2e = "**/*.flow.spec.luau" }
+		expect(discover.claims("tests/integration/A.spec.luau", overlapping)).toEqual({ "unit", "integration" })
+		expect(discover.claims("src/Buy.flow.spec.luau", overlapping)).toEqual({ "e2e" })
+	end)
+
+	test("a spec claimed by two levels is an error naming both", function()
+		local settings = config.defaults()
+		settings.unit.specs = "tests"
+		settings.integration.specs = "tests/cli/levels"
+		expect(function()
+			common.specs(settings, common.UNIT)
+		end).toThrow(
+			"tests/cli/levels/integration.spec.luau is claimed by two levels, unit (tests) and integration (tests/cli/levels)"
+		)
+	end)
+end)

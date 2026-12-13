@@ -1,0 +1,13 @@
+{
+  "name": "jest-fixture",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/Shared" },
+      "DevPackages": {
+        "$className": "Folder",
+        "JestGlobals": { "$path": "vendor/JestGlobals.lua" }
+      }
+    }
+  }
+}

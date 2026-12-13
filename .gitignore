@@ -1,10 +1,17 @@
-# Playthrough's own work folder (test places, logs) and build output.
+# Playthrough's own work folder (test places, logs), build output and reports. No "Packages/"
+# rule: with git's case-insensitive matching (Windows, macOS) it would also hide "packages/",
+# and this repository installs no Wally packages at its root.
 .playthrough/
-build/
-Packages/
-DevPackages/
+/build/
+/DevPackages/
 sourcemap.json
 *.rbxl
 *.rbxm
 !fixtures/**/*.rbxm
 .env
+
+# The report app: Node modules, its build output (bundled into packages/cli/src/report/bundle.luau)
+# and samples taken from local reports.
+node_modules/
+/packages/report-app/dist/
+/packages/report-app/samples/local/

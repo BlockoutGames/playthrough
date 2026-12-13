@@ -1,0 +1,16 @@
+# Playthrough's own unit specs: `lune run test` runs them through the CLI's `test` command, from
+# source, against the runtime in this repository. The end-to-end self-test has its own file in
+# fixtures/demo.
+runtime = "packages/runtime/src"
+
+[unit]
+specs = "tests"
+
+[coverage]
+# On for every run, so the repo's report always shows coverage; --no-coverage skips it once.
+enabled = true
+include = ["packages"]
+
+[ci]
+# Playthrough's own specs test .only and FOCUS, so their text has them on purpose.
+forbidOnly = false

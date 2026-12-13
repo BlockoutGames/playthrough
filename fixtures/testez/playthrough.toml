@@ -1,0 +1,6 @@
+# A project written for TestEZ: its specs sit beside the code and return a function. `playthrough
+# test` runs them unchanged.
+project = "default.project.json"
+
+[unit]
+specs = "src"

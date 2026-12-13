@@ -1,0 +1,106 @@
+# Playthrough's Forgejo Actions or Gitea Actions jobs: unit specs on a Linux runner, and end-to-end
+# specs on your own runner with Roblox Studio. Both read GitHub-style workflows; this is
+# github/playthrough.yml with what differs:
+#
+#   - The action comes from GitHub by its full URL: uses: https://github.com/BlockoutGames/playthrough@v0.
+#   - The action downloads the release from GitHub with the gh command, so the runner needs gh, and
+#     a GitHub token: github.token is your forge's, which GitHub refuses. Add a repository secret
+#     PLAYTHROUGH_GITHUB_TOKEN holding a GitHub fine-grained token with no permissions (public
+#     repositories only); it is only read.
+#   - No coverage comment: the action posts it through GitHub's API. The job's summary and the
+#     .playthrough artifact still have the coverage.
+#   - runs-on names your runners' labels. The unit job needs a label whose image has bash, curl,
+#     unzip and gh (ubuntu-latest is a common one). For e2e, register a Forgejo Runner (or Gitea's
+#     act_runner) on the Studio machine with the label studio in host mode (studio:host), so jobs
+#     run on the machine itself, and start it in the user's desktop session at logon, never as a
+#     service. See docs/ci.md.
+#
+# Copy this file to .forgejo/workflows/playthrough.yml (Forgejo) or .gitea/workflows/playthrough.yml
+# (Gitea) in your project.
+#
+# Never let pull requests from forks reach the studio runner: their specs are code, and they would
+# run on your machine with your Studio account. The e2e job's if: keeps them off. See docs/ci.md.
+
+name: playthrough
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  PLAYTHROUGH_VERSION: latest
+
+concurrency:
+  group: playthrough-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        if: hashFiles('rokit.toml') != ''
+        run: |
+          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          "$HOME/.rokit/bin/rokit" install --no-trust-check
+      - name: Unit tests
+        uses: https://github.com/BlockoutGames/playthrough@v0
+        with:
+          version: ${{ env.PLAYTHROUGH_VERSION }}
+          token: ${{ secrets.PLAYTHROUGH_GITHUB_TOKEN }}
+          coverage-comment: "false"
+          args: test --unit --coverage --junit playthrough-unit.xml
+      # The HTML report, without the large test places in work/, and the JUnit file. v3: older
+      # Forgejo and Gitea servers do not accept upload-artifact v4.
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: playthrough-unit
+          path: |
+            playthrough-unit.xml
+            .playthrough/
+            !.playthrough/work/
+
+  # Runs in PowerShell on Windows and bash on macOS, so every line works in both.
+  e2e:
+    runs-on: studio
+    timeout-minutes: 30
+    # Pushes to the default branch, runs started by hand, and pull requests from a branch of this
+    # repository. Never a fork's.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: rokit install --no-trust-check
+      - name: Packages
+        if: hashFiles('wally.toml') != ''
+        run: wally install
+      - name: Runner check
+        uses: https://github.com/BlockoutGames/playthrough@v0
+        with:
+          version: ${{ env.PLAYTHROUGH_VERSION }}
+          token: ${{ secrets.PLAYTHROUGH_GITHUB_TOKEN }}
+          args: doctor --runner
+      - name: End-to-end tests
+        uses: https://github.com/BlockoutGames/playthrough@v0
+        with:
+          version: ${{ env.PLAYTHROUGH_VERSION }}
+          token: ${{ secrets.PLAYTHROUGH_GITHUB_TOKEN }}
+          coverage-comment: "false"
+          args: run --coverage --junit playthrough-e2e.xml
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: playthrough-e2e
+          path: |
+            playthrough-e2e.xml
+            .playthrough/
+            !.playthrough/work/

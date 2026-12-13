@@ -1,0 +1,17 @@
+name: Feature request
+description: Something your game needs tested that Playthrough cannot test yet.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to test
+      description: The player-facing behaviour, and why today's API cannot reach it.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could look
+      description: The spec you would like to write.
+      render: luau

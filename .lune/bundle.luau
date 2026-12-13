@@ -2,9 +2,10 @@
 -- lune run bundle [-- --target <os-arch>...]
 --
 -- Builds the `playthrough` executable. `lune build` does not follow relative requires, so this
--- first writes build/playthrough.luau: every module in src/cli as a function in one file, with
--- the runtime's sources (src/runtime) and the version from wally.toml embedded in place of
--- src/cli/embedded.luau. Then it compiles that file for each target (default: this machine).
+-- first writes build/playthrough.luau: every module the CLI reaches (its own and the runtime
+-- modules it shares) as a function in one file, with the runtime's sources and version embedded
+-- in place of packages/cli/src/embedded.luau. Then it compiles that file for each target
+-- (default: this machine).
 --
 --   lune run bundle                                   build/playthrough(.exe)
 --   lune run bundle -- --target windows-x86_64 --target linux-x86_64
@@ -13,45 +14,99 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
 
-local CLI = "src/cli"
-local RUNTIME = "src/runtime"
+local ENTRY = "packages/cli/src/main.luau"
+local EMBEDDED = "packages/cli/src/embedded.luau"
+local RUNTIME = "packages/runtime/src"
+local MANIFEST = "packages/runtime/wally.toml"
+local SKILL = "skills/playthrough/SKILL.md"
+local HOOKS = "packages/git/hooks"
 local OUT = "build"
 
 local function version(): string
-	local manifest = serde.decode("toml", fs.readFile("wally.toml"))
+	local manifest = serde.decode("toml", fs.readFile(MANIFEST))
 	return manifest.package.version
+end
+
+-- Every .luau file under `folder`, by its path inside it ("Shared/Expect.luau"), sorted.
+local function filesIn(folder: string, prefix: string?, into: { string }?): { string }
+	local list = into or {}
+	for _, name in fs.readDir(folder) do
+		local inside = if prefix then `{prefix}/{name}` else name
+		if fs.isDir(`{folder}/{name}`) then
+			filesIn(`{folder}/{name}`, inside, list)
+		elseif string.match(name, "%.luau$") then
+			table.insert(list, inside)
+		end
+	end
+	table.sort(list)
+	return list
 end
 
 local function embeddedModule(): string
 	local lines = { "return {", "\truntime = {" }
-	local names = fs.readDir(RUNTIME)
-	table.sort(names)
-	for _, name in names do
-		if string.match(name, "%.luau$") then
-			table.insert(
-				lines,
-				`\t\t[{string.format("%q", name)}] = {string.format("%q", fs.readFile(`{RUNTIME}/{name}`))},`
-			)
-		end
+	for _, name in filesIn(RUNTIME) do
+		table.insert(
+			lines,
+			`\t\t[{string.format("%q", name)}] = {string.format("%q", fs.readFile(`{RUNTIME}/{name}`))},`
+		)
 	end
 	table.insert(lines, "\t},")
 	table.insert(lines, `\tversion = {string.format("%q", version())},`)
+	table.insert(lines, `\tskill = {string.format("%q", fs.readFile(SKILL))},`)
+	table.insert(lines, "\thooks = {")
+	for _, name in fs.readDir(HOOKS) do
+		table.insert(lines, `\t\t[{string.format("%q", name)}] = {string.format("%q", fs.readFile(`{HOOKS}/{name}`))},`)
+	end
+	table.insert(lines, "\t},")
 	table.insert(lines, "}")
 	return table.concat(lines, "\n")
 end
 
--- A module body as the inside of a function: relative requires go through the bundle's table,
--- and `export type` (top level only) becomes a local type, which the compiler erases anyway.
-local function wrap(source: string): string
-	source = string.gsub(source, 'require%("%./([%w_]+)"%)', '__require("%1")')
-	source = string.gsub(source, "\nexport type ", "\ntype ")
-	return source
+local function parent(path: string): string
+	return (string.match(path, "^(.*)/[^/]*$") or "")
 end
 
+local function collapse(path: string): string
+	local out = {}
+	for _, segment in string.split(path, "/") do
+		if segment == ".." then
+			table.remove(out)
+		elseif segment ~= "." and segment ~= "" then
+			table.insert(out, segment)
+		end
+	end
+	return table.concat(out, "/")
+end
+
+-- The file a require names from `file`, by Luau's rules (an init module stands for its folder;
+-- @self is its own folder), or nil when it names no file here (@lune, or a string or comment
+-- that only mentions a require).
+local function resolve(file: string, path: string): string?
+	local init = string.match(file, "/init%.luau$") ~= nil
+	local base
+	if string.sub(path, 1, 6) == "@self/" then
+		base, path = parent(file), string.sub(path, 7)
+	elseif string.sub(path, 1, 2) == "./" or string.sub(path, 1, 3) == "../" then
+		base = if init then parent(parent(file)) else parent(file)
+	else
+		return nil
+	end
+	local target = collapse(`{base}/{path}`)
+	for _, candidate in { `{target}.luau`, `{target}/init.luau` } do
+		if fs.isFile(candidate) then
+			return candidate
+		end
+	end
+	return nil
+end
+
+-- Every module the entry reaches, each as a function in one file. Requires become lookups in the
+-- bundle's table, and `export type` (top level only) becomes a local type, which the compiler
+-- erases anyway.
 local function bundle(): string
 	local parts = {
 		"--!nocheck",
-		"-- Generated by `lune run bundle` from src/cli and src/runtime. Do not edit.",
+		"-- Generated by `lune run bundle` from packages/cli and packages/runtime. Do not edit.",
 		"local __modules, __loaded = {}, {}",
 		"local function __require(name)",
 		"\tlocal value = __loaded[name]",
@@ -62,16 +117,29 @@ local function bundle(): string
 		"\treturn value",
 		"end",
 	}
-	local names = fs.readDir(CLI)
-	table.sort(names)
-	for _, file in names do
-		local name = string.match(file, "^(.+)%.luau$")
-		if name and name ~= "main" then
-			local source = if name == "embedded" then embeddedModule() else fs.readFile(`{CLI}/{file}`)
-			table.insert(parts, `__modules[{string.format("%q", name)}] = function()\n{wrap(source)}\nend`)
+	local seen: { [string]: boolean } = {}
+	local function body(file: string): string
+		local source = if file == EMBEDDED then embeddedModule() else fs.readFile(file)
+		-- Resolved before the substitution: reading the disk yields, which gsub's callback cannot.
+		local replacements: { [string]: string } = {}
+		for path in string.gmatch(source, 'require%("([^"]+)"%)') do
+			local target = resolve(file, path)
+			if target and not replacements[path] then
+				replacements[path] = `__require({string.format("%q", target)})`
+				if not seen[target] then
+					seen[target] = true
+					table.insert(parts, `__modules[{string.format("%q", target)}] = function()\n{body(target)}\nend`)
+				end
+			end
 		end
+		source = string.gsub(source, 'require%("([^"]+)"%)', function(path: string): string
+			return replacements[path] or `require("{path}")`
+		end)
+		-- Not in the embedded module: its strings are the runtime's sources, whose types stay exported.
+		return if file == EMBEDDED then source else (string.gsub(source, "\nexport type ", "\ntype "))
 	end
-	table.insert(parts, `do\n{wrap(fs.readFile(`{CLI}/main.luau`))}\nend`)
+	local main = body(ENTRY)
+	table.insert(parts, `do\n{main}\nend`)
 	return table.concat(parts, "\n")
 end
 

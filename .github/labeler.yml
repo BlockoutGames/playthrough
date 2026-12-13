@@ -1,0 +1,37 @@
+# Area labels, from the paths a pull request touches. Applied by workflows/pull-request.yml
+# (actions/labeler); a label whose paths are no longer touched is taken off again. Colours and
+# descriptions are in labels.json.
+runtime:
+  - changed-files:
+      - any-glob-to-any-file: ['packages/runtime/**']
+cli:
+  - changed-files:
+      - any-glob-to-any-file: ['packages/cli/**']
+plugin:
+  - changed-files:
+      - any-glob-to-any-file: ['packages/plugin/**']
+vscode:
+  - changed-files:
+      - any-glob-to-any-file: ['packages/vscode/**']
+report:
+  - changed-files:
+      - any-glob-to-any-file: ['packages/report-app/**', 'packages/cli/src/report/**']
+mcp:
+  - changed-files:
+      - any-glob-to-any-file: ['packages/cli/src/mcp/**', 'packages/cli/src/survey/**', 'packages/cli/src/generate/**']
+git:
+  - changed-files:
+      - any-glob-to-any-file: ['packages/git/**', 'action.yml']
+fixtures:
+  - changed-files:
+      - any-glob-to-any-file: ['fixtures/**']
+tests:
+  - changed-files:
+      - any-glob-to-any-file: ['tests/**']
+docs:
+  - changed-files:
+      - any-glob-to-any-file: ['docs/**', '*.md', 'skills/**']
+tooling:
+  - changed-files:
+      - any-glob-to-any-file:
+          ['.github/**', '.lune/**', 'rokit.toml', 'selene.toml', 'stylua.toml', '.luaurc', 'playthrough.toml']

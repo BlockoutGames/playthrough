@@ -1,0 +1,90 @@
+# Playthrough's Azure Pipelines jobs: unit specs on a Microsoft-hosted Linux agent, and end-to-end
+# specs on your own Windows agent with Roblox Studio.
+#
+# Copy this file to azure-pipelines.yml in your project.
+#
+# The e2e job needs a self-hosted agent in a pool named Studio (change pool: below), on a Windows
+# machine where Studio is installed and signed in. Configure the agent to run interactively, never
+# as a service, which runs in session 0 where Studio has no desktop: config.cmd without
+# --runAsService, started at logon (config.cmd --runAsAutoLogon does both). See docs/ci.md.
+#
+# Both jobs run the playthrough your rokit.toml pins (rokit add BlockoutGames/playthrough@0.1.0),
+# so they always run the same version.
+#
+# Never let pull requests from forks reach the studio agent: their specs are code, and they would
+# run on your machine with your Studio account. The e2e job runs only on pushes to main and on runs
+# started by hand. See docs/ci.md.
+
+trigger:
+  - "*"
+
+pr:
+  - "*"
+
+jobs:
+  - job: unit
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      - checkout: self
+      - script: |
+          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "##vso[task.prependpath]$HOME/.rokit/bin"
+        displayName: Rokit
+      - script: rokit install --no-trust-check
+        displayName: Tools
+      - script: playthrough test --unit --coverage --junit playthrough-unit.xml
+        displayName: Unit tests
+      # Results in the run's Tests tab, and coverage in its Code Coverage tab.
+      - task: PublishTestResults@2
+        condition: always()
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: playthrough-unit.xml
+          testRunTitle: playthrough unit
+      - task: PublishCodeCoverageResults@2
+        condition: always()
+        inputs:
+          summaryFileLocation: .playthrough/coverage/cobertura.xml
+      # The HTML report, without the large test places in work/.
+      - script: rm -rf .playthrough/work
+        condition: always()
+        displayName: Drop the test places
+      - publish: .playthrough
+        condition: always()
+        artifact: playthrough-unit
+
+  # Steps run in cmd on the Windows agent: one command per step, as cmd goes on after a failure.
+  - job: e2e
+    pool:
+      name: Studio
+    timeoutInMinutes: 30
+    # Pushes to main and runs started by hand (Pipelines > Run pipeline). Never a pull request.
+    condition: or(eq(variables['Build.Reason'], 'Manual'), and(eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest')))
+    steps:
+      - checkout: self
+        clean: true
+      - script: rokit install --no-trust-check
+        displayName: Tools
+      - script: if exist wally.toml wally install
+        displayName: Packages
+      - script: playthrough doctor --runner
+        displayName: Runner check
+      - script: playthrough run --coverage --junit playthrough-e2e.xml
+        displayName: End-to-end tests
+      - task: PublishTestResults@2
+        condition: always()
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: playthrough-e2e.xml
+          testRunTitle: playthrough e2e
+      - task: PublishCodeCoverageResults@2
+        condition: always()
+        inputs:
+          summaryFileLocation: .playthrough/coverage/cobertura.xml
+      - script: if exist .playthrough\work rmdir /s /q .playthrough\work
+        condition: always()
+        displayName: Drop the test places
+      - publish: .playthrough
+        condition: always()
+        artifact: playthrough-e2e

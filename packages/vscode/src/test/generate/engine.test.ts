@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as path from "path";
+import { VersionCache, isSpec, renameAlias, requiredModules, resolveRequire, runJson, testsLabel, type Generated, type Report } from "../../generate/engine";
+
+test("isSpec knows spec files by name", () => {
+	for (const file of ["tests/unit/Shop.spec.luau", "a/Shop.test.lua", "src/Shop.unit.luau", "x.integration.luau", "e2e/Buy.e2e.luau"]) {
+		assert.ok(isSpec(file), file);
+	}
+	assert.ok(!isSpec("src/shared/Shop.luau"));
+	assert.ok(!isSpec("src/spec.luau"));
+});
+
+test("requiredModules lists path requires with their locals, without the runtime", () => {
+	const text = [
+		'local Playthrough = require("../../DevPackages/Playthrough")',
+		'local fs = require("@lune/fs")',
+		'local Other = require("../DevPackages/Other")',
+		'local Shop = require("../../src/shared/Shop")',
+		"local Cart = require('../../src/shared/Cart')",
+		"local Remote = require(script.Parent.Remote)",
+	].join("\n");
+	assert.deepEqual(requiredModules(text), [
+		{ alias: "Shop", target: "../../src/shared/Shop" },
+		{ alias: "Cart", target: "../../src/shared/Cart" },
+	]);
+});
+
+test("resolveRequire finds the file Luau would load", () => {
+	const files = new Set([path.join("src", "shared", "Shop.luau"), path.join("src", "shared", "Cart", "init.luau")]);
+	const isFile = (file: string) => files.has(path.normalize(file));
+	assert.equal(resolveRequire("tests/unit/Shop.spec.luau", "../../src/shared/Shop", isFile), path.join("src", "shared", "Shop.luau"));
+	assert.equal(resolveRequire("tests/unit/Cart.spec.luau", "../../src/shared/Cart", isFile), path.join("src", "shared", "Cart") + "/init.luau");
+	assert.equal(resolveRequire("tests/unit/X.spec.luau", "../../src/Missing", isFile), undefined);
+});
+
+test("renameAlias names the module as the spec does, and leaves other words alone", () => {
+	const snippet = 'test("add returns a number", function()\n\tlocal result = MathUtil.add(${1:1})\n\tMathUtil:reset()\n\tMyMathUtil.x()\nend)';
+	assert.equal(
+		renameAlias(snippet, "MathUtil", "M"),
+		'test("add returns a number", function()\n\tlocal result = M.add(${1:1})\n\tM:reset()\n\tMyMathUtil.x()\nend)',
+	);
+	assert.equal(renameAlias(snippet, "MathUtil", "MathUtil"), snippet);
+});
+
+test("testsLabel counts tests", () => {
+	assert.equal(testsLabel(1), "1 test");
+	assert.equal(testsLabel(3), "3 tests");
+});
+
+test("VersionCache runs once per version and again after a failure", async () => {
+	const cache = new VersionCache<number>();
+	let runs = 0;
+	const compute = () => Promise.resolve(++runs);
+	assert.equal(await cache.get("a", 1, compute), 1);
+	assert.equal(await cache.get("a", 1, compute), 1);
+	assert.equal(await cache.get("a", 2, compute), 2);
+	await assert.rejects(cache.get("b", 1, () => Promise.reject(new Error("no"))));
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(await cache.get("b", 1, compute), 3);
+	cache.clear();
+	assert.equal(await cache.get("a", 2, compute), 4);
+});
+
+// One engine: the real CLI, from source, on a module of this repository. Skipped without Lune.
+const repo = path.resolve(__dirname, "../../../../..");
+const lune = ["lune", "run", "packages/cli/src/main.luau", "--"];
+const options = { cwd: repo, env: process.env };
+const hasLune = (process.env.PATH ?? "").split(path.delimiter).some((folder) => /rokit|lune/i.test(folder));
+
+test("inspect --json and generate --dry-run --json from the CLI", { skip: !hasLune && "lune is not on PATH" }, async () => {
+	const report = await runJson<Report>(lune, ["inspect", "packages/runtime/src/Shared/Assertions/Values.luau", "--json"], options);
+	assert.equal(report.name, "Values");
+	const format = report.members.find((member) => member.name === "format");
+	assert.ok(format && format.tests.length > 0);
+	assert.deepEqual(format.params[1], { name: "depth", type: "number?", optional: true });
+
+	const plan = await runJson<Generated>(lune, ["generate", "packages/runtime/src/Shared/Assertions/Values.luau", "--dry-run", "--json"], options);
+	assert.equal(plan.file, "tests/runtime/Shared/Assertions/Values.spec.luau");
+	assert.equal(plan.written, false);
+	assert.ok(plan.tests.every((generated) => generated.member === "asymmetric"));
+	assert.match(plan.tests[0].snippet, /Values\.asymmetric\(\$\{1:"text"\}, \$\{2:check\}\)/);
+});
+
+test("runJson reports the CLI's error when it prints no JSON", { skip: !hasLune && "lune is not on PATH" }, async () => {
+	await assert.rejects(runJson(lune, ["inspect", "does/not/exist.luau", "--json"], options), /there is no module at does\/not\/exist\.luau/);
+});
