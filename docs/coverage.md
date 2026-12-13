@@ -52,7 +52,13 @@ the statements inside it count only when it is called.
 A **branch** is one arm of an `if` statement: the `then` block, each `elseif`, and the `else`.
 An `if` with no `else` still has two branches, so a check that was never false shows as a branch
 not taken even when every line ran. In `lcov.info` (`BRDA`) a branch of an `if` that never ran
-reads `-`. The two sides of `and`/`or` and of an if-expression are not counted yet.
+reads `-`.
+
+`and`, `or` and if-expressions are branches too. Each `and` and `or` has two: the right side
+running, and the left side deciding alone (`a and b` with `a` false, `a or b` with `a` true), so
+a default that was never used (`options.speed or 16`) shows. An if-expression has one per
+result. Counting them never changes a value: each side is wrapped in a call that returns it
+unchanged, on the same line.
 
 ## Thresholds
 

@@ -12,11 +12,22 @@ local statements = {}
 export type Statement = { start: number, line: number }
 -- A function: its name (or "<anonymous>"), the line it is written on, and where its body starts.
 export type Function = { name: string, line: number, start: number }
--- One way through an `if` statement (lcov's BRDA): `block` numbers the `if`, `arm` is 0 for
--- `then`, then each `elseif`, then `else`. An `if` without `else` gets an implicit arm at its
--- `end`, so "never false" shows. shortcut: if-expressions and `and`/`or` are not branches here;
--- count them if users ask.
-export type Branch = { line: number, block: number, arm: number, start: number, implicit: boolean }
+-- One way through a branch (lcov's BRDA); `block` numbers the branch point.
+--   An `if` statement: `arm` is 0 for `then`, then each `elseif`, then `else`. An `if` without
+--   `else` gets an implicit arm at its `end`, so "never false" shows. These count at `start`.
+--   An if-expression: an arm per result, `wrap = "value"` from `start` to `finish`.
+--   `and` / `or`: arm 0 is the right side running (`wrap = "value"`), arm 1 the left side
+--   deciding alone (`wrap = "falsy"` for `and`, `"truthy"` for `or`, around the left side).
+export type Wrap = "value" | "falsy" | "truthy"
+export type Branch = {
+	line: number,
+	block: number,
+	arm: number,
+	start: number,
+	implicit: boolean,
+	finish: number?, -- one past the expression's last character, for a wrapped arm
+	wrap: Wrap?,
+}
 
 type Token = lexer.Token
 
@@ -50,6 +61,28 @@ local COMPOUND = {
 	["..="] = true,
 }
 
+-- Each binary operator's left and right priority, as Lua's parser has them: `..` and `^` bind to
+-- the right. A unary operator binds at 12.
+local PRIORITY: { [string]: { number } } = {
+	["or"] = { 1, 1 },
+	["and"] = { 2, 2 },
+	["=="] = { 3, 3 },
+	["~="] = { 3, 3 },
+	["<"] = { 3, 3 },
+	["<="] = { 3, 3 },
+	[">"] = { 3, 3 },
+	[">="] = { 3, 3 },
+	[".."] = { 9, 8 },
+	["+"] = { 10, 10 },
+	["-"] = { 10, 10 },
+	["*"] = { 11, 11 },
+	["/"] = { 11, 11 },
+	["//"] = { 11, 11 },
+	["%"] = { 11, 11 },
+	["^"] = { 14, 13 },
+}
+local UNARY = 12
+
 local BLOCK_END = { ["end"] = true, ["else"] = true, ["elseif"] = true, ["until"] = true }
 
 local OPENERS = { ["("] = ")", ["{"] = "}", ["["] = "]", ["<"] = ">" }
@@ -64,6 +97,7 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 	local branches: { Branch } = {}
 	local blocks = 0
 	local counting = true
+	local lastEnd = 1 -- one past the last character of the token most recently consumed
 
 	local function peek(offset: number?): Token
 		return tokens[math.min(position + (offset or 0), #tokens)]
@@ -80,7 +114,20 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 		if position < #tokens then
 			position += 1
 		end
+		if token.kind ~= "eof" then
+			lastEnd = token.start + #token.value
+		end
 		return token
+	end
+
+	-- A wrapped arm of a branch point inside an expression.
+	local function wrapped(line: number, block: number, arm: number, start: number, finish: number, wrap: Wrap)
+		if counting then
+			table.insert(
+				branches,
+				{ line = line, block = block, arm = arm, start = start, implicit = false, finish = finish, wrap = wrap }
+			)
+		end
 	end
 
 	local function fail(expected: string): never
@@ -315,40 +362,60 @@ function statements.find(source: string): ({ Statement }, { Function }, { Branch
 			local keyword = advance()
 			functionBody("<anonymous>", keyword.line)
 		elseif is("if") then
-			advance()
+			local keyword = advance()
+			blocks += 1
+			local id, arms = blocks, 0
+			local function result()
+				local start = peek().start
+				expression()
+				wrapped(keyword.line, id, arms, start, lastEnd, "value")
+				arms += 1
+			end
 			expression()
 			expect("then")
-			expression()
+			result()
 			while is("elseif") do
 				advance()
 				expression()
 				expect("then")
-				expression()
+				result()
 			end
 			expect("else")
-			expression()
+			result()
 		else
 			suffixed()
 		end
 	end
 
-	local function operand()
-		while is("not") or is("-") or is("#") do
+	-- An expression whose operators all bind tighter than `limit`, by precedence climbing, so the
+	-- two sides of each `and` and `or` are known exactly.
+	local function subexpression(limit: number)
+		local start = peek().start
+		if is("not") or is("-") or is("#") then
 			advance()
+			subexpression(UNARY)
+		else
+			simple()
+			while is("::") do
+				advance()
+				parseType()
+			end
 		end
-		simple()
-		while is("::") do
-			advance()
-			parseType()
+		while peek().kind ~= "string" and BINARY[peek().value] and PRIORITY[peek().value][1] > limit do
+			local leftEnd = lastEnd
+			local operator = advance()
+			local rightStart = peek().start
+			subexpression(PRIORITY[operator.value][2])
+			if operator.value == "and" or operator.value == "or" then
+				blocks += 1
+				wrapped(operator.line, blocks, 0, rightStart, lastEnd, "value")
+				wrapped(operator.line, blocks, 1, start, leftEnd, if operator.value == "and" then "falsy" else "truthy")
+			end
 		end
 	end
 
 	function expression()
-		operand()
-		while peek().kind ~= "string" and BINARY[peek().value] do
-			advance()
-			operand()
-		end
+		subexpression(0)
 	end
 
 	local function bindings()

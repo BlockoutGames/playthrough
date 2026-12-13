@@ -310,4 +310,42 @@ return Playthrough.spec(function()
 			expect(merged).toEqual({ ["a.luau"] = { [3] = 7, [10] = 1, [-1] = 4 }, ["b.luau"] = { [1] = 1 } })
 		end)
 	end)
+
+	test("and, or and if-expressions count each arm and keep every value", function()
+		local source = table.concat({
+			"local function f(a, b, c)",
+			"\tlocal x = a and b or c",
+			"\tlocal y = if a then 1 elseif b then 2 else 3",
+			"\treturn x, y, (not a and b) or 'z'",
+			"end",
+			"return { f(1, 2, 3), f(nil, false, 3), f(nil, 'q', nil) }",
+		}, "\n")
+		local result = instrument.apply(source, "expr.luau")
+		local globals: any = {}
+		local values = luau.load(result.source, { environment = { _G = globals } })()
+		-- The values are what the code gives without coverage.
+		local plain = luau.load(source)()
+		expect(#values).toBe(#plain)
+		for index in plain do
+			expect(values[index]).toBe(plain[index])
+		end
+		local hits = globals[Protocol.COVERAGE_GLOBAL]["expr.luau"]
+		local counts = {}
+		for index, branch in result.branches do
+			table.insert(counts, `{branch.line}:{branch.block}:{branch.arm}={hits[-(#result.functions + index)] or 0}`)
+		end
+		expect(counts).toEqual({
+			"2:1:0=1", -- a and b: b ran once
+			"2:1:1=2", -- a was falsy twice
+			"2:2:0=2", -- ... or c: c ran twice
+			"2:2:1=1", -- a and b was truthy once
+			"3:3:0=1",
+			"3:3:1=1",
+			"3:3:2=1",
+			"4:4:0=2",
+			"4:4:1=1",
+			"4:5:0=2",
+			"4:5:1=1",
+		})
+	end)
 end)
