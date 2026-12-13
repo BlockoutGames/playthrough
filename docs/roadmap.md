@@ -8,7 +8,7 @@ and how each piece fits.
 Items marked **research** depend on an engine behaviour we have not proven yet. They are listed
 so the design leaves room for them, not as promises.
 
-## Today: 0.1
+## Today
 
 - End-to-end specs in real Studio sessions: 1 to 8 players, late joiners, leaving.
 - Server-only end-to-end sessions (`clients = 0`), one Studio session per file.
