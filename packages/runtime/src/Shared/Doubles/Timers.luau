@@ -178,7 +178,8 @@ Timers.os = setmetatable({
 	end,
 	time = function(date: any?): number
 		if fake and date == nil then
-			return math.floor(systemAt + now - clockAt)
+			-- now and clockAt carry the real clock's fraction, so whole steps can land a hair short.
+			return math.floor(systemAt + (now - clockAt) + 1e-6)
 		end
 		return realOs.time(date)
 	end,

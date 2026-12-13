@@ -98,6 +98,11 @@ return Playthrough.spec(function()
 		timers.setSystemTime(1000)
 		timers.advance(61)
 		expect(fakeOs.time()).toBe(1061)
+		-- Steps that don't add up exactly in floating point still give whole seconds.
+		for _ = 1, 10 do
+			timers.advance(0.1)
+		end
+		expect(fakeOs.time()).toBe(1062)
 	end)
 
 	test("real timers pass through, and the module's own task is the fake one", function()
