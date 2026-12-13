@@ -34,6 +34,7 @@ jobs:
           "$RUNNER_TEMP/rokit/rokit" self-install
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
           "$HOME/.rokit/bin/rokit" install --no-trust-check
+          "$HOME/.rokit/bin/lune" setup
       - name: Format, lint, types, unit specs
         run: lune run check
       - name: The executable builds
