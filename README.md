@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" width="120" alt="">
+<img src="https://raw.githubusercontent.com/BlockoutGames/playthrough/main/docs/assets/logo.png" width="120" alt="Playthrough">
 
 # Playthrough
 
