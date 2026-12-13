@@ -33,6 +33,8 @@ jobs:
           unzip -q "$RUNNER_TEMP/rokit.zip" -d "$RUNNER_TEMP/rokit"
           "$RUNNER_TEMP/rokit/rokit" self-install
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          # Signed in with the job token: unauthenticated GitHub API calls hit the shared rate limit (403).
+          "$HOME/.rokit/bin/rokit" authenticate github --token "$GITHUB_TOKEN" --skip-verify
           "$HOME/.rokit/bin/rokit" install --no-trust-check
           "$HOME/.rokit/bin/lune" setup
       - name: Format, lint, types, unit specs
