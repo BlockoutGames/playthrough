@@ -1,0 +1,81 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "https://github.com/BlockoutGames/playthrough/packages/vscode/schemas/playthrough.schema.json",
+	"title": "playthrough.toml",
+	"description": "Playthrough's project config. Every key is optional. An unknown key is an error.",
+	"type": "object",
+	"additionalProperties": false,
+	"properties": {
+		"project": {
+			"type": "string",
+			"default": "default.project.json",
+			"description": "The Rojo project the test place is built from."
+		},
+		"builder": {
+			"type": "string",
+			"enum": ["rojo", "argon"],
+			"default": "rojo",
+			"description": "What builds the place from `project`: \"rojo\" or \"argon\". Both read the same project files."
+		},
+		"specs": {
+			"type": "string",
+			"default": "e2e",
+			"description": "The folder searched for *.e2e.luau files."
+		},
+		"unit": {
+			"type": "string",
+			"default": "tests",
+			"description": "The folder searched for unit specs: *.spec.luau, and Jest-Lua's *.spec.lua, *.test.luau and *.test.lua."
+		},
+		"runtime": {
+			"type": "string",
+			"default": "DevPackages/Playthrough",
+			"description": "The path specs require Playthrough from, relative to the project. Keep it apart from the spec folder."
+		},
+		"timeout": {
+			"type": "number",
+			"exclusiveMinimum": 0,
+			"default": 300,
+			"description": "Seconds per spec file, Studio's start included."
+		},
+		"workers": {
+			"type": "integer",
+			"minimum": 1,
+			"default": 1,
+			"description": "Studio instances run side by side."
+		},
+		"retries": {
+			"type": "integer",
+			"minimum": 0,
+			"maximum": 5,
+			"default": 0,
+			"description": "Times a failed spec file runs again (0 to 5). A test that then passes is flaky."
+		},
+		"studio": {
+			"type": "string",
+			"description": "The Roblox Studio executable. Only to pin a Studio build; the newest installed one is used otherwise."
+		},
+		"coverage": {
+			"type": "array",
+			"items": { "type": "string" },
+			"default": ["src"],
+			"description": "What --coverage measures."
+		},
+		"coverageThreshold": {
+			"type": "number",
+			"minimum": 0,
+			"maximum": 100,
+			"default": 0,
+			"description": "--coverage fails the run below this percentage."
+		},
+		"coverageDir": {
+			"type": "string",
+			"description": "Where --coverage writes its report (lcov.info, index.html and the pages). Default: coverage inside the report folder."
+		},
+		"report": {
+			"type": "string",
+			"default": ".playthrough",
+			"description": "The folder for the HTML report and its history. --report overrides it for one run."
+		}
+	}
+}

@@ -73,6 +73,7 @@ Running 2 spec files with 2 Studio instances
 | 🧪 **Unit specs too**                  | `playthrough test` runs `*.spec.luau` files in Lune with the same `spec`, `describe`, `test` and `expect`, in milliseconds, no Studio needed.             |
 | 📊 **Coverage**                        | `--coverage` on either command measures which lines ran, on the server and every client, and writes lcov and an HTML report. Thresholds fail the run. |
 | 📈 **HTML report**                     | Every run writes one self-contained page: each test's error, screen, trace and logs, the coverage of each file, and the trend, flaky tests and slow tests over recent runs. `playthrough show-report` opens it. |
+| 🧭 **VS Code extension**               | Spec files and tests in VS Code's Testing view: run a file, a test or the failures, see each error at its line and the coverage in the editor. |
 | 🧩 **Studio plugin**                   | `playthrough serve` and the Playthrough panel run specs in the Studio you have open, against the game as it is, and show each result there. |
 | 🃏 **Jest-Lua suites**                 | Existing Jest-Lua specs run unchanged under `playthrough test`, `require(script.Parent...)` included. |
 | ⚡ **Parallel**                        | `--workers 4` runs spec files in four Studio instances side by side.                                                                                     |
@@ -141,6 +142,7 @@ Your game's files are never changed: everything Playthrough builds goes in `.pla
 | ⌨️  | [Command line](docs/cli.md)                       | `run`, `test`, `show-report`, `serve`, `init`, `doctor`, options and exit codes |
 | 📈  | [HTML report](docs/report.md)                     | Each run's results, coverage and trends in one page |
 | 🧩  | [Studio plugin](docs/plugin.md)                   | Run specs from a panel in the Studio you have open  |
+| 🧭  | [VS Code extension](docs/vscode.md)               | Run specs from VS Code's Testing view             |
 | ⚙️  | [Configuration](docs/configuration.md)            | `playthrough.toml` and spec options                 |
 | 🏗️  | [Continuous integration](docs/ci.md)              | GitHub Actions and a self-hosted Studio runner      |
 | 🤖  | [AI agents](docs/ai.md)                           | The agent skill, and what helps an agent test       |

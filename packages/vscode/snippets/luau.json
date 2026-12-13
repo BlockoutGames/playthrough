@@ -1,0 +1,58 @@
+{
+	"End-to-end spec file": {
+		"prefix": "spec",
+		"description": "A Playthrough end-to-end spec: a session with players, one test",
+		"body": [
+			"local Playthrough = require(\"${1:../DevPackages/Playthrough}\")",
+			"local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough.describe",
+			"",
+			"return Playthrough.spec({ clients = ${2:1} }, function()",
+			"\ttest(\"${3:does something}\", function(session)",
+			"\t\tlocal player = session:client(1)",
+			"\t\t$0",
+			"\tend)",
+			"end)"
+		]
+	},
+	"Unit spec file": {
+		"prefix": "unitspec",
+		"description": "A Playthrough unit spec, run by playthrough test",
+		"body": [
+			"local Playthrough = require(\"${1:../DevPackages/Playthrough}\")",
+			"local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough.describe",
+			"",
+			"return Playthrough.spec(function()",
+			"\ttest(\"${2:does something}\", function()",
+			"\t\t$0",
+			"\tend)",
+			"end)"
+		]
+	},
+	"test": {
+		"prefix": "test",
+		"description": "A Playthrough test",
+		"body": ["test(\"${1:does something}\", function(${2:session})", "\t$0", "end)"]
+	},
+	"describe": {
+		"prefix": "describe",
+		"description": "A block of Playthrough tests",
+		"body": ["describe(\"${1:name}\", function()", "\t$0", "end)"]
+	},
+	"beforeEach": {
+		"prefix": "beforeEach",
+		"description": "A hook before every test in its block",
+		"body": ["test.beforeEach(function(${1:session})", "\t$0", "end)"]
+	},
+	"expect": {
+		"prefix": "expect",
+		"description": "An assertion",
+		"body": ["expect(${1:value}).${2|toBe,toEqual,toBeTruthy,toHaveText,toContainText|}(${3})"]
+	},
+	"click": {
+		"prefix": "click",
+		"description": "Find an element by its role and name on a player's screen, and click it",
+		"body": [
+			"${1:session:client(1)}:getByRole(\"${2|button,textbox,text,image,list,frame|}\", { name = \"${3:Buy}\" }):click()"
+		]
+	}
+}

@@ -25,6 +25,17 @@ Every notable change to Playthrough. The format follows
   with each file's source, and insights from the last 30 runs (tests per run, time per run, the
   flakiest and the slowest tests). `playthrough merge-reports` joins the reports of CI shards,
   coverage included.
+- The coverage report as pages in `.playthrough/coverage/`, opened from the report's Coverage
+  tab: an overview with each total's change, the trend, a comparison with any earlier run, the
+  spread of files and the biggest gaps; a page per folder and per file, with highlighted source,
+  branch arms and keys to step through the lines not run; and `cobertura.xml`,
+  `coverage-summary.json` and `summary.md` beside `lcov.info`.
+- `playthrough list` (every spec file and test with its line, as JSON), `--test` (one test by
+  its full name) and `--last-failed`.
+- The VS Code extension (`packages/vscode`): spec files and tests in the Testing view, runs of a
+  file, a test or the failures, errors at their line, coverage in the editor, a schema for
+  `playthrough.toml`, and snippets.
+- `runner/setup.sh`: the runner kit for macOS; `doctor --runner` checks a Mac's desktop session.
 - GitHub Actions: failures annotated on their spec line, a job summary with results and
   coverage, and a composite action (`BlockoutGames/playthrough@v0`) that installs and runs the
   executable.

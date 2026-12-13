@@ -1,0 +1,154 @@
+{
+	"name": "playthrough",
+	"displayName": "Playthrough",
+	"description": "Run Playthrough's end-to-end and unit tests for Roblox games from VS Code's test explorer.",
+	"version": "0.1.0",
+	"publisher": "blockoutgames",
+	"license": "MIT",
+	"icon": "images/icon.png",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/BlockoutGames/playthrough",
+		"directory": "packages/vscode"
+	},
+	"bugs": "https://github.com/BlockoutGames/playthrough/issues",
+	"engines": {
+		"vscode": "^1.90.0"
+	},
+	"categories": [
+		"Testing",
+		"Snippets"
+	],
+	"keywords": [
+		"roblox",
+		"luau",
+		"testing",
+		"end-to-end",
+		"playthrough"
+	],
+	"main": "./out/extension.js",
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": false,
+			"description": "Playthrough runs the workspace's spec files and the playthrough command, so it needs a trusted workspace.",
+			"restrictedConfigurations": [
+				"playthrough.command",
+				"playthrough.env"
+			]
+		}
+	},
+	"activationEvents": [
+		"workspaceContains:playthrough.toml"
+	],
+	"scripts": {
+		"build": "tsc -p .",
+		"watch": "tsc -w -p .",
+		"test": "tsc -p . && node --test \"out/test/*.test.js\"",
+		"vscode:prepublish": "npm run build",
+		"package": "npx --yes @vscode/vsce package --baseImagesUrl https://github.com/BlockoutGames/playthrough/raw/HEAD/packages/vscode --baseContentUrl https://github.com/BlockoutGames/playthrough/blob/HEAD/packages/vscode"
+	},
+	"contributes": {
+		"commands": [
+			{
+				"command": "playthrough.runFile",
+				"title": "Run Current File",
+				"category": "Playthrough"
+			},
+			{
+				"command": "playthrough.runAtCursor",
+				"title": "Run Test at Cursor",
+				"category": "Playthrough"
+			},
+			{
+				"command": "playthrough.rerunFailed",
+				"title": "Rerun Failed Tests",
+				"category": "Playthrough"
+			},
+			{
+				"command": "playthrough.showReport",
+				"title": "Show Report",
+				"category": "Playthrough"
+			},
+			{
+				"command": "playthrough.init",
+				"title": "Set Up Project (init)",
+				"category": "Playthrough"
+			},
+			{
+				"command": "playthrough.doctor",
+				"title": "Check Setup (doctor)",
+				"category": "Playthrough"
+			},
+			{
+				"command": "playthrough.startServe",
+				"title": "Start Serve",
+				"category": "Playthrough"
+			},
+			{
+				"command": "playthrough.stopServe",
+				"title": "Stop Serve",
+				"category": "Playthrough"
+			},
+			{
+				"command": "playthrough.toggleServe",
+				"title": "Toggle Serve",
+				"category": "Playthrough"
+			}
+		],
+		"configuration": {
+			"title": "Playthrough",
+			"properties": {
+				"playthrough.command": {
+					"type": "string",
+					"default": "playthrough",
+					"scope": "machine-overridable",
+					"markdownDescription": "The command that runs the Playthrough CLI. Words are split on spaces; quote a word that holds one. For example `lune run packages/cli/src/main.luau --` to run the CLI from source."
+				},
+				"playthrough.env": {
+					"type": "object",
+					"default": {},
+					"additionalProperties": {
+						"type": "string"
+					},
+					"scope": "machine-overridable",
+					"markdownDescription": "Environment variables for every Playthrough command, such as `{ \"PLAYTHROUGH_STUDIO\": \"C:/path/to/RobloxStudioBeta.exe\" }`."
+				}
+			}
+		},
+		"taskDefinitions": [
+			{
+				"type": "playthrough",
+				"required": [
+					"command"
+				],
+				"properties": {
+					"command": {
+						"type": "string",
+						"description": "The playthrough command: serve, init or doctor."
+					}
+				}
+			}
+		],
+		"tomlValidation": [
+			{
+				"fileMatch": "playthrough.toml",
+				"url": "./schemas/playthrough.schema.json"
+			}
+		],
+		"snippets": [
+			{
+				"language": "luau",
+				"path": "./snippets/luau.json"
+			},
+			{
+				"language": "lua",
+				"path": "./snippets/luau.json"
+			}
+		]
+	},
+	"devDependencies": {
+		"@types/node": "^20.19.43",
+		"@types/vscode": "~1.90.0",
+		"typescript": "^7.0.2"
+	}
+}
