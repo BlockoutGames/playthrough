@@ -23,6 +23,8 @@ local COMMANDS: { Command } = {
 	require("./commands/run") :: Command,
 	require("./commands/test") :: Command,
 	require("./commands/list") :: Command,
+	require("./commands/inspect") :: Command,
+	require("./commands/generate") :: Command,
 	require("./commands/showReport") :: Command,
 	require("./commands/mergeReports") :: Command,
 	require("./commands/serve") :: Command,
@@ -32,13 +34,15 @@ local COMMANDS: { Command } = {
 	require("./commands/hooks") :: Command,
 }
 
-local function optionLines(names: { string }): { string }
+local function optionLines(names: { string }, command: string): { string }
 	local lines = {}
 	for _, name in names do
 		for _, option in args.OPTIONS do
 			if option.name == name then
-				local flag = if option.optional
-					then `--{name}[=<{option.value}>]`
+				local switch = option.switchFor and table.find(option.switchFor, command)
+				local flag = if switch
+					then `--{name}`
+					elseif option.optional then `--{name}[=<{option.value}>]`
 					elseif option.value then `--{name} <{option.value}>`
 					else `--{name}`
 				table.insert(lines, `  {flag}{string.rep(" ", math.max(1, 20 - #flag))}{option.description}`)
@@ -101,7 +105,7 @@ local function help(): string
 				then `Options for {table.concat(names, ", ")}: every option of {base.name}, and`
 				else `Options for {table.concat(names, ", ")}`
 		)
-		for _, line in optionLines(own) do
+		for _, line in optionLines(own, command.name) do
 			table.insert(lines, line)
 		end
 	end

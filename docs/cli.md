@@ -4,6 +4,8 @@
 playthrough test [filters...] [options]  Run every level: unit specs in Lune, then integration and end-to-end in Studio
 playthrough run [filters...] [options]   Run the end-to-end specs in Roblox Studio
 playthrough list                         Every spec file and test with its line, as JSON
+playthrough inspect <module>             A module's functions, their types, and which are tested
+playthrough generate <module>            Write tests for a module's untested functions into its spec
 playthrough show-report [folder]         Open the HTML report of the last runs in the browser
 playthrough merge-reports <paths...>     Join the reports of several runs (CI shards) into one
 playthrough serve [--port n]             Let the Studio plugin run the specs in an open Studio
@@ -220,6 +222,34 @@ A file that fails to load has an `error` and no tests. Path filters work as for 
 is loaded in Lune to collect its tests, as `playthrough test` does; for an end-to-end spec, a
 `WaitForChild` of something the game builds as it runs gets an empty stand-in, since only test
 bodies need the real game.
+
+## `playthrough inspect`
+
+```sh
+playthrough inspect src/shared/Prices.luau [--json]
+```
+
+Reads a ModuleScript's source, without running it, and lists the functions it exports (plain
+functions, methods and the `new` constructor) with their parameters, types, optional parameters
+and lines, its type declarations, the spec files that require it, and the tests that cover each
+function. `--json` prints it all for agents and editors. [Generating tests](generating-tests.md)
+says what it reads and how it decides a function is tested.
+
+## `playthrough generate`
+
+```sh
+playthrough generate src/shared/Prices.luau [--level unit|integration] [--member <name>] [--dry-run] [--json]
+```
+
+Writes a test for each function no spec tests yet, with arguments built from its parameter
+types, a test per edge case of each parameter, and a TODO where the exact value is yours to
+write. The spec goes in the level's folder at the module's path
+(`tests/unit/shared/Prices.spec.luau`). An existing spec only gains tests: nothing it has is
+changed. `--member` keeps one function's tests, `--dry-run` prints the file instead of writing
+it, and `--json` prints what it wrote or would write, with each test's code and a VS Code
+snippet. See [Generating tests](generating-tests.md).
+
+`--json` takes a file name for `run` and `test`, and no value for `inspect` and `generate`.
 
 ## `playthrough show-report`
 

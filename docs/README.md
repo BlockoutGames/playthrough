@@ -6,6 +6,7 @@
 | [Test levels](levels.md)                  | Choose unit, integration or end-to-end, and lay out specs |
 | [Writing tests](writing-tests.md)         | Use sessions, locators, actions and assertions well       |
 | [API reference](api.md)                   | Look up every function, option and matcher                |
+| [Generating tests](generating-tests.md)   | Write a module's tests from its code with `inspect` and `generate` |
 | [Command line](cli.md)                    | Know every command, option and exit code                  |
 | [Configuration](configuration.md)         | Set up `playthrough.toml`                                 |
 | [Packages](packages.md)                   | Test games built on Charm, Promise, ProfileStore and Fusion |

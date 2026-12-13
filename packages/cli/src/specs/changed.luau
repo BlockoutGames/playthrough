@@ -55,7 +55,7 @@ end
 
 -- Whether one of `text`'s require calls names `name`: require(script.Parent.Shop),
 -- require("../src/Shop"), require(Shared:WaitForChild("Shop")).
-local function names(text: string, name: string): boolean
+function changed.names(text: string, name: string): boolean
 	local escaped = string.gsub(name, "[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
 	for call in string.gmatch(text, "require%s*(%b())") do
 		if string.find(call, "%f[%w_]" .. escaped .. "%f[^%w_]") then
@@ -83,7 +83,7 @@ function changed.select(specs: { discover.SpecFile }, files: { string }): { disc
 			local ok, text = pcall(fs.readFile, spec.file)
 			if ok then
 				for _, name in modules do
-					if names(text, name) then
+					if changed.names(text, name) then
 						keep = true
 						break
 					end
