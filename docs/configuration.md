@@ -1,25 +1,162 @@
 # Configuration
 
-## `playthrough.toml`
+Playthrough reads its settings from three places, each above the one before:
 
-In the project folder. Every key is optional, and a project that keeps every default needs no
-file at all. An unknown key is an error, so a typo never goes unnoticed.
+1. **`playthrough.toml`** in the project folder. Every setting is optional, and a project that keeps
+   every default needs no file at all. An unknown setting is an error, so a typo never goes
+   unnoticed.
+2. **The environment.** Every setting has a variable: `PLAYTHROUGH_RUN_WORKERS=4`,
+   `PLAYTHROUGH_TERMINAL_REPORTER=dots`, `PLAYTHROUGH_COVERAGE_INCLUDE=src,lib`. Handy in CI, where
+   one job can change a setting without editing the file.
+3. **Command-line flags**, such as `--workers 2` or `--report out`, for one run.
+
+`playthrough config` prints every setting as the project resolves it, and where each one came
+from. `playthrough init` writes a `playthrough.toml` with every setting at its default, commented
+out, under a line that says what it does. The VS Code extension checks the file as you type and
+completes setting names.
+
+## An example
 
 ```toml
-project = "default.project.json"    # the Rojo project the test place is built from
-builder = "rojo"                    # what builds it: "rojo" or "argon"
-specs = "e2e"                       # the folder searched for *.e2e.luau files
-unit = "tests"                      # the folder searched for unit specs (*.spec.luau, *.test.luau)
-runtime = "DevPackages/Playthrough" # where specs require Playthrough from
-timeout = 300                       # seconds per spec file, Studio's start included
-workers = 1                         # Studio instances run side by side
-retries = 0                         # times a failed spec file runs again (0 to 5)
-coverage = ["src"]                  # what --coverage measures
-coverageThreshold = 0               # --coverage fails the run below this percentage
-# coverageDir = "coverage"          # the coverage report elsewhere than .playthrough/coverage
-report = ".playthrough"             # where the HTML report is written
-# studio = "C:/path/to/RobloxStudioBeta.exe"   # only to pin a Studio build
+project = "default.project.json"
+builder = "rojo"
+
+[run]                      # end-to-end specs in Studio
+specs = "e2e"
+workers = 2
+retries = 1
+maxFailures = 10           # stop early on a broken build
+order = "random"           # catch specs that depend on each other
+
+[unit]                     # unit specs in Lune
+specs = "tests"
+ignore = ["tests/fixtures/**"]
+
+[coverage]
+include = ["src"]
+exclude = ["src/**/Generated/**"]
+lines = 80                 # the run fails below 80% of lines
+branches = 60
+perFile = 50               # and when any one file is below 50%
+
+[report]
+open = "on-failure"        # open the report when a run fails (never in CI)
+
+[terminal]
+reporter = "dots"
+slow = 2                   # mark tests slower than 2 seconds
 ```
+
+Globs in `ignore` and `exclude` are relative to the project: `*` matches within a folder, `**`
+any number of folders, and a pattern with no `/` matches a file name anywhere.
+
+## Every setting
+
+<!-- settings:start -->
+
+### Top level
+
+The project.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `project` | `"default.project.json"` | The Rojo project the test place is built from. Environment: `PLAYTHROUGH_PROJECT`. |
+| `builder` | `"rojo"` | What builds the place from `project`. Both read the same project files. One of: rojo, argon. Environment: `PLAYTHROUGH_BUILDER`. |
+| `runtime` | `"DevPackages/Playthrough"` | Where specs require Playthrough from, as a path in the project. Environment: `PLAYTHROUGH_RUNTIME`. |
+
+### `[run]`
+
+End-to-end specs (*.e2e.luau) in Roblox Studio: `playthrough run`.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `specs` | `"e2e"` | The folder searched for *.e2e.luau files. Environment: `PLAYTHROUGH_RUN_SPECS`. |
+| `ignore` | `[]` | Spec files to leave out, as globs relative to the project: ["e2e/slow/**"]. Environment: `PLAYTHROUGH_RUN_IGNORE`. |
+| `timeout` | `300` | Seconds per spec file, Studio's start included. Environment: `PLAYTHROUGH_RUN_TIMEOUT`. |
+| `workers` | `1` | Studio instances run side by side. Environment: `PLAYTHROUGH_RUN_WORKERS`. |
+| `retries` | `0` | Times a failed spec file runs again; a test that then passes is flaky. Environment: `PLAYTHROUGH_RUN_RETRIES`. |
+| `maxFailures` | `0` | Stop starting spec files after this many failed tests. 0: never stop. Environment: `PLAYTHROUGH_RUN_MAX_FAILURES`. |
+| `order` | `"path"` | The order spec files run in. random shuffles them with `seed`, to catch specs that depend on each other. One of: path, random. Environment: `PLAYTHROUGH_RUN_ORDER`. |
+| `seed` | `0` | The shuffle's seed with order = random. 0: a new one each run, printed so a run can be repeated. Environment: `PLAYTHROUGH_RUN_SEED`. |
+| `studio` | not set | The RobloxStudioBeta executable. Default: found where Roblox installs it. Environment: `PLAYTHROUGH_RUN_STUDIO`. |
+| `trace` | `"off"` | Keep each failed test's commands and screens in trace.html (--trace is on-failure). One of: off, on-failure. Environment: `PLAYTHROUGH_RUN_TRACE`. |
+| `keepLogs` | `false` | Keep each spec's Studio log in .playthrough/work/ (as --keep). Environment: `PLAYTHROUGH_RUN_KEEP_LOGS`. |
+
+### `[unit]`
+
+Unit specs (*.spec.luau, Jest-Lua's too) in Lune: `playthrough test`.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `specs` | `"tests"` | The folder searched for *.spec.luau, *.test.luau and Jest-Lua's *.spec.lua and *.test.lua. Environment: `PLAYTHROUGH_UNIT_SPECS`. |
+| `ignore` | `[]` | Spec files to leave out, as globs relative to the project: ["tests/fixtures/**"]. Environment: `PLAYTHROUGH_UNIT_IGNORE`. |
+| `retries` | `0` | Times a failed spec file runs again; a test that then passes is flaky. Environment: `PLAYTHROUGH_UNIT_RETRIES`. |
+| `maxFailures` | `0` | Stop after this many failed tests. 0: never stop. Environment: `PLAYTHROUGH_UNIT_MAX_FAILURES`. |
+| `order` | `"path"` | The order spec files run in: path, or random with `seed`. One of: path, random. Environment: `PLAYTHROUGH_UNIT_ORDER`. |
+| `seed` | `0` | The shuffle's seed with order = random. 0: a new one each run, printed. Environment: `PLAYTHROUGH_UNIT_SEED`. |
+
+### `[coverage]`
+
+What --coverage measures and what it must reach.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `include` | `["src"]` | Folders and files measured. Environment: `PLAYTHROUGH_COVERAGE_INCLUDE`. |
+| `exclude` | `[]` | Files left out of the measure, as globs: ["src/**/Generated/**"]. Environment: `PLAYTHROUGH_COVERAGE_EXCLUDE`. |
+| `lines` | `0` | The run fails below this percentage of lines run. Environment: `PLAYTHROUGH_COVERAGE_LINES`. |
+| `functions` | `0` | The run fails below this percentage of functions called. Environment: `PLAYTHROUGH_COVERAGE_FUNCTIONS`. |
+| `branches` | `0` | The run fails below this percentage of branch arms taken. Environment: `PLAYTHROUGH_COVERAGE_BRANCHES`. |
+| `perFile` | `0` | The run fails when any one file's lines are below this percentage. Environment: `PLAYTHROUGH_COVERAGE_PER_FILE`. |
+| `expressions` | `true` | Count the arms of and, or and if-expressions as branches, beside if statements. Environment: `PLAYTHROUGH_COVERAGE_EXPRESSIONS`. |
+| `formats` | `["html", "lcov", "cobertura", "istanbul", "markdown"]` | The files written: the html site, lcov.info, cobertura.xml, coverage-summary.json, summary.md. Environment: `PLAYTHROUGH_COVERAGE_FORMATS`. |
+| `folder` | not set | Where the coverage files go. Default: coverage/ inside the report folder. Environment: `PLAYTHROUGH_COVERAGE_FOLDER`. |
+| `history` | `30` | Runs kept for the coverage site's trend and comparisons. Environment: `PLAYTHROUGH_COVERAGE_HISTORY`. |
+| `watermarks` | `[50, 80]` | Percentages where the site's colors change: below the first is poor, from the second on is good. Environment: `PLAYTHROUGH_COVERAGE_WATERMARKS`. |
+
+### `[report]`
+
+The report folder and what is written to it.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `folder` | `".playthrough"` | Where the report, the coverage site, the data and work files go. Environment: `PLAYTHROUGH_REPORT_FOLDER`. |
+| `history` | `30` | Runs kept for the report's trends, flaky tests and comparisons. Environment: `PLAYTHROUGH_REPORT_HISTORY`. |
+| `open` | `"never"` | Open the report in the browser when a run ends. Never inside CI. One of: never, on-failure, always. Environment: `PLAYTHROUGH_REPORT_OPEN`. |
+| `title` | not set | The name the report and coverage site show. Default: the project folder's name. Environment: `PLAYTHROUGH_REPORT_TITLE`. |
+| `junit` | not set | Always write a JUnit XML report here, as --junit does. Environment: `PLAYTHROUGH_REPORT_JUNIT`. |
+| `json` | not set | Always write the raw results as JSON here, as --json does. Environment: `PLAYTHROUGH_REPORT_JSON`. |
+
+### `[terminal]`
+
+What a run prints.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `reporter` | `"list"` | list: a line per test. dots: a character per test. summary: failures and totals. quiet: totals only. One of: list, dots, summary, quiet. Environment: `PLAYTHROUGH_TERMINAL_REPORTER`. |
+| `color` | `"auto"` | auto follows NO_COLOR, FORCE_COLOR and CI. One of: auto, always, never. Environment: `PLAYTHROUGH_TERMINAL_COLOR`. |
+| `slow` | `5` | Seconds after which a test is marked slow. 0: never. Environment: `PLAYTHROUGH_TERMINAL_SLOW`. |
+| `logs` | `"on-failure"` | When to print the logs a test captured. One of: never, on-failure, always. Environment: `PLAYTHROUGH_TERMINAL_LOGS`. |
+
+### `[ci]`
+
+Inside CI (the CI environment variable is set).
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `annotations` | `true` | Mark failures on their spec line (GitHub Actions). Environment: `PLAYTHROUGH_CI_ANNOTATIONS`. |
+| `summary` | `true` | Write results and coverage to the job's summary (GitHub Actions). Environment: `PLAYTHROUGH_CI_SUMMARY`. |
+| `forbidOnly` | `true` | Fail the run when a spec file uses .only, so a focused test is never merged by mistake. Environment: `PLAYTHROUGH_CI_FORBID_ONLY`. |
+
+### `[serve]`
+
+`playthrough serve`, for the Studio plugin.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `port` | `34873` | The port it listens on, on localhost. Environment: `PLAYTHROUGH_SERVE_PORT`. |
+<!-- settings:end -->
+
+## More on some settings
 
 ### `builder`
 
@@ -29,17 +166,17 @@ way: `build` for the place, `sourcemap` for `--coverage`. Install Argon with Rok
 (`rokit add argon-rbx/argon`): an Argon installed on its own checks for updates when it starts,
 and installs them when no one is there to answer.
 
-### `specs`
+### `[run] specs`
 
 Spec files are `*.e2e.luau` anywhere under this folder. In the test place, the folder is mounted
 under `ReplicatedStorage.Playthrough.Root` at the same relative path, so a spec's string requires
 work the same in Roblox as on disk.
 
-### `unit`
+### `[unit] specs`
 
 Unit spec files are `*.spec.luau` anywhere under this folder, run by `playthrough test`, and
 Jest-Lua's `*.spec.lua`, `*.test.luau` and `*.test.lua`. A Jest-Lua project with specs in
-`__tests__` folders beside the code sets `unit = "src"`.
+`__tests__` folders beside the code sets `specs = "src"` under `[unit]`.
 
 ### `runtime`
 
@@ -48,13 +185,25 @@ install), it is mounted beside the specs. When it does not, the copy of the runt
 `playthrough` executable is mounted there instead, so a project without Wally works too. Keep the
 spec folder and the runtime apart: neither may sit inside the other.
 
-### `coverage`, `coverageThreshold`, `coverageDir`
+### `[coverage]`
 
-What `--coverage` measures, the total below which it fails the run, and where it writes its
-report: by default `coverage/` inside the report folder, where the HTML report's Coverage tab
-opens it. See [Coverage](coverage.md).
+What `--coverage` measures, the minimums below which it fails the run (lines, functions, branches
+and each file), which files it writes, and where: by default `coverage/` inside the report folder,
+where the HTML report's Coverage tab opens it. See [Coverage](coverage.md).
 
-### `report`
+### `[run] order` and `seed`
+
+`order = "random"` shuffles the spec files, so a spec that only passes after another one shows up.
+Each run prints its seed; set `seed` (or `PLAYTHROUGH_RUN_SEED`) to that number to run the same
+order again.
+
+### `[ci] forbidOnly`
+
+Inside CI (the `CI` variable is set, as every CI service does), a spec file that uses `.only`
+(`test.only`, `describe.only`, `it.only`) fails the run before anything starts, so a test focused
+while debugging never hides the rest of the suite on the main branch.
+
+### `[report] folder`
 
 The folder for the [HTML report](report.md), its history and the coverage report (default
 `.playthrough`, which also holds Playthrough's working files in `work/`). Keep it between runs for

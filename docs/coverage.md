@@ -63,13 +63,21 @@ unchanged, on the same line.
 ## Thresholds
 
 ```toml
-coverage = ["src/shared", "src/server"]
-coverageThreshold = 80     # a run with --coverage below 80% exits with 1
-coverageDir = "coverage"   # optional: the report somewhere other than .playthrough/coverage
+[coverage]
+include = ["src/shared", "src/server"]
+exclude = ["src/**/Generated/**"]
+lines = 80         # a run with --coverage below 80% of lines exits with 1
+functions = 70     # and below 70% of functions called
+branches = 60      # and below 60% of branch arms taken
+perFile = 40       # and when any one file is below 40% of its lines
+# folder = "coverage"                 # the files somewhere other than .playthrough/coverage
+# formats = ["html", "lcov"]          # only some of the files
+# expressions = false                 # count only if statements as branches
 ```
 
-The threshold applies to the total. The test results still decide the exit code first: a
-failing test exits with 1 whatever the coverage.
+Each minimum is checked on its own, and each one missed is printed with the setting to change.
+The test results still decide the exit code first: a failing test exits with 1 whatever the
+coverage. Every `[coverage]` setting is in [Configuration](configuration.md#coverage).
 
 ## In CI
 

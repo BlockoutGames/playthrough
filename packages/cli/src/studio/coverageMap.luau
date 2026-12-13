@@ -3,6 +3,7 @@
 -- end-to-end run first), each file with its lines and the place in the game the sourcemap
 -- gives it, so the plugin can open the script at a missed line.
 
+local config = require("../project/config")
 local document = require("../report/document")
 local paths = require("../util/paths")
 local place = require("../project/place")
@@ -31,8 +32,8 @@ function coverageMap.instances(root: any): { [string]: { string } }
 	return found
 end
 
-function coverageMap.build(settings: { report: string, project: string, builder: string }, map: any?): any
-	local runs = site.runs(settings.report)
+function coverageMap.build(settings: config.Config, map: any?): any
+	local runs = site.runs(settings.report.folder)
 	local doc = runs["end-to-end"]
 	if not doc or not doc.coverage then
 		doc = runs.unit

@@ -1,6 +1,10 @@
 --!strict
 local Playthrough = require("../../packages/runtime/src")
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
+local config = require("../../packages/cli/src/project/config")
 local options = require("../../packages/cli/src/project/options")
+local showConfig = require("../../packages/cli/src/commands/showConfig")
 local test, expect = Playthrough.test, Playthrough.expect
 
 local function load(decoded: any, env: any?): ({ [string]: any }, { [string]: string })
@@ -89,5 +93,36 @@ return Playthrough.spec(function()
 		expect(schema.properties.run.properties.workers.type).toBe("integer")
 		expect(schema.properties.terminal.properties.reporter.enum).toEqual({ "list", "dots", "summary", "quiet" })
 		expect(schema.properties.builder.default).toBe("rojo")
+	end)
+
+	test("the VS Code schema is the one the table makes (lune run schema writes it)", function()
+		local committed = serde.decode("json", fs.readFile("packages/vscode/schemas/playthrough.schema.json"))
+		expect(committed).toEqual(serde.decode("json", serde.encode("json", options.schema())))
+	end)
+
+	test("playthrough config shows each setting and where it came from", function()
+		local settings = config.defaults()
+		settings.run.workers = 4
+		settings.sources["run.workers"] = "PLAYTHROUGH_RUN_WORKERS"
+		local text = (showConfig :: any).text(settings)
+		expect(text).toContain("[run]")
+		expect(text).toMatch("workers = 4%s+# PLAYTHROUGH_RUN_WORKERS")
+		expect(text).toMatch('specs = "e2e"%s+# default')
+		expect(text).toContain("# studio (not set)")
+	end)
+
+	test("the docs' table of settings is the one the table makes (lune run schema writes it)", function()
+		local docs = fs.readFile("docs/configuration.md")
+		expect(docs).toContain(options.markdown())
+	end)
+
+	test("init's template lists every setting at its default and parses as TOML", function()
+		local template = options.template()
+		expect(template).toContain("# workers = 1")
+		expect(template).toContain("[coverage]")
+		local uncommented = string.gsub(template, "\n# (%w+ = )", "\n%1")
+		local decoded = serde.decode("toml", uncommented)
+		expect(decoded.run.workers).toBe(1)
+		expect(decoded.terminal.reporter).toBe("list")
 	end)
 end)

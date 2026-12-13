@@ -60,7 +60,10 @@ function studio.find(configured: string?): string
 	else
 		error("Roblox Studio runs on Windows and macOS only; run Playthrough there", 0)
 	end
-	error("Roblox Studio was not found; install it, or set studio in playthrough.toml or PLAYTHROUGH_STUDIO", 0)
+	error(
+		"Roblox Studio was not found; install it, or set studio under [run] in playthrough.toml, or PLAYTHROUGH_STUDIO",
+		0
+	)
 end
 
 -- Ends every Studio process whose command line names `placeFile`, with its children.

@@ -1,4 +1,6 @@
 # The self-test game: Playthrough's own specs run against it in CI and before every release.
 project = "default.project.json"
+
+[run]
 specs = "e2e"
 timeout = 240

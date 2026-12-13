@@ -10,6 +10,7 @@ local discover = require("../project/discover")
 local document = require("../report/document")
 local embedded = require("../embedded")
 local instances = require("../unit/instances")
+local opener = require("../util/opener")
 local outputs = require("../report/outputs")
 local prepare = require("../coverage/prepare")
 local selection = require("../project/selection")
@@ -25,11 +26,11 @@ return {
 	options = { "grep", "test", "last-failed", "junit", "json", "config", "coverage", "report", "update-snapshots" },
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
-		local specs = discover.specs(settings.unit, parsed.positional, "unit")
+		local specs = discover.specs(settings.unit.specs, parsed.positional, "unit", settings.unit.ignore)
 		if #specs == 0 then
-			error(`no spec files (*.spec.luau, *.test.luau) in {settings.unit} match`, 0)
+			error(`no spec files (*.spec.luau, *.test.luau) in {settings.unit.specs} match`, 0)
 		end
-		local reportFolder = args.text(parsed, "report") or settings.report
+		local reportFolder = args.text(parsed, "report") or settings.report.folder
 		local chosen = selection.choose(
 			specs,
 			args.text(parsed, "test"),
@@ -41,9 +42,17 @@ return {
 			return 0
 		end
 		specs = chosen.specs
+		selection.refuseFocused(specs, settings.ci.forbidOnly and snapshots.ci())
+		local seed
+		specs, seed = selection.order(specs, settings.unit.order, settings.unit.seed)
+		if seed then
+			print(`Spec files in random order, seed {seed} (to repeat: PLAYTHROUGH_UNIT_SEED={seed})`)
+		end
 		local started = os.clock()
 		local measuring = parsed.flags.coverage == true
-		local prepared: prepare.Prepared = if measuring then prepare.files(settings.coverage) else {}
+		local prepared: prepare.Prepared = if measuring
+			then prepare.files(settings.coverage.include, settings.coverage.exclude, settings.coverage.expressions)
+			else {}
 		local replace = {}
 		for file, result in prepared do
 			replace[file] = result.source
@@ -61,6 +70,11 @@ return {
 			globals = globals,
 			updateSnapshots = parsed.flags["update-snapshots"] == true,
 			ci = snapshots.ci(),
+			retries = settings.unit.retries,
+			maxFailures = settings.unit.maxFailures,
+			onRetry = function(file, attempt, total)
+				print(terminal.retryLine(file, attempt, total))
+			end,
 		}, function(result)
 			print(terminal.fileLine(result))
 		end)
@@ -74,23 +88,19 @@ return {
 		local hits: Protocol.Coverage = globals[Protocol.COVERAGE_GLOBAL] or {}
 		local coverageIndex: string? = nil
 		if measuring then
-			local met, index = coverageReport.write(prepared, hits, settings, reportFolder, "unit")
+			local met, index =
+				coverageReport.write(prepared, hits, settings.coverage, reportFolder, "unit", settings.report.title)
 			coverageIndex = index
 			if not met and code == 0 then
 				code = 1
 			end
 		end
-		local doc = document.new(
-			"unit",
-			results,
-			elapsed,
-			if measuring then prepared else nil,
-			hits,
-			settings.coverageThreshold
-		)
+		local doc =
+			document.new("unit", results, elapsed, if measuring then prepared else nil, hits, settings.coverage.lines)
 		doc.coverageSite = coverageIndex
 		local index = site.write(reportFolder, doc)
 		print(`\n  Report: {index} (open it with playthrough show-report)`)
+		opener.report(index, settings.report.open, code ~= 0)
 		return code
 	end,
 }

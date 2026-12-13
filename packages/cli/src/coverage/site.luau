@@ -40,6 +40,8 @@ export type Options = {
 	kind: string, -- "unit" or "end-to-end"
 	at: number, -- os.time() of the run
 	threshold: number,
+	keep: number?, -- runs kept in the history; site.KEEP when nil
+	watermarks: { number }?, -- where the colors change; 50 and 80 when nil
 	report: string?, -- the HTML report's index.html from this folder, for the Tests and Insights tabs
 	source: (file: string) -> string?,
 }
@@ -79,11 +81,14 @@ local function shown(value: number?): string
 	return text .. "%"
 end
 
+-- Below the first is poor, from the second on good: [coverage] watermarks, set by site.write.
+local watermarks = { 50, 80 }
+
 local function grade(value: number?): string
 	if value == nil then
 		return "muted"
 	end
-	return if value >= 90 then "good" elseif value >= 60 then "fair" else "poor"
+	return if value >= watermarks[2] then "good" elseif value >= watermarks[1] then "fair" else "poor"
 end
 
 -- A path for an href, each segment percent-encoded.
@@ -694,6 +699,7 @@ end
 -- Writes the site and returns the run it recorded and the one before it of the same kind.
 function site.write(result: summary.Summary, options: Options): (Run, Run?)
 	local folder = options.folder
+	watermarks = options.watermarks or { 50, 80 }
 	local assets = paths.join(folder, site.ASSETS)
 	ensureFolder(assets)
 	local manifestFile = paths.join(assets, "pages.json")
@@ -720,7 +726,7 @@ function site.write(result: summary.Summary, options: Options): (Run, Run?)
 	local previous = site.previous(runs, options.kind)
 	local now = site.run(result, options.kind, options.at)
 	table.insert(runs, now)
-	while #runs > site.KEEP do
+	while #runs > (options.keep or site.KEEP) do
 		table.remove(runs, 1)
 	end
 

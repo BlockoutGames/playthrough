@@ -1,81 +1,334 @@
 {
-	"$schema": "http://json-schema.org/draft-07/schema#",
 	"$id": "https://github.com/BlockoutGames/playthrough/packages/vscode/schemas/playthrough.schema.json",
-	"title": "playthrough.toml",
-	"description": "Playthrough's project config. Every key is optional. An unknown key is an error.",
-	"type": "object",
+	"$schema": "http://json-schema.org/draft-07/schema#",
 	"additionalProperties": false,
+	"description": "Playthrough's project config. Every setting is optional; an unknown one is an error.",
 	"properties": {
-		"project": {
-			"type": "string",
-			"default": "default.project.json",
-			"description": "The Rojo project the test place is built from."
-		},
 		"builder": {
-			"type": "string",
-			"enum": ["rojo", "argon"],
 			"default": "rojo",
-			"description": "What builds the place from `project`: \"rojo\" or \"argon\". Both read the same project files."
+			"description": "What builds the place from `project`. Both read the same project files.",
+			"enum": ["rojo", "argon"],
+			"type": "string"
 		},
-		"specs": {
-			"type": "string",
-			"default": "e2e",
-			"description": "The folder searched for *.e2e.luau files."
-		},
-		"unit": {
-			"type": "string",
-			"default": "tests",
-			"description": "The folder searched for unit specs: *.spec.luau, and Jest-Lua's *.spec.lua, *.test.luau and *.test.lua."
-		},
-		"runtime": {
-			"type": "string",
-			"default": "DevPackages/Playthrough",
-			"description": "The path specs require Playthrough from, relative to the project. Keep it apart from the spec folder."
-		},
-		"timeout": {
-			"type": "number",
-			"exclusiveMinimum": 0,
-			"default": 300,
-			"description": "Seconds per spec file, Studio's start included."
-		},
-		"workers": {
-			"type": "integer",
-			"minimum": 1,
-			"default": 1,
-			"description": "Studio instances run side by side."
-		},
-		"retries": {
-			"type": "integer",
-			"minimum": 0,
-			"maximum": 5,
-			"default": 0,
-			"description": "Times a failed spec file runs again (0 to 5). A test that then passes is flaky."
-		},
-		"studio": {
-			"type": "string",
-			"description": "The Roblox Studio executable. Only to pin a Studio build; the newest installed one is used otherwise."
+		"ci": {
+			"additionalProperties": false,
+			"description": "Inside CI (the CI environment variable is set).",
+			"properties": {
+				"annotations": {
+					"default": true,
+					"description": "Mark failures on their spec line (GitHub Actions).",
+					"type": "boolean"
+				},
+				"forbidOnly": {
+					"default": true,
+					"description": "Fail the run when a spec file uses .only, so a focused test is never merged by mistake.",
+					"type": "boolean"
+				},
+				"summary": {
+					"default": true,
+					"description": "Write results and coverage to the job's summary (GitHub Actions).",
+					"type": "boolean"
+				}
+			},
+			"type": "object"
 		},
 		"coverage": {
-			"type": "array",
-			"items": { "type": "string" },
-			"default": ["src"],
-			"description": "What --coverage measures."
+			"additionalProperties": false,
+			"description": "What --coverage measures and what it must reach.",
+			"properties": {
+				"branches": {
+					"default": 0,
+					"description": "The run fails below this percentage of branch arms taken.",
+					"maximum": 100,
+					"minimum": 0,
+					"type": "number"
+				},
+				"exclude": {
+					"default": [],
+					"description": "Files left out of the measure, as globs: [\"src/**/Generated/**\"].",
+					"items": {
+						"type": "string"
+					},
+					"type": "array"
+				},
+				"expressions": {
+					"default": true,
+					"description": "Count the arms of and, or and if-expressions as branches, beside if statements.",
+					"type": "boolean"
+				},
+				"folder": {
+					"description": "Where the coverage files go. Default: coverage/ inside the report folder.",
+					"type": "string"
+				},
+				"formats": {
+					"default": ["html", "lcov", "cobertura", "istanbul", "markdown"],
+					"description": "The files written: the html site, lcov.info, cobertura.xml, coverage-summary.json, summary.md.",
+					"items": {
+						"enum": ["html", "lcov", "cobertura", "istanbul", "markdown"],
+						"type": "string"
+					},
+					"type": "array"
+				},
+				"functions": {
+					"default": 0,
+					"description": "The run fails below this percentage of functions called.",
+					"maximum": 100,
+					"minimum": 0,
+					"type": "number"
+				},
+				"history": {
+					"default": 30,
+					"description": "Runs kept for the coverage site's trend and comparisons.",
+					"maximum": 500,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"include": {
+					"default": ["src"],
+					"description": "Folders and files measured.",
+					"items": {
+						"type": "string"
+					},
+					"type": "array"
+				},
+				"lines": {
+					"default": 0,
+					"description": "The run fails below this percentage of lines run.",
+					"maximum": 100,
+					"minimum": 0,
+					"type": "number"
+				},
+				"perFile": {
+					"default": 0,
+					"description": "The run fails when any one file's lines are below this percentage.",
+					"maximum": 100,
+					"minimum": 0,
+					"type": "number"
+				},
+				"watermarks": {
+					"default": [50, 80],
+					"description": "Percentages where the site's colors change: below the first is poor, from the second on is good.",
+					"items": {
+						"type": "number"
+					},
+					"maxItems": 2,
+					"minItems": 2,
+					"type": "array"
+				}
+			},
+			"type": "object"
 		},
-		"coverageThreshold": {
-			"type": "number",
-			"minimum": 0,
-			"maximum": 100,
-			"default": 0,
-			"description": "--coverage fails the run below this percentage."
-		},
-		"coverageDir": {
-			"type": "string",
-			"description": "Where --coverage writes its report (lcov.info, index.html and the pages). Default: coverage inside the report folder."
+		"project": {
+			"default": "default.project.json",
+			"description": "The Rojo project the test place is built from.",
+			"type": "string"
 		},
 		"report": {
-			"type": "string",
-			"default": ".playthrough",
-			"description": "The folder for the HTML report and its history. --report overrides it for one run."
+			"additionalProperties": false,
+			"description": "The report folder and what is written to it.",
+			"properties": {
+				"folder": {
+					"default": ".playthrough",
+					"description": "Where the report, the coverage site, the data and work files go.",
+					"type": "string"
+				},
+				"history": {
+					"default": 30,
+					"description": "Runs kept for the report's trends, flaky tests and comparisons.",
+					"maximum": 500,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"json": {
+					"description": "Always write the raw results as JSON here, as --json does.",
+					"type": "string"
+				},
+				"junit": {
+					"description": "Always write a JUnit XML report here, as --junit does.",
+					"type": "string"
+				},
+				"open": {
+					"default": "never",
+					"description": "Open the report in the browser when a run ends. Never inside CI.",
+					"enum": ["never", "on-failure", "always"],
+					"type": "string"
+				},
+				"title": {
+					"description": "The name the report and coverage site show. Default: the project folder's name.",
+					"type": "string"
+				}
+			},
+			"type": "object"
+		},
+		"run": {
+			"additionalProperties": false,
+			"description": "End-to-end specs (*.e2e.luau) in Roblox Studio: `playthrough run`.",
+			"properties": {
+				"ignore": {
+					"default": [],
+					"description": "Spec files to leave out, as globs relative to the project: [\"e2e/slow/**\"].",
+					"items": {
+						"type": "string"
+					},
+					"type": "array"
+				},
+				"keepLogs": {
+					"default": false,
+					"description": "Keep each spec's Studio log in .playthrough/work/ (as --keep).",
+					"type": "boolean"
+				},
+				"maxFailures": {
+					"default": 0,
+					"description": "Stop starting spec files after this many failed tests. 0: never stop.",
+					"minimum": 0,
+					"type": "integer"
+				},
+				"order": {
+					"default": "path",
+					"description": "The order spec files run in. random shuffles them with `seed`, to catch specs that depend on each other.",
+					"enum": ["path", "random"],
+					"type": "string"
+				},
+				"retries": {
+					"default": 0,
+					"description": "Times a failed spec file runs again; a test that then passes is flaky.",
+					"maximum": 5,
+					"minimum": 0,
+					"type": "integer"
+				},
+				"seed": {
+					"default": 0,
+					"description": "The shuffle's seed with order = random. 0: a new one each run, printed so a run can be repeated.",
+					"minimum": 0,
+					"type": "integer"
+				},
+				"specs": {
+					"default": "e2e",
+					"description": "The folder searched for *.e2e.luau files.",
+					"type": "string"
+				},
+				"studio": {
+					"description": "The RobloxStudioBeta executable. Default: found where Roblox installs it.",
+					"type": "string"
+				},
+				"timeout": {
+					"default": 300,
+					"description": "Seconds per spec file, Studio's start included.",
+					"minimum": 1,
+					"type": "number"
+				},
+				"trace": {
+					"default": "off",
+					"description": "Keep each failed test's commands and screens in trace.html (--trace is on-failure).",
+					"enum": ["off", "on-failure"],
+					"type": "string"
+				},
+				"workers": {
+					"default": 1,
+					"description": "Studio instances run side by side.",
+					"maximum": 8,
+					"minimum": 1,
+					"type": "integer"
+				}
+			},
+			"type": "object"
+		},
+		"runtime": {
+			"default": "DevPackages/Playthrough",
+			"description": "Where specs require Playthrough from, as a path in the project.",
+			"type": "string"
+		},
+		"serve": {
+			"additionalProperties": false,
+			"description": "`playthrough serve`, for the Studio plugin.",
+			"properties": {
+				"port": {
+					"default": 34873,
+					"description": "The port it listens on, on localhost.",
+					"maximum": 65535,
+					"minimum": 1024,
+					"type": "integer"
+				}
+			},
+			"type": "object"
+		},
+		"terminal": {
+			"additionalProperties": false,
+			"description": "What a run prints.",
+			"properties": {
+				"color": {
+					"default": "auto",
+					"description": "auto follows NO_COLOR, FORCE_COLOR and CI.",
+					"enum": ["auto", "always", "never"],
+					"type": "string"
+				},
+				"logs": {
+					"default": "on-failure",
+					"description": "When to print the logs a test captured.",
+					"enum": ["never", "on-failure", "always"],
+					"type": "string"
+				},
+				"reporter": {
+					"default": "list",
+					"description": "list: a line per test. dots: a character per test. summary: failures and totals. quiet: totals only.",
+					"enum": ["list", "dots", "summary", "quiet"],
+					"type": "string"
+				},
+				"slow": {
+					"default": 5,
+					"description": "Seconds after which a test is marked slow. 0: never.",
+					"minimum": 0,
+					"type": "number"
+				}
+			},
+			"type": "object"
+		},
+		"unit": {
+			"additionalProperties": false,
+			"description": "Unit specs (*.spec.luau, Jest-Lua's too) in Lune: `playthrough test`.",
+			"properties": {
+				"ignore": {
+					"default": [],
+					"description": "Spec files to leave out, as globs relative to the project: [\"tests/fixtures/**\"].",
+					"items": {
+						"type": "string"
+					},
+					"type": "array"
+				},
+				"maxFailures": {
+					"default": 0,
+					"description": "Stop after this many failed tests. 0: never stop.",
+					"minimum": 0,
+					"type": "integer"
+				},
+				"order": {
+					"default": "path",
+					"description": "The order spec files run in: path, or random with `seed`.",
+					"enum": ["path", "random"],
+					"type": "string"
+				},
+				"retries": {
+					"default": 0,
+					"description": "Times a failed spec file runs again; a test that then passes is flaky.",
+					"maximum": 5,
+					"minimum": 0,
+					"type": "integer"
+				},
+				"seed": {
+					"default": 0,
+					"description": "The shuffle's seed with order = random. 0: a new one each run, printed.",
+					"minimum": 0,
+					"type": "integer"
+				},
+				"specs": {
+					"default": "tests",
+					"description": "The folder searched for *.spec.luau, *.test.luau and Jest-Lua's *.spec.lua and *.test.lua.",
+					"type": "string"
+				}
+			},
+			"type": "object"
 		}
-	}
+	},
+	"title": "playthrough.toml",
+	"type": "object"
 }

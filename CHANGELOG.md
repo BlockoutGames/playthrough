@@ -34,6 +34,14 @@ Every notable change to Playthrough. The format follows
 - `playthrough list` (every spec file and test with its line, as JSON), `--test` (one test by
   its full name) and `--last-failed`.
 - `playthrough completions bash|zsh|fish|powershell`.
+- `playthrough.toml` in sections, with many more settings: `[run]` and `[unit]` (ignore globs,
+  retries, maxFailures, random order with a seed), `[coverage]` (include and exclude globs, line,
+  function, branch and per-file minimums, which files to write, expression branches, history,
+  watermarks), `[report]` (open on failure, title), `[terminal]`, `[ci]` (forbidOnly fails a CI
+  run that has `.only`) and `[serve]`. Every setting can come from a `PLAYTHROUGH_*` variable;
+  `playthrough config` shows each one and where it came from; `playthrough init` writes them all,
+  commented out; the VS Code schema and the docs' table are generated from the same list. An old
+  flat key says where it moved.
 - The VS Code extension (`packages/vscode`): spec files and tests in the Testing view, runs of a
   file, a test or the failures, errors at their line, coverage in the editor, a schema for
   `playthrough.toml`, and snippets.

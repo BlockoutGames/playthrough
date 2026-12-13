@@ -77,7 +77,7 @@ options.SECTIONS = {
 				kind = "number",
 				default = 1,
 				min = 1,
-				max = 16,
+				max = 8,
 				whole = true,
 				description = "Studio instances run side by side.",
 			},
@@ -614,6 +614,70 @@ function options.schema(): { [string]: any }
 		additionalProperties = false,
 		properties = properties,
 	}
+end
+
+-- A value as TOML writes it.
+function options.toml(value: any): string
+	if type(value) == "table" then
+		local parts = {}
+		for _, item in value do
+			table.insert(parts, options.toml(item))
+		end
+		return `[{table.concat(parts, ", ")}]`
+	elseif type(value) == "string" then
+		return string.format("%q", value)
+	end
+	return tostring(value)
+end
+
+-- The playthrough.toml `playthrough init` writes: every setting, commented out at its default,
+-- under the line that says what it does.
+function options.template(): string
+	local lines = {
+		"# Playthrough's settings. Every one is optional: each is shown at its default, commented out.",
+		"# Uncomment and change what you need. `playthrough config` shows what a run will use.",
+		"# Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/configuration.md",
+	}
+	for _, section in options.SECTIONS do
+		table.insert(lines, "")
+		if section.name ~= "" then
+			table.insert(lines, `# {section.description}`)
+			table.insert(lines, `[{section.name}]`)
+		end
+		for _, field in section.fields do
+			table.insert(lines, `# {field.description}`)
+			local value = if field.default == nil then '""' else options.toml(field.default)
+			table.insert(lines, `# {field.key} = {value}`)
+		end
+	end
+	return table.concat(lines, "\n") .. "\n"
+end
+
+-- The docs' table of every setting, between the markers in docs/configuration.md.
+function options.markdown(): string
+	local lines = {}
+	for _, section in options.SECTIONS do
+		table.insert(lines, if section.name == "" then "### Top level" else `### \`[{section.name}]\``)
+		table.insert(lines, "")
+		table.insert(lines, `{section.description}.`)
+		table.insert(lines, "")
+		table.insert(lines, "| Setting | Default | What it does |")
+		table.insert(lines, "| --- | --- | --- |")
+		for _, field in section.fields do
+			local default = if field.default == nil then "not set" else `\`{options.toml(field.default)}\``
+			local description = string.gsub(field.description, "|", "\\|")
+			local allowed = if field.choices then ` One of: {table.concat(field.choices, ", ")}.` else ""
+			table.insert(
+				lines,
+				`| \`{field.key}\` | {default} | {description}{allowed} Environment: \`{options.envName(
+					section.name,
+					field.key
+				)}\`. |`
+			)
+		end
+		table.insert(lines, "")
+	end
+	return table.concat(lines, "\n")
 end
 
 return options

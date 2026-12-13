@@ -109,12 +109,12 @@ function server.handler(settings: config.Config, hooks: Hooks): (request: Reques
 					name = "playthrough",
 					version = hooks.version,
 					project = settings.project,
-					report = settings.report,
+					report = settings.report.folder,
 				})
 			elseif route == "GET /api/specs" then
-				return json(200, discover.specs(settings.specs))
+				return json(200, discover.specs(settings.run.specs))
 			elseif route == "GET /api/harness" then
-				local made = place.harness(settings.builder, settings.specs, settings.runtime)
+				local made = place.harness(settings.builder, settings.run.specs, settings.runtime)
 				return json(200, {
 					folder = server.encode(made.folder),
 					server = server.encode(made.server),

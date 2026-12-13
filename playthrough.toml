@@ -1,6 +1,10 @@
 # Playthrough's own unit specs: `lune run test` runs them through the CLI's `test` command, from
 # source, against the runtime in this repository. The end-to-end self-test has its own file in
 # fixtures/demo.
-unit = "tests"
 runtime = "packages/runtime/src"
-coverage = ["packages"]
+
+[unit]
+specs = "tests"
+
+[coverage]
+include = ["packages"]

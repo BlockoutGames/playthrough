@@ -31,7 +31,8 @@ return {
 				then `config ({if fs.isFile(config.FILE) then config.FILE else "defaults"})`
 				else tostring(settings)
 		)
-		local found, executable = pcall(studio.find, args.text(parsed, "studio") or (loaded and settings.studio or nil))
+		local found, executable =
+			pcall(studio.find, args.text(parsed, "studio") or (loaded and settings.run.studio or nil))
 		line(found, if found then `Roblox Studio at {executable}` else tostring(executable))
 		local builder = if loaded then settings.builder else "rojo"
 		local ran, version = pcall(process.exec, builder, { "--version" })
@@ -45,8 +46,8 @@ return {
 		)
 		if loaded then
 			line(fs.isFile(settings.project), `project {settings.project}`)
-			local listed, specs = pcall(discover.specs, settings.specs)
-			line(listed, if listed then `{#specs} spec file(s) in {settings.specs}` else tostring(specs))
+			local listed, specs = pcall(discover.specs, settings.run.specs)
+			line(listed, if listed then `{#specs} spec file(s) in {settings.run.specs}` else tostring(specs))
 			local fromProject = fs.isFile(settings.runtime .. ".luau") or fs.isDir(settings.runtime)
 			line(
 				fromProject or embedded.runtime ~= nil,

@@ -208,7 +208,9 @@ export function activate(context: vscode.ExtensionContext) {
 		const toml = path.join(cwd, "playthrough.toml");
 		const text = fs.existsSync(toml) ? fs.readFileSync(toml, "utf8") : "";
 		// The CLI's default: the coverage folder inside the report folder.
-		const dir = tomlString(text, "coverageDir") || path.join(tomlString(text, "report") || ".playthrough", "coverage");
+		const dir =
+			tomlString(text, "coverage", "folder") ||
+			path.join(tomlString(text, "report", "folder") || ".playthrough", "coverage");
 		const file = path.join(cwd, dir, "lcov.info");
 		if (fs.existsSync(file)) parseLcov(fs.readFileSync(file, "utf8"), into);
 		else output(`\nNo coverage found at ${file}\n`);

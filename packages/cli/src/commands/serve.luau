@@ -26,11 +26,11 @@ return {
 	options = { "config", "port" },
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
-		local port = args.integer(parsed, "port", server.PORT, 1024, 65535)
+		local port = args.integer(parsed, "port", settings.serve.port, 1024, 65535)
 
 		-- What the specs and the game are made of: a save in any of these reruns specs in watch mode.
-		local roots = { settings.specs }
-		for _, path in settings.coverage do
+		local roots = { settings.run.specs }
+		for _, path in settings.coverage.include do
 			table.insert(roots, path)
 		end
 		local watcher = watch.new(roots)
@@ -60,7 +60,7 @@ return {
 				if #batch == 0 then
 					return nil
 				end
-				local index = site.write(settings.report, document.new("end-to-end", batch, seconds))
+				local index = site.write(settings.report.folder, document.new("end-to-end", batch, seconds))
 				batch = {}
 				print(`  Report: {index} (open it with playthrough show-report)`)
 				return index
@@ -75,7 +75,7 @@ return {
 				return coverageMap.build(settings)
 			end,
 			showReport = function()
-				return opener.file(paths.native(paths.join(settings.report, "index.html")))
+				return opener.file(paths.native(paths.join(settings.report.folder, "index.html")))
 			end,
 		})
 		net.serve(port, {
@@ -91,7 +91,7 @@ return {
 			end,
 		})
 		print(`playthrough serve: listening on localhost:{port} for the Studio plugin (Ctrl+C to stop)`)
-		print(`specs: {settings.specs}  project: {settings.project}  watching: {table.concat(roots, ", ")}`)
+		print(`specs: {settings.run.specs}  project: {settings.project}  watching: {table.concat(roots, ", ")}`)
 		-- main exits when a command returns, so serve waits until it is stopped.
 		while true do
 			task.wait(3600)

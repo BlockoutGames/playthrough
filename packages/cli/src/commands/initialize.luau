@@ -1,11 +1,12 @@
 --!strict
--- playthrough init: a playthrough.toml with every key at its default, an example end-to-end spec,
+-- playthrough init: a playthrough.toml with every setting at its default, an example end-to-end spec,
 -- .playthrough/ (the report and Playthrough's working files) in .gitignore, and the agent skill in the project's skill folders.
 -- Leaves any file that exists as it is.
 
 local fs = require("@lune/fs")
 local args = require("../util/args")
 local config = require("../project/config")
+local options = require("../project/options")
 local embedded = require("../embedded")
 
 -- Where agents look for skills: the Agent Skills folder (Codex, Gemini CLI, Copilot, Cursor) and
@@ -29,23 +30,8 @@ return Playthrough.spec({ clients = 1 }, function()
 end)
 ]]
 
-local EXAMPLE_CONFIG = [[
-# Playthrough settings. Every key is optional; these are the defaults.
-# Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/configuration.md
-
-project = "default.project.json"   # the Rojo project the test place is built from
-builder = "rojo"                   # what builds it: "rojo" or "argon"
-specs = "e2e"                      # the folder searched for *.e2e.luau files
-unit = "tests"                     # the folder searched for *.spec.luau files
-runtime = "DevPackages/Playthrough" # where specs require Playthrough from
-timeout = 300                      # seconds per spec file, Studio's start included
-workers = 1                        # Studio instances run side by side
-retries = 0                        # times a failed spec file runs again
-coverage = ["src"]                 # what --coverage measures
-coverageThreshold = 0              # --coverage fails the run below this percentage
-# coverageDir = "coverage"         # where the coverage report goes (default: coverage in the report)
-report = ".playthrough"            # where the HTML report is written
-]]
+-- Every setting at its default, commented out, from the settings table.
+local EXAMPLE_CONFIG = options.template()
 
 return {
 	name = "init",

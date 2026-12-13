@@ -16,7 +16,7 @@ file's boot script and Studio log in `.playthrough/work/`.
 harness or in the game's client startup is the usual reason; look for `Error` lines from
 `StudioPlayer_` in the log.
 
-**"timed out after 300s."** Raise `timeout` in `playthrough.toml`, or `--timeout`. Studio's
+**"timed out after 300s."** Raise `timeout` under `[run]` in `playthrough.toml`, or pass `--timeout`. Studio's
 first start after an update can take a minute.
 
 **A server-only spec (`clients = 0`) times out.** Studio drops the arguments of a Run session

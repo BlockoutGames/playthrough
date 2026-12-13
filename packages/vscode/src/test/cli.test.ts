@@ -32,9 +32,20 @@ test("runArgs picks the command and passes the filters", () => {
 	]);
 });
 
-test("tomlString reads a top-level string key", () => {
-	const text = 'unit = "tests"\n# coverageDir = "no"\n  coverageDir = "out/cov" # a comment\nreport = \'r\'\n';
-	assert.equal(tomlString(text, "coverageDir"), "out/cov");
-	assert.equal(tomlString(text, "report"), "r");
-	assert.equal(tomlString(text, "specs"), undefined);
+test("tomlString reads a string setting from its section", () => {
+	const text = [
+		'project = "default.project.json"',
+		"[report]",
+		"folder = 'r'",
+		"[coverage]",
+		'# folder = "no"',
+		'  folder = "out/cov" # a comment',
+		"[unit]",
+		'specs = "tests"',
+	].join("\n");
+	assert.equal(tomlString(text, "coverage", "folder"), "out/cov");
+	assert.equal(tomlString(text, "report", "folder"), "r");
+	assert.equal(tomlString(text, "", "project"), "default.project.json");
+	assert.equal(tomlString(text, "", "folder"), undefined);
+	assert.equal(tomlString(text, "run", "specs"), undefined);
 });

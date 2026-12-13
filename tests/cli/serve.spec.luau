@@ -9,8 +9,9 @@ local test, expect = Playthrough.test, Playthrough.expect
 local settings: any = {
 	project = "fixtures/demo/default.project.json",
 	builder = "rojo",
-	specs = "fixtures/demo/e2e",
 	runtime = "packages/runtime/src",
+	run = { specs = "fixtures/demo/e2e" },
+	report = { folder = ".playthrough/work/test-serve-report" },
 }
 
 -- A POST carries the plugin's header unless `bare`, as a web page's request would not.
@@ -44,7 +45,12 @@ return Playthrough.spec(function()
 	test("info and the spec files", function()
 		local status, info = call(handle, "GET", "/api/info")
 		expect(status).toBe(200)
-		expect(info).toEqual({ name = "playthrough", version = "1.2.3", project = settings.project })
+		expect(info).toEqual({
+			name = "playthrough",
+			version = "1.2.3",
+			project = settings.project,
+			report = settings.report.folder,
+		})
 		local _, specs = call(handle, "GET", "/api/specs")
 		expect(specs).toContainEqual({
 			file = "fixtures/demo/e2e/Shop.e2e.luau",

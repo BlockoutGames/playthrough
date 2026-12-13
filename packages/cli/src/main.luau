@@ -28,6 +28,7 @@ local COMMANDS: { Command } = {
 	require("./commands/serve") :: Command,
 	require("./commands/initialize") :: Command,
 	require("./commands/doctor") :: Command,
+	require("./commands/showConfig") :: Command,
 }
 
 local function optionLines(names: { string }): { string }

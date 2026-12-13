@@ -38,10 +38,10 @@ playthrough run --junit results.xml --json results.json
 | `--grep <text>`    |                               | Only tests whose name contains the text.                   |
 | `--test <name>`    |                               | Only the test with this exact full name, describe blocks first (`"shop › buys a sword"`). |
 | `--last-failed`    |                               | Only the tests that failed in the last run of the same kind, read from the report folder. A file that did not load runs whole. With no failures, nothing runs and the exit code is 0. |
-| `--workers <n>`    | `workers` in the config, or 1 | Studio instances run side by side, 1 to 8.                  |
-| `--timeout <s>`    | `timeout` in the config, or 300 | Seconds per spec file, Studio's start included.          |
+| `--workers <n>`    | `[run] workers`, or 1        | Studio instances run side by side, 1 to 8.                  |
+| `--timeout <s>`    | `[run] timeout`, or 300       | Seconds per spec file, Studio's start included.          |
 | `--shard <i/n>`    |                               | Only every nth spec file, starting at the ith ([CI](ci.md#several-machines)). |
-| `--retries <n>`    | `retries` in the config, or 0 | Run a failed spec file again, up to n times (0 to 5).       |
+| `--retries <n>`    | `[run] retries`, or 0         | Run a failed spec file again, up to n times (0 to 5).       |
 | `--junit <file>`   |                               | Also write a JUnit XML report.                              |
 | `--json <file>`    |                               | Also write every result as JSON.                            |
 | `--studio <path>`  | the newest installed Studio   | Use this Studio executable.                                 |

@@ -4,6 +4,7 @@
 -- optionally kept to those whose path contains one of the filters given on the command line.
 
 local fs = require("@lune/fs")
+local glob = require("../util/glob")
 local paths = require("../util/paths")
 
 local discover = {}
@@ -27,9 +28,10 @@ function discover.isSpec(fileName: string, kind: Kind?): boolean
 	return false
 end
 
-function discover.specs(folder: string, filters: { string }?, kind: Kind?): { SpecFile }
+-- `ignore` leaves out files matching one of its globs ([run] ignore, [unit] ignore).
+function discover.specs(folder: string, filters: { string }?, kind: Kind?, ignore: { string }?): { SpecFile }
 	if not fs.isDir(folder) then
-		error(`the specs folder {folder} does not exist (set it in playthrough.toml)`, 0)
+		error(`the specs folder {folder} does not exist (set specs under [run] or [unit] in playthrough.toml)`, 0)
 	end
 	local found: { SpecFile } = {}
 	local function walk(directory: string)
@@ -37,7 +39,7 @@ function discover.specs(folder: string, filters: { string }?, kind: Kind?): { Sp
 			local full = paths.join(directory, name)
 			if fs.isDir(full) then
 				walk(full)
-			elseif discover.isSpec(name, kind) then
+			elseif discover.isSpec(name, kind) and not (ignore and glob.any(ignore, paths.normalize(full))) then
 				local segments = paths.segments(full)
 				segments[#segments] = paths.instanceName(segments[#segments])
 				table.insert(found, { file = paths.normalize(full), path = segments })

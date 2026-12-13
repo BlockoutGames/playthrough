@@ -74,10 +74,20 @@ end
 
 -- Instruments `source`, identified as `key` in the counters; errors with the line when the file
 -- is not valid Luau.
-function instrument.apply(source: string, key: string, form: Form?): Result
+-- `expressions = false` leaves the arms of and, or and if-expressions uncounted.
+function instrument.apply(source: string, key: string, form: Form?, expressions: boolean?): Result
 	assert(not string.find(key, "[\r\n]"), "a coverage key is one line")
 	local resolved: Form = form or "local"
 	local found, bodies, arms = statements.find(source)
+	if expressions == false then
+		local kept = {}
+		for _, arm in arms do
+			if not arm.wrap then
+				table.insert(kept, arm)
+			end
+		end
+		arms = kept
+	end
 	-- Each counter goes in at a position: statements before themselves, functions at the start
 	-- of their body (a call counts even when the body is empty or on the definition's line),
 	-- branches at the start of their arm, an implicit `else` just before the `if`'s `end`.
@@ -156,10 +166,15 @@ end
 -- Like apply, but checked: the result is compiled, the global form is tried when the local one
 -- does not compile, and a file that cannot be instrumented comes back unchanged with a reason
 -- (it then counts as not measured rather than breaking the run).
-function instrument.safe(source: string, key: string, compile: (source: string) -> any): (Result, string?)
+function instrument.safe(
+	source: string,
+	key: string,
+	compile: (source: string) -> any,
+	expressions: boolean?
+): (Result, string?)
 	local problem = "not valid Luau"
 	for _, form: Form in { "local" :: Form, "global" :: Form } do
-		local ok, result = pcall(instrument.apply, source, key, form)
+		local ok, result = pcall(instrument.apply, source, key, form, expressions)
 		if not ok then
 			return { source = source, lines = {}, functions = {}, branches = {} }, tostring(result)
 		end

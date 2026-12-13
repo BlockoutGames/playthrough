@@ -5,6 +5,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local stdio = require("@lune/stdio")
+local glob = require("../util/glob")
 local instrument = require("./instrument")
 local summary = require("./summary")
 
@@ -12,10 +13,14 @@ local prepare = {}
 
 export type Prepared = { [string]: instrument.Result } -- file -> instrumented source and lines
 
-function prepare.files(include: { string }): Prepared
+-- The files under `include`, less those matching an `exclude` glob, instrumented.
+function prepare.files(include: { string }, exclude: { string }?, expressions: boolean?): Prepared
 	local prepared: Prepared = {}
 	for _, file in summary.files(include) do
-		local result, problem = instrument.safe(fs.readFile(file), file, luau.compile)
+		if exclude and glob.any(exclude, file) then
+			continue
+		end
+		local result, problem = instrument.safe(fs.readFile(file), file, luau.compile, expressions)
 		if problem then
 			stdio.ewrite(`playthrough: coverage skips {file}: {problem}\n`)
 		else

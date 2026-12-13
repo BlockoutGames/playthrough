@@ -14,7 +14,7 @@ return {
 	summary = "Open the HTML report of the last runs in the browser",
 	options = { "config" },
 	run = function(parsed: args.Parsed): number
-		local folder = parsed.positional[1] or config.load(args.text(parsed, "config")).report
+		local folder = parsed.positional[1] or config.load(args.text(parsed, "config")).report.folder
 		local index = paths.join(folder, "index.html")
 		if not fs.isFile(index) then
 			error(`there is no report at {index}: run playthrough run or playthrough test first`, 0)

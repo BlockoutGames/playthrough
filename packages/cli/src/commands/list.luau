@@ -24,7 +24,7 @@ return {
 		local files = {}
 		local kinds: { discover.Kind } = { "e2e", "unit" }
 		for _, kind in kinds do
-			local folder = if kind == "e2e" then settings.specs else settings.unit
+			local folder = if kind == "e2e" then settings.run.specs else settings.unit.specs
 			local specs = if fs.isDir(folder)
 				then discover.specs(folder, parsed.positional, kind :: discover.Kind)
 				else {}

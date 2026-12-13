@@ -47,4 +47,16 @@ function opener.atLine(file: string, line: number?): (boolean, string?)
 	return true, nil
 end
 
+-- Opens the report when a run ends, as [report] open asks: "always", "on-failure" (when
+-- `failed`), or "never". Never inside CI, where there is no one to look at it.
+function opener.report(index: string, setting: string, failed: boolean)
+	local ci = process.env.CI
+	if ci ~= nil and ci ~= "" and ci ~= "false" then
+		return
+	end
+	if setting == "always" or (setting == "on-failure" and failed) then
+		opener.file(index)
+	end
+end
+
 return opener

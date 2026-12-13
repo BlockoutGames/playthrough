@@ -10,9 +10,11 @@ local task = require("@lune/task")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 local Runner = require("../../../runtime/src/Shared/Runner")
 local Spec = require("../../../runtime/src/Shared/Spec")
+local attempts = require("../report/attempts")
 local discover = require("../project/discover")
 local instances = require("./instances")
 local loader = require("./loader")
+local selection = require("../project/selection")
 local snapshotFiles = require("../project/snapshots")
 
 local unit = {}
@@ -28,6 +30,9 @@ export type Options = {
 	treeProblem: string?,
 	updateSnapshots: boolean?, -- rewrite snapshots that do not match
 	ci: boolean?, -- a missing snapshot fails instead of being written
+	retries: number?, -- times a failed file runs again ([unit] retries)
+	maxFailures: number?, -- stop starting files after this many failed tests; 0 or nil never
+	onRetry: ((file: string, attempt: number, total: number) -> ())?,
 }
 
 local scheduler: Runner.Scheduler = {
@@ -106,8 +111,7 @@ function unit.run(
 	onFile: ((Protocol.FileResult) -> ())?
 ): { Protocol.FileResult }
 	local env = environment(options)
-	local results = {}
-	for _, file in specs do
+	local function runFile(file: discover.SpecFile): Protocol.FileResult
 		local started = os.clock()
 		local result: Protocol.FileResult = { file = file.file, tests = {}, logs = {}, seconds = 0 }
 		local tests, timeout, problem = collect(env, file)
@@ -126,6 +130,22 @@ function unit.run(
 			})
 		end
 		result.seconds = os.clock() - started
+		return result
+	end
+	local retries = options.retries or 0
+	local results = {}
+	for _, file in specs do
+		if (options.maxFailures or 0) > 0 and selection.failures(results) >= (options.maxFailures :: number) then
+			break
+		end
+		local tries: { Protocol.FileResult } = {}
+		repeat
+			if #tries > 0 and options.onRetry then
+				options.onRetry(file.file, #tries + 1, retries + 1)
+			end
+			table.insert(tries, runFile(file))
+		until not attempts.failed(tries[#tries]) or #tries > retries
+		local result = attempts.combine(tries)
 		table.insert(results, result)
 		if onFile then
 			onFile(result)

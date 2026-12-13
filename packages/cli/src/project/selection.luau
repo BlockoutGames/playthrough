@@ -4,6 +4,8 @@
 -- folder's data/<kind>.json. Both come out as exact full names per file, for the Runner's
 -- `names`; a file with no entry runs whole (a file that failed to load has no tests to name).
 
+local fs = require("@lune/fs")
+local Protocol = require("../../../runtime/src/Shared/Protocol")
 local discover = require("./discover")
 local document = require("../report/document")
 
@@ -70,6 +72,70 @@ function selection.choose(
 		return { specs = {}, empty = "no test failed in the last run" }
 	end
 	return { specs = kept, names = names }
+end
+
+-- The spec files in the order a run takes them: as found (by path), or shuffled with `seed`
+-- (a new seed when 0). Returns the seed used, or nil when not shuffled. The shuffle is its own
+-- generator, so a seed gives the same order on every system.
+function selection.order(specs: { discover.SpecFile }, order: string, seed: number): ({ discover.SpecFile }, number?)
+	if order ~= "random" or #specs < 2 then
+		return specs, nil
+	end
+	local used = if seed > 0 then seed else math.floor(os.clock() * 1e6 + os.time()) % 2147483646 + 1
+	local state = used
+	local function nextIndex(limit: number): number
+		state = (state * 48271) % 2147483647 -- MINSTD
+		return state % limit + 1
+	end
+	local shuffled = table.clone(specs)
+	for i = #shuffled, 2, -1 do
+		local j = nextIndex(i)
+		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+	end
+	return shuffled, used
+end
+
+-- The spec files that focus on some tests with .only (test.only, describe.only, it.only), read
+-- from their text: [ci] forbidOnly fails a CI run that has one.
+function selection.focused(specs: { discover.SpecFile }): { string }
+	local found = {}
+	for _, spec in specs do
+		local ok, text = pcall(fs.readFile, spec.file)
+		if ok and string.find(text, "[%w_]%.only%s*[%(\"']") then
+			table.insert(found, spec.file)
+		end
+	end
+	return found
+end
+
+-- Stops a run that `forbid`s focused specs ([ci] forbidOnly inside CI) when one uses .only.
+function selection.refuseFocused(specs: { discover.SpecFile }, forbid: boolean)
+	if not forbid then
+		return
+	end
+	local focused = selection.focused(specs)
+	if #focused > 0 then
+		error(
+			`{table.concat(focused, ", ")} focus with .only, which [ci] forbidOnly refuses inside CI: remove it, or set forbidOnly = false`,
+			0
+		)
+	end
+end
+
+-- The number of failed tests so far, for [run] maxFailures and [unit] maxFailures.
+function selection.failures(results: { Protocol.FileResult }): number
+	local count = 0
+	for _, result in results do
+		if result.error then
+			count += 1
+		end
+		for _, case in result.tests do
+			if case.status == "failed" then
+				count += 1
+			end
+		end
+	end
+	return count
 end
 
 return selection

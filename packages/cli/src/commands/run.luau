@@ -14,6 +14,7 @@ local coverageReport = require("../coverage/report")
 local discover = require("../project/discover")
 local document = require("../report/document")
 local outputs = require("../report/outputs")
+local opener = require("../util/opener")
 local paths = require("../util/paths")
 local place = require("../project/place")
 local prepare = require("../coverage/prepare")
@@ -50,16 +51,16 @@ return {
 	},
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
-		local workers = args.integer(parsed, "workers", settings.workers, 1, 8)
-		local timeout = args.integer(parsed, "timeout", settings.timeout, 10, 86400)
-		local retries = args.integer(parsed, "retries", settings.retries, 0, 5)
+		local workers = args.integer(parsed, "workers", settings.run.workers, 1, 8)
+		local timeout = args.integer(parsed, "timeout", settings.run.timeout, 10, 86400)
+		local retries = args.integer(parsed, "retries", settings.run.retries, 0, 5)
 		local grep = args.text(parsed, "grep")
-		local executable = studio.find(args.text(parsed, "studio") or settings.studio)
-		local specs = discover.specs(settings.specs, parsed.positional)
+		local executable = studio.find(args.text(parsed, "studio") or settings.run.studio)
+		local specs = discover.specs(settings.run.specs, parsed.positional, nil, settings.run.ignore)
 		if #specs == 0 then
-			error(`no spec files (*.e2e.luau) in {settings.specs} match`, 0)
+			error(`no spec files (*.e2e.luau) in {settings.run.specs} match`, 0)
 		end
-		local reportFolder = args.text(parsed, "report") or settings.report
+		local reportFolder = args.text(parsed, "report") or settings.report.folder
 		local chosen = selection.choose(
 			specs,
 			args.text(parsed, "test"),
@@ -80,11 +81,20 @@ return {
 				return 0
 			end
 		end
+		selection.refuseFocused(specs, settings.ci.forbidOnly and snapshots.ci())
+		local seed
+		specs, seed = selection.order(specs, settings.run.order, settings.run.seed)
+		if seed then
+			print(`Spec files in random order, seed {seed} (to repeat: PLAYTHROUGH_RUN_SEED={seed})`)
+		end
+		local keepLogs = parsed.flags.keep == true or settings.run.keepLogs
 
 		local started = os.clock()
 		print(`Building the test place from {settings.project}...`)
 		local measuring = parsed.flags.coverage == true
-		local prepared: prepare.Prepared = if measuring then prepare.files(settings.coverage) else {}
+		local prepared: prepare.Prepared = if measuring
+			then prepare.files(settings.coverage.include, settings.coverage.exclude, settings.coverage.expressions)
+			else {}
 		local replace: { [string]: string }? = nil
 		if measuring then
 			local sources = {}
@@ -93,7 +103,7 @@ return {
 			end
 			replace = sources
 		end
-		local built = place.build(settings.project, settings.builder, settings.specs, settings.runtime, replace)
+		local built = place.build(settings.project, settings.builder, settings.run.specs, settings.runtime, replace)
 		if measuring then
 			print(`Measuring coverage in {built.instrumented} script{if built.instrumented == 1 then "" else "s"}`)
 		end
@@ -130,7 +140,7 @@ return {
 					grep = grep,
 					names = if chosen.names then chosen.names[spec.file] else nil,
 					coverage = measuring,
-					trace = parsed.flags.trace == true,
+					trace = parsed.flags.trace == true or settings.run.trace == "on-failure",
 					restoreNetwork = pending,
 					snapshots = {
 						saved = saved,
@@ -152,7 +162,7 @@ return {
 				fs.removeFile(NETWORK_RESTORE)
 			end
 			local found = boot.results(outcome.log)
-			if parsed.flags.keep then
+			if keepLogs then
 				fs.writeFile(logFile, outcome.log)
 			end
 			local result: terminal.FileResult = found[1]
@@ -162,11 +172,11 @@ return {
 					seconds = os.clock() - fileStarted,
 					logs = {},
 					error = if outcome.timedOut
-						then `timed out after {timeout}s (raise timeout in playthrough.toml or --timeout)`
+						then `timed out after {timeout}s (raise [run] timeout in playthrough.toml, or --timeout)`
 						else `Studio exited (code {outcome.code}) without a result; run with --keep and read {logFile}`,
 				}
 			result.file = spec.file
-			if not parsed.flags.keep then
+			if not keepLogs then
 				pcall(fs.removeFile, bootFile)
 				pcall(fs.removeFile, logFile)
 			end
@@ -183,6 +193,15 @@ return {
 			fs.writeFile(placeFile, fs.readFile(built.file))
 			task.spawn(function()
 				while #queue > 0 do
+					if settings.run.maxFailures > 0 and selection.failures(results) >= settings.run.maxFailures then
+						if #queue > 0 then
+							print(
+								`  Stopped after {settings.run.maxFailures} failed tests ([run] maxFailures); {#queue} spec file(s) not run`
+							)
+						end
+						table.clear(queue)
+						break
+					end
 					local spec = table.remove(queue, 1) :: discover.SpecFile
 					local tries: { terminal.FileResult } = {}
 					repeat
@@ -221,7 +240,14 @@ return {
 		end
 		local coverageIndex: string? = nil
 		if measuring then
-			local met, index = coverageReport.write(prepared, hits, settings, reportFolder, "end-to-end")
+			local met, index = coverageReport.write(
+				prepared,
+				hits,
+				settings.coverage,
+				reportFolder,
+				"end-to-end",
+				settings.report.title
+			)
 			coverageIndex = index
 			if not met and code == 0 then
 				code = 1
@@ -233,11 +259,12 @@ return {
 			elapsed,
 			if measuring then prepared else nil,
 			hits,
-			settings.coverageThreshold
+			settings.coverage.lines
 		)
 		doc.coverageSite = coverageIndex
 		local index = site.write(reportFolder, doc)
 		print(`\n  Report: {index} (open it with playthrough show-report)`)
+		opener.report(index, settings.report.open, code ~= 0)
 		return code
 	end,
 }

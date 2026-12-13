@@ -21,7 +21,7 @@ args.OPTIONS = {
 	{
 		name = "workers",
 		value = "n",
-		description = "Studio instances side by side (default from playthrough.toml, else 1)",
+		description = "Studio instances side by side (default [run] workers, else 1)",
 	},
 	{ name = "timeout", value = "s", description = "Seconds per spec file, Studio's start included (default 300)" },
 	{

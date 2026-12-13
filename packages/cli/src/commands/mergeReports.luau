@@ -20,7 +20,7 @@ return {
 			error("name the reports to merge: playthrough merge-reports shard-1 shard-2", 0)
 		end
 		local settings = config.load(args.text(parsed, "config"))
-		local folder = args.text(parsed, "report") or settings.report
+		local folder = args.text(parsed, "report") or settings.report.folder
 		local byKind: { [string]: { document.Document } } = {}
 		local kinds = {}
 		for _, path in parsed.positional do
@@ -48,13 +48,14 @@ return {
 				local sources = merged.coverage.sources
 				merged.coverageSite = coverageReport.files(
 					result,
-					settings,
+					settings.coverage,
 					folder,
 					kind,
 					merged.startedAt,
 					function(file)
 						return sources[file]
-					end
+					end,
+					settings.report.title
 				)
 			else
 				merged.coverageSite = nil

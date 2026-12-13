@@ -12,7 +12,9 @@ Point `unit` at the folder that holds the specs. Jest-Lua projects usually keep 
 ```toml
 # playthrough.toml
 project = "default.project.json"
-unit = "src"
+
+[unit]
+specs = "src"
 ```
 
 ```bash
