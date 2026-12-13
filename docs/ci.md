@@ -63,7 +63,8 @@ PowerShell window opened with **Run as administrator**:
 
 It checks that Studio is installed, installs Rokit if it is missing, downloads the GitHub
 Actions runner to `C:\actions-runner` (open only to that user, SYSTEM and Administrators, so
-no other account can change what the runner starts) and registers it with the label `studio` (not as a
+no other account can change what the runner starts; it stops if that folder already holds a
+link or anything another account owns) and registers it with the label `studio` (not as a
 service), adds a scheduled task that starts the runner when the user logs on, and turns off
 sleep and the screen saver's lock. `-DryRun` shows each step without changing anything;
 `-Labels` and `-RunnerFolder` change the defaults. Automatic sign-in stays a manual step,

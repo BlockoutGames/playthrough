@@ -88,19 +88,46 @@ if (Get-Command rokit -ErrorAction SilentlyContinue) {
 	}
 }
 
+# This user, SYSTEM and Administrators: the only accounts that may own or change the runner folder.
+$trusted = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, "S-1-5-18", "S-1-5-32-544")
+
+# Refuses links and items another account owns: an owner can always open an item up again.
+function Assert-Trusted([string] $Path) {
+	$item = Get-Item -LiteralPath $Path -Force
+	if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+		throw "$Path is a link or junction. Remove it, then run this again."
+	}
+	$owner = (Get-Acl -LiteralPath $Path).GetOwner([Security.Principal.SecurityIdentifier]).Value
+	if ($trusted -notcontains $owner) {
+		throw "$Path belongs to another account ($owner). Remove it, then run this again."
+	}
+	if ($item.PSIsContainer) {
+		Get-ChildItem -LiteralPath $Path -Force | ForEach-Object { Assert-Trusted $_.FullName }
+	}
+}
+
 # Folders under C:\ inherit Modify for every signed-in user, who could then replace run.cmd.
 Invoke-Change "limit $RunnerFolder to $user, SYSTEM and Administrators" {
-	New-Item -ItemType Directory -Force -Path $RunnerFolder | Out-Null
-	icacls $RunnerFolder /inheritance:r /grant:r "${user}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" /C /Q | Out-Null
-	if ($LASTEXITCODE -ne 0) {
-		throw "icacls failed with exit code $LASTEXITCODE"
+	$acl = New-Object Security.AccessControl.DirectorySecurity
+	$acl.SetAccessRuleProtection($true, $false)
+	foreach ($sid in $trusted) {
+		$acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+			(New-Object Security.Principal.SecurityIdentifier $sid), "FullControl",
+			"ContainerInherit, ObjectInherit", "None", "Allow")))
 	}
-	# Anything already inside takes only those three entries from the folder.
-	if (Get-ChildItem -Force $RunnerFolder) {
-		icacls (Join-Path $RunnerFolder "*") /reset /T /C /Q | Out-Null
-		if ($LASTEXITCODE -ne 0) {
-			throw "icacls failed with exit code $LASTEXITCODE"
+	if (Test-Path -LiteralPath $RunnerFolder) {
+		Assert-Trusted $RunnerFolder
+		(Get-Item -LiteralPath $RunnerFolder -Force).SetAccessControl($acl)
+		# Anything already inside takes only those three entries from the folder.
+		if (Get-ChildItem -LiteralPath $RunnerFolder -Force) {
+			icacls (Join-Path $RunnerFolder "*") /reset /T /C /Q | Out-Null
+			if ($LASTEXITCODE -ne 0) {
+				throw "icacls failed with exit code $LASTEXITCODE"
+			}
 		}
+	} else {
+		# Created with its access already set, so it is never open to other users.
+		[IO.Directory]::CreateDirectory($RunnerFolder, $acl) | Out-Null
 	}
 }
 
