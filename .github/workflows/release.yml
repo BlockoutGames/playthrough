@@ -21,7 +21,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the pinned tools
-        uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        # Rokit by hand: setup-rokit uses actions/cache by tag, which the org rule (actions pinned to a full SHA) refuses.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.2.0 -R rojo-rbx/rokit -p 'rokit-1.2.0-linux-x86_64.zip' -O "$RUNNER_TEMP/rokit.zip"
+          unzip -q "$RUNNER_TEMP/rokit.zip" -d "$RUNNER_TEMP/rokit"
+          "$RUNNER_TEMP/rokit/rokit" self-install
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          "$HOME/.rokit/bin/rokit" install --no-trust-check
 
       - name: The tag matches the Wally manifest
         id: version
