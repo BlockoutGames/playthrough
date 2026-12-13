@@ -43,6 +43,7 @@ export type TestCase = {
 	options: TestOptions,
 	fn: (context: any) -> (),
 	scope: Scope,
+	line: number?, -- the spec line that declared it, for a test explorer to link to
 }
 
 export type Collected = { tests: { TestCase }, root: Scope }
@@ -159,6 +160,23 @@ local function fullName(scope: Scope, title: string): string
 	return table.concat(names, Spec.SEPARATOR)
 end
 
+-- The line in the spec file that called test(): the first frame outside the runtime's own
+-- registering modules (this one, and Jest's it/test).
+local OWN_SOURCE = debug.info(1, "s")
+local function declaringLine(): number?
+	for level = 3, 12 do
+		local source, line = debug.info(level, "sl")
+		if source == nil then
+			return nil
+		end
+		local inRuntime = source == OWN_SOURCE or source == "[C]" or string.match(source, "Shared[%./\\]Jest") ~= nil
+		if not inRuntime and line and line > 0 then
+			return line
+		end
+	end
+	return nil
+end
+
 local function register(title: string, options: any, fn: any)
 	if type(options) == "function" then
 		fn = options
@@ -185,7 +203,7 @@ local function register(title: string, options: any, fn: any)
 	assert(not taken[name], `two tests are named {string.format("%q", name)}`)
 	table.insert(
 		state.collected.tests,
-		{ name = name, title = title, options = options or {}, fn = fn, scope = state.scope }
+		{ name = name, title = title, options = options or {}, fn = fn, scope = state.scope, line = declaringLine() }
 	)
 end
 

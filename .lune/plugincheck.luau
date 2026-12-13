@@ -5,7 +5,9 @@
 -- the plugin, starts `playthrough serve` in fixtures/demo, opens the demo game in Studio with the
 -- plugin's modules in ServerStorage, and from there (a plugin-level script, as the plugin is)
 -- runs three spec files one after another through serve: one player, two players with saves,
--- and a server-only session. Needs Roblox Studio installed and signed in.
+-- and a server-only session. Then it lists every spec's tests as the explorer does, runs one
+-- test alone by name, fills the panel, and checks serve's report, coverage and watch routes.
+-- Needs Roblox Studio installed and signed in.
 
 local fs = require("@lune/fs")
 local net = require("@lune/net")
@@ -85,11 +87,22 @@ local boot = table.concat({
 	"		table.insert(summary.files, { file = result.file, passed = passed, failed = failed, error = result.error })",
 	"	end",
 	'	summary.left = game:GetService("ReplicatedStorage"):FindFirstChild("Playthrough") ~= nil',
+	-- The explorer's list: every test of each file, with the line that declared it.
+	"	local listings = Run.list(connection.harness(), specs)",
+	"	summary.listed, summary.lines = 0, 0",
+	"	for _, listing in listings do for _, t in listing.tests do summary.listed += 1; if t.line then summary.lines += 1 end end end",
+	-- One test alone, by name: it passes and the rest of its file is skipped.
+	"	local shop = specs[1]",
+	"	local one = listings[shop.file].tests[1].name",
+	"	local single = Run.all(connection, { shop }, {}, nil, { [shop.file] = { one } })[1]",
+	"	summary.single = { passed = 0, skipped = 0 }",
+	"	for _, test in single.tests do summary.single[test.status] = (summary.single[test.status] or 0) + 1 end",
 	-- The panel, built and filled with these results, shows one line per test that passed.
 	"	local Panel = require(folder.Panel)",
 	"	local noop = function() end",
-	'	local panel = Panel.new(Instance.new("ScreenGui"), "localhost", { connect = noop, runAll = noop, runOne = noop })',
-	"	panel.setSpecs(specs)",
+	"	local handlers = setmetatable({}, { __index = function() return noop end })",
+	'	local panel = Panel.new(Instance.new("ScreenGui"), "localhost", handlers)',
+	"	panel.setSpecs(specs, listings)",
 	"	for index, result in summary.results do panel.showResult(specs[index], result) end",
 	'	panel.setStatus("done", "good")',
 	"	summary.results = nil",
@@ -105,7 +118,26 @@ local bootFile = `{WORK}/plugincheck-boot.luau`
 fs.writeFile(bootFile, boot)
 
 print("Running three spec files through the plugin's modules in Studio...")
+local startedAt = os.time()
 local result = studio.run(studio.find(nil), `{WORK}/plugincheck.rbxl`, bootFile, `{WORK}/plugincheck-log.txt`, 600)
+
+-- serve's other routes, as the plugin calls them.
+local function get(path: string): any
+	local response = net.request(`http://127.0.0.1:{PORT}{path}`)
+	return if response.ok then serde.decode("json", response.body) else nil
+end
+local coverage = get("/api/coverage")
+local before = get("/api/changes?since=1000000000")
+local touch = `{DEMO}/src/plugincheck-touch.txt`
+fs.writeFile(touch, "saved")
+local changed = get(`/api/changes?since={before and before.version or 0}`)
+fs.removeFile(touch)
+local watched = changed ~= nil and table.find(changed.files, "src/plugincheck-touch.txt") ~= nil
+local reportData = `{DEMO}/playthrough-report/data/end-to-end.json`
+-- serve wrote the report of the plugin's last run (the single test) while Studio ran.
+local reported = fs.isFile(reportData)
+	and (fs.metadata(reportData).modifiedAt :: any).unixTimestamp >= startedAt
+	and string.find(fs.readFile(reportData), "e2e/", 1, true) ~= nil
 serve:kill()
 local printed = serve.stdout:readToEnd()
 
@@ -124,6 +156,17 @@ local good = summary.error == nil
 	and summary.left == false
 	and #summary.files == #SPECS
 	and summary.panelPassed == passedTotal
+	and summary.listed >= passedTotal
+	and summary.lines == summary.listed
+	and summary.single ~= nil
+	and summary.single.passed == 1
+	and (summary.single.failed or 0) == 0
+	and coverage ~= nil
+	and watched
+	and reported
+print(
+	`listed {summary.listed} tests ({summary.lines} with lines), coverage route {coverage ~= nil}, watch saw the save {watched}, report written {reported}`
+)
 for _, file in summary.files or {} do
 	good = good and file.error == nil and file.failed == 0 and file.passed > 0
 	-- serve printed the result the plugin sent it

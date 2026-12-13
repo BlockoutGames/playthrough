@@ -28,6 +28,7 @@ export type Options = {
 	context: any, -- what every test and hook receives: the session, or nothing in a unit spec
 	timeout: number?, -- seconds per test and per hook
 	grep: string?, -- run only tests whose full name contains this, case ignored
+	names: { string }?, -- run only the tests with these exact full names (one test, or the failed ones)
 	chunkName: string?, -- the spec's chunk name in tracebacks, to find the failing line
 	onTestStart: ((case: Spec.TestCase, result: Protocol.TestResult) -> ())?,
 	onTestEnd: ((case: Spec.TestCase, result: Protocol.TestResult) -> ())?,
@@ -87,8 +88,20 @@ function Runner.withTimeout(scheduler: Scheduler, fn: () -> (), timeout: number)
 end
 
 -- Whether a test runs: nothing on its way up is skipped, it or a block around it is `only` when
--- anything in the file is, and its full name matches grep.
-function Runner.selects(collected: Spec.Collected, case: Spec.TestCase, grep: string?): boolean
+-- anything in the file is, and its full name matches grep. Given `names`, exactly those run.
+function Runner.selects(collected: Spec.Collected, case: Spec.TestCase, grep: string?, names: { string }?): boolean
+	if names then
+		-- Named tests run even beside an only: they were asked for by name. A skip still holds.
+		if not table.find(names, case.name) or case.options.skip then
+			return false
+		end
+		for _, scope in Spec.chain(case.scope) do
+			if scope.skip then
+				return false
+			end
+		end
+		return true
+	end
 	local anyOnly = false
 	for _, other in collected.tests do
 		for _, scope in Spec.chain(other.scope) do
@@ -166,7 +179,7 @@ function Runner.run(collected: Spec.Collected, options: Options): { Protocol.Tes
 	for _, case in collected.tests do
 		local result = newResult(case)
 		table.insert(results, result)
-		if not Runner.selects(collected, case, options.grep) then
+		if not Runner.selects(collected, case, options.grep, options.names) then
 			result.status = "skipped"
 			continue
 		end

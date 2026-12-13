@@ -1,7 +1,9 @@
 --!strict
 local Playthrough = require("../../packages/runtime/src")
+local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 local server = require("../../packages/cli/src/studio/server")
+local watch = require("../../packages/cli/src/studio/watch")
 local test, expect = Playthrough.test, Playthrough.expect
 
 local settings: any = {
@@ -11,8 +13,13 @@ local settings: any = {
 	runtime = "packages/runtime/src",
 }
 
-local function call(handle: any, method: string, path: string, body: string?): (number, any)
-	local response = handle({ method = method, path = path, body = body })
+-- A POST carries the plugin's header unless `bare`, as a web page's request would not.
+local function call(handle: any, method: string, path: string, body: string?, extra: any?): (number, any)
+	local request = { method = method, path = path, body = body, headers = { [server.HEADER] = "1" }, query = {} }
+	for key, value in extra or {} do
+		(request :: any)[key] = value
+	end
+	local response = handle(request)
 	return response.status, serde.decode("json", response.body)
 end
 
@@ -65,9 +72,91 @@ return Playthrough.spec(function()
 		expect((call(handle, "POST", "/api/results", serde.encode("json", result)))).toBe(200)
 		expect(received[#received].file).toBe("e2e/Shop.e2e.luau")
 		expect((call(handle, "POST", "/api/results", "{}"))).toBe(400)
-		expect((call(handle, "POST", "/api/results", "not json"))).toBe(500)
+		expect((call(handle, "POST", "/api/results", "not json"))).toBe(400)
 		local status, body = call(handle, "GET", "/nope")
 		expect(status).toBe(404)
 		expect(body.error).toContain("GET /nope")
+	end)
+
+	test("a POST without the plugin's header is refused, as a web page's would be", function()
+		local result = { file = "e2e/Shop.e2e.luau", tests = {}, logs = {}, seconds = 1 }
+		local status, body = call(handle, "POST", "/api/results", serde.encode("json", result), { headers = {} })
+		expect(status).toBe(403)
+		expect(body.error).toContain(server.HEADER)
+	end)
+
+	test("open takes only a plain project path", function()
+		local opened: { any } = {}
+		local opening = server.handler(settings, {
+			version = "1",
+			onResult = function() end,
+			open = function(file, line)
+				table.insert(opened, { file = file, line = line })
+				return true, nil
+			end,
+		})
+		local open = function(value: any)
+			return (call(opening, "POST", "/api/open", serde.encode("json", value)))
+		end
+		expect(open({ file = "e2e/Shop.e2e.luau", line = 12 })).toBe(200)
+		expect(opened[1]).toEqual({ file = "e2e/Shop.e2e.luau", line = 12 })
+		for _, bad in { "../secret.txt", "/etc/passwd", "C:/Windows/x", "a & calc.exe", "e2e/x;rm", "" } do
+			expect(open({ file = bad })).toBe(400)
+		end
+		expect(#opened).toBe(1)
+	end)
+
+	test("finish, changes and coverage reach their hooks", function()
+		local finished: number? = nil
+		local hooked = server.handler(settings, {
+			version = "1",
+			onResult = function() end,
+			onFinish = function(seconds)
+				finished = seconds
+				return "playthrough-report/index.html"
+			end,
+			changes = function(since)
+				return { version = since + 1, files = { "src/A.luau" } }
+			end,
+			coverage = function()
+				return { files = { { file = "src/A.luau", percent = 50 } } }
+			end,
+		})
+		local status, body = call(hooked, "POST", "/api/finish", serde.encode("json", { seconds = 12 }))
+		expect(status).toBe(200)
+		expect(body.report).toBe("playthrough-report/index.html")
+		expect(finished).toBe(12)
+		local _, changes = call(hooked, "GET", "/api/changes", nil, { query = { since = "4" } })
+		expect(changes).toEqual({ version = 5, files = { "src/A.luau" } })
+		local _, coverage = call(hooked, "GET", "/api/coverage")
+		expect(coverage.files[1].percent).toBe(50)
+		-- Without the hooks, the routes say so rather than fail.
+		expect((call(handle, "GET", "/api/changes"))).toBe(404)
+		expect((call(handle, "POST", "/api/open", serde.encode("json", { file = "a.luau" })))).toBe(404)
+	end)
+
+	test("the watcher numbers each change and hands back what changed since", function()
+		local folder = ".playthrough/test-watch"
+		if fs.isDir(folder) then
+			fs.removeDir(folder)
+		end
+		fs.writeDir(folder)
+		fs.writeFile(`{folder}/a.luau`, "return 1")
+		local watcher = watch.new({ folder })
+		expect(watcher.scan()).toEqual({})
+		fs.writeFile(`{folder}/b.luau`, "return 2")
+		expect(watcher.scan()).toEqual({ `{folder}/b.luau` })
+		fs.removeFile(`{folder}/a.luau`)
+		watcher.scan()
+		expect(watcher.version()).toBe(2)
+		expect(watcher.changes(0, 0)).toEqual({ version = 2, files = { `{folder}/b.luau`, `{folder}/a.luau` } })
+		expect(watcher.changes(1, 0).files).toEqual({ `{folder}/a.luau` })
+		-- A version from before serve restarted starts the plugin over.
+		expect(watcher.changes(99, 0)).toEqual({ version = 2, files = {} })
+		fs.removeDir(folder)
+	end)
+
+	test("diff names files changed, added and gone", function()
+		expect(watch.diff({ a = 1, b = 1, c = 1 }, { a = 1, b = 2, d = 1 })).toEqual({ "b", "c", "d" })
 	end)
 end)

@@ -1,21 +1,38 @@
 --!strict
 -- Talks to `playthrough serve` over HTTP on localhost: the spec files, the harness to put in the
--- open place, and each result to print in the terminal.
+-- open place, each result to print in the terminal, the files that changed (watch mode), the last
+-- coverage, and opening a spec in the editor or the HTML report in the browser.
 
 local HttpService = game:GetService("HttpService")
 
 local Connection = {}
 
 Connection.DEFAULT_ADDRESS = "localhost:34873"
+Connection.WATCH_WAIT = 15 -- seconds serve holds a request for changes before answering "none"
 
 export type Spec = { file: string, path: { string } }
 export type Node = { className: string, name: string, source: string?, children: { Node } }
 export type Harness = { folder: Node, server: Node, client: Node }
+export type Changes = { version: number, files: { string } }
+export type CoverageFile = {
+	file: string,
+	instance: { string }?,
+	percent: number,
+	covered: number,
+	total: number,
+	missed: { number },
+}
+export type Coverage = { kind: string?, at: number?, percent: number?, files: { CoverageFile } }
 export type Connection = {
-	info: () -> { version: string, project: string },
+	info: () -> { version: string, project: string, report: string? },
 	specs: () -> { Spec },
 	harness: () -> Harness,
 	report: (result: any) -> (),
+	finish: (seconds: number) -> string?,
+	changes: (since: number) -> Changes,
+	coverage: () -> Coverage,
+	open: (file: string, line: number?) -> boolean,
+	showReport: () -> boolean,
 }
 
 function Connection.new(address: string): Connection
@@ -24,7 +41,8 @@ function Connection.new(address: string): Connection
 		local response = HttpService:RequestAsync({
 			Url = base .. path,
 			Method = method,
-			Headers = { ["Content-Type"] = "application/json" },
+			-- serve refuses a POST without this header, so no web page can drive it.
+			Headers = { ["Content-Type"] = "application/json", ["X-Playthrough"] = "1" },
 			Body = if body ~= nil then HttpService:JSONEncode(body) else nil,
 		})
 		local decoded = if response.Body ~= "" then HttpService:JSONDecode(response.Body) else nil
@@ -46,6 +64,24 @@ function Connection.new(address: string): Connection
 		end,
 		report = function(result: any)
 			request("POST", "/api/results", result)
+		end,
+		finish = function(seconds: number): string?
+			local answer = request("POST", "/api/finish", { seconds = seconds })
+			return if type(answer) == "table" then answer.report else nil
+		end,
+		changes = function(since: number): Changes
+			return request("GET", `/api/changes?since={since}`)
+		end,
+		coverage = function(): Coverage
+			return request("GET", "/api/coverage")
+		end,
+		open = function(file: string, line: number?): boolean
+			request("POST", "/api/open", { file = file, line = line })
+			return true
+		end,
+		showReport = function(): boolean
+			request("POST", "/api/show-report", {})
+			return true
 		end,
 	}
 end

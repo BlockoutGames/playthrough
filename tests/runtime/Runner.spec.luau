@@ -19,12 +19,13 @@ local scheduler: Runner.Scheduler = {
 }
 
 -- Collects a body with its own Spec and runs it, returning the results by test name.
-local function run(body: () -> (), options: { grep: string?, timeout: number? }?): { [string]: any }
+local function run(body: () -> (), options: { grep: string?, timeout: number?, names: { string }? }?): { [string]: any }
 	local collected = Spec.collect(Spec.define(body))
 	local results = Runner.run(collected, {
 		scheduler = scheduler,
 		context = "context",
 		grep = options and options.grep,
+		names = options and options.names,
 		timeout = options and options.timeout,
 	})
 	local byName = {}
@@ -151,6 +152,33 @@ return Playthrough.spec(function()
 			end, { grep = "shop › B" })
 			expect(results["Shop › buys"].status).toBe("passed")
 			expect(results["sells"].status).toBe("skipped")
+		end)
+
+		test("names run exactly those tests, beside an only, but not a skipped one", function()
+			local results = run(function()
+				Spec.test.describe("Shop", function()
+					Spec.test("buys", function() end)
+					Spec.test("buys more", function() end)
+				end)
+				Spec.test.only("focused", function() end)
+				Spec.test.skip("off", function() end)
+			end, { names = { "Shop › buys", "off" } })
+			expect(results["Shop › buys"].status).toBe("passed")
+			expect(results["Shop › buys more"].status).toBe("skipped")
+			expect(results["focused"].status).toBe("skipped")
+			expect(results["off"].status).toBe("skipped")
+		end)
+
+		test("each test knows the spec line that declared it", function()
+			local collected = Spec.collect(Spec.define(function()
+				Spec.test("first", function() end)
+				Spec.test.describe("block", function()
+					Spec.test.skip("second", function() end)
+				end)
+			end))
+			local here: number = debug.info(1, "l") :: any
+			expect(collected.tests[1].line).toBe(here - 5)
+			expect(collected.tests[2].line).toBe(here - 3)
 		end)
 	end)
 

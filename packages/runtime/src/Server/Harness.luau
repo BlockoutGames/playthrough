@@ -109,6 +109,7 @@ function Harness.run(folder: Instance)
 		context = session,
 		timeout = options.timeout,
 		grep = args.grep,
+		names = if type(args.names) == "table" then args.names else nil,
 		chunkName = module:GetFullName(),
 		onTestStart = function(_, test)
 			session._steps = test.steps
