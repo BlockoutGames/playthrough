@@ -85,7 +85,7 @@ export type FileResult = {
 -- Coverage: instrumented code counts its statements' lines in _G[COVERAGE_GLOBAL][file][line].
 Protocol.COVERAGE_GLOBAL = "__PT_COV"
 
-export type Hits = { [number]: number } -- line -> times run
+export type Hits = { [number]: number } -- line -> times run; -k -> calls of function k
 export type Coverage = { [string]: Hits } -- file -> hits
 -- As it crosses Roblox's JSON (which mangles sparse arrays): file -> "line:count,line:count".
 export type EncodedCoverage = { [string]: string }
@@ -107,7 +107,7 @@ function Protocol.mergeCoverage(into: Coverage, encoded: EncodedCoverage)
 	for file, text in encoded do
 		local hits = into[file] or {}
 		into[file] = hits
-		for line, count in string.gmatch(text, "(%d+):(%d+)") do
+		for line, count in string.gmatch(text, "(%-?%d+):(%d+)") do
 			local number = tonumber(line) :: number
 			hits[number] = (hits[number] or 0) + (tonumber(count) :: number)
 		end

@@ -18,7 +18,8 @@ Every notable change to Playthrough. The format follows
   scheduler as end-to-end specs; requires resolve as Roblox's require-by-string does.
 - Line coverage with `--coverage` on `run` and `test`: a Luau instrumenter that keeps line
   numbers, counters gathered from the server and every client, a terminal table, `lcov.info`,
-  an HTML report and `coverageThreshold`.
+  an HTML report and `coverageThreshold`; function coverage (calls per function, in the table
+  and `lcov.info`).
 - GitHub Actions: failures annotated on their spec line, a job summary with results and
   coverage, and a composite action (`BlockoutGames/playthrough@v0`) that installs and runs the
   executable.

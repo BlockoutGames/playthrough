@@ -62,8 +62,8 @@ installed. Each comes with a spec in the self-test.
 
 ## Next: more coverage
 
-Line coverage ships today ([Coverage](coverage.md)). Next: **branch** coverage (which side of
-each `if`, `and`/`or` and if-expression ran), **function** coverage, coverage in pull request
+Line and function coverage ship today ([Coverage](coverage.md)). Next: **branch** coverage (which
+side of each `if`, `and`/`or` and if-expression ran), coverage in pull request
 comments and annotations, and coverage in the Studio plugin, below.
 
 ## Next: the Studio plugin

@@ -8,6 +8,7 @@
 --   local result = instrument.apply(source, "src/Shared/Price.luau")
 --   result.source  -- the instrumented code
 --   result.lines   -- the lines that hold a statement, sorted: what 100% means for this file
+--   result.functions -- each function's name and line; function k counts calls at key -k
 
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 local statements = require("./statements")
@@ -21,7 +22,8 @@ local LOCAL = "__PT"
 -- time, for a file that already uses all 200 of Luau's locals.
 export type Form = "local" | "global"
 
-export type Result = { source: string, lines: { number } }
+export type Function = { name: string, line: number }
+export type Result = { source: string, lines: { number }, functions: { Function } }
 
 local function prelude(key: string, form: Form): string
 	-- One line's worth of code, put before the first statement, so no line moves.
@@ -34,6 +36,7 @@ local function prelude(key: string, form: Form): string
 	return `local {LOCAL} do {create} {LOCAL} = g[{quoted}] if not {LOCAL} then {LOCAL} = \{} g[{quoted}] = {LOCAL} end end; `
 end
 
+-- A counter for statement line `line`, or (negative) for function -`line`'s calls.
 local function counter(line: number, key: string, form: Form): string
 	local target = if form == "global" then `_G.{Protocol.COVERAGE_GLOBAL}[{string.format("%q", key)}]` else LOCAL
 	return `{target}[{line}] = ({target}[{line}] or 0) + 1; `
@@ -44,26 +47,40 @@ end
 function instrument.apply(source: string, key: string, form: Form?): Result
 	assert(not string.find(key, "[\r\n]"), "a coverage key is one line")
 	local resolved: Form = form or "local"
-	local found = statements.find(source)
-	local parts = {}
+	local found, bodies = statements.find(source)
+	-- Each counter goes in at a position: statements before themselves, functions at the start
+	-- of their body (a call counts even when the body is empty or on the definition's line).
+	local inserts: { { start: number, key: number } } = {}
 	local lines: { number } = {}
 	local seen: { [number]: boolean } = {}
-	local cursor = 1
-	for index, statement in found do
-		table.insert(parts, string.sub(source, cursor, statement.start - 1))
-		if index == 1 then
-			table.insert(parts, prelude(key, resolved))
-		end
-		table.insert(parts, counter(statement.line, key, resolved))
-		cursor = statement.start
+	for _, statement in found do
+		table.insert(inserts, { start = statement.start, key = statement.line })
 		if not seen[statement.line] then
 			seen[statement.line] = true
 			table.insert(lines, statement.line)
 		end
 	end
+	local functions: { Function } = {}
+	for index, body in bodies do
+		table.insert(inserts, { start = body.start, key = -index })
+		table.insert(functions, { name = body.name, line = body.line })
+	end
+	table.sort(inserts, function(a, b)
+		return if a.start ~= b.start then a.start < b.start else a.key < b.key
+	end)
+	local parts = {}
+	local cursor = 1
+	for index, insert in inserts do
+		table.insert(parts, string.sub(source, cursor, insert.start - 1))
+		if index == 1 then
+			table.insert(parts, prelude(key, resolved))
+		end
+		table.insert(parts, counter(insert.key, key, resolved))
+		cursor = insert.start
+	end
 	table.insert(parts, string.sub(source, cursor))
 	table.sort(lines)
-	return { source = table.concat(parts), lines = lines }
+	return { source = table.concat(parts), lines = lines, functions = functions }
 end
 
 -- Like apply, but checked: the result is compiled, the global form is tried when the local one
@@ -74,7 +91,7 @@ function instrument.safe(source: string, key: string, compile: (source: string) 
 	for _, form: Form in { "local" :: Form, "global" :: Form } do
 		local ok, result = pcall(instrument.apply, source, key, form)
 		if not ok then
-			return { source = source, lines = {} }, tostring(result)
+			return { source = source, lines = {}, functions = {} }, tostring(result)
 		end
 		local compiled, reason = pcall(compile, result.source)
 		if compiled then
@@ -82,7 +99,7 @@ function instrument.safe(source: string, key: string, compile: (source: string) 
 		end
 		problem = tostring(reason)
 	end
-	return { source = source, lines = {} }, problem
+	return { source = source, lines = {}, functions = {} }, problem
 end
 
 return instrument

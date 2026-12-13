@@ -34,4 +34,13 @@ function prepare.lines(prepared: Prepared): { [string]: { number } }
 	return lines
 end
 
+-- The functions of each prepared file, for summary.build.
+function prepare.functions(prepared: Prepared): summary.Functions
+	local functions = {}
+	for file, result in prepared do
+		functions[file] = result.functions
+	end
+	return functions
+end
+
 return prepare

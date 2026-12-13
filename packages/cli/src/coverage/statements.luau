@@ -10,6 +10,8 @@ local lexer = require("./lexer")
 local statements = {}
 
 export type Statement = { start: number, line: number }
+-- A function: its name (or "<anonymous>"), the line it is written on, and where its body starts.
+export type Function = { name: string, line: number, start: number }
 
 type Token = lexer.Token
 
@@ -47,11 +49,13 @@ local BLOCK_END = { ["end"] = true, ["else"] = true, ["elseif"] = true, ["until"
 
 local OPENERS = { ["("] = ")", ["{"] = "}", ["["] = "]", ["<"] = ">" }
 
--- Returns the statements of `source` in the order they appear.
-function statements.find(source: string): { Statement }
+-- Returns the statements of `source` in the order they appear, and its functions in the order
+-- their bodies start.
+function statements.find(source: string): ({ Statement }, { Function })
 	local tokens = lexer.tokenize(source)
 	local position = 1
 	local found: { Statement } = {}
+	local functions: { Function } = {}
 	local counting = true
 
 	local function peek(offset: number?): Token
@@ -172,7 +176,7 @@ function statements.find(source: string): { Statement }
 		end
 	end
 
-	local function functionBody()
+	local function functionBody(label: string, line: number)
 		if is("<") then
 			skipBalanced()
 		end
@@ -197,6 +201,9 @@ function statements.find(source: string): { Statement }
 		if is(":") then
 			advance()
 			parseType()
+		end
+		if counting then
+			table.insert(functions, { name = label, line = line, start = peek().start })
 		end
 		block()
 		expect("end")
@@ -294,11 +301,12 @@ function statements.find(source: string): { Statement }
 			tableConstructor()
 		elseif is("@") then
 			attributes()
+			local keyword = peek()
 			expect("function")
-			functionBody()
+			functionBody("<anonymous>", keyword.line)
 		elseif is("function") then
-			advance()
-			functionBody()
+			local keyword = advance()
+			functionBody("<anonymous>", keyword.line)
 		elseif is("if") then
 			advance()
 			expression()
@@ -357,10 +365,10 @@ function statements.find(source: string): { Statement }
 		if is("function") then
 			-- A type function runs while types are checked; its statements are not the program's.
 			advance()
-			name()
+			local named = name()
 			local was = counting
 			counting = false
-			functionBody()
+			functionBody(named.value, named.line)
 			counting = was
 			return
 		end
@@ -431,8 +439,8 @@ function statements.find(source: string): { Statement }
 			advance()
 			if is("function") then
 				advance()
-				name()
-				functionBody()
+				local named = name()
+				functionBody(named.value, named.line)
 			else
 				bindings()
 				if is("=") then
@@ -442,16 +450,16 @@ function statements.find(source: string): { Statement }
 			end
 		elseif value == "function" then
 			advance()
-			name()
+			local parts = { name().value }
 			while is(".") do
 				advance()
-				name()
+				table.insert(parts, "." .. name().value)
 			end
 			if is(":") then
 				advance()
-				name()
+				table.insert(parts, ":" .. name().value)
 			end
-			functionBody()
+			functionBody(table.concat(parts), token.line)
 		elseif value == "if" then
 			advance()
 			expression()
@@ -524,7 +532,7 @@ function statements.find(source: string): { Statement }
 	if peek().kind ~= "eof" then
 		fail("the end of the file")
 	end
-	return found
+	return found, functions
 end
 
 return statements

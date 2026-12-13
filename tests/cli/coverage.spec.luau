@@ -137,6 +137,37 @@ return Playthrough.spec(function()
 			expect(hits[8]).toBe(1)
 		end)
 
+		test("counts each function's calls, one-liners and empty bodies included", function()
+			local source = table.concat({
+				"local M = {}", -- 1
+				"function M.get() return 1 end", -- 2
+				"local function never() end", -- 3
+				"local twice = function(x: number): number", -- 4
+				"\treturn x", -- 5
+				"end", -- 6
+				"function M:method() end", -- 7
+				"M.get()", -- 8
+				"twice(1) twice(2)", -- 9
+				"return M", -- 10
+			}, "\n")
+			local hits = run(source)
+			expect(instrument.apply(source, "file.luau").functions).toEqual({
+				{ name = "M.get", line = 2 },
+				{ name = "never", line = 3 },
+				{ name = "<anonymous>", line = 4 },
+				{ name = "M:method", line = 7 },
+			})
+			expect(hits[-1]).toBe(1)
+			expect(hits[-2]).toBeNil()
+			expect(hits[-3]).toBe(2)
+			expect(hits[-4]).toBeNil()
+		end)
+
+		test("a type function is not a function of the program", function()
+			local result = instrument.apply("type function f(t) return t end\nlocal function g() end", "file.luau")
+			expect(result.functions).toEqual({ { name = "g", line = 2 } })
+		end)
+
 		test("a traceback still points at the original line", function()
 			local result = instrument.apply("local a = 1\n\nerror('third')", "file.luau")
 			local chunk = luau.load(result.source, { debugName = "=file.luau", environment = { _G = {} } })
@@ -197,6 +228,20 @@ return Playthrough.spec(function()
 			expect(text).toContain("SF:src/A.luau\nDA:1,4\nDA:2,0\nDA:3,0\nDA:5,1\nDA:9,0\nLF:5\nLH:2\nend_of_record")
 		end)
 
+		test("functions called, in the totals, the table, the summary and lcov", function()
+			local result = summary.build({ ["src/A.luau"] = { 1, 2 } }, { ["src/A.luau"] = { [1] = 1, [-1] = 3 } }, {
+				["src/A.luau"] = { { name = "get", line = 1 }, { name = "<anonymous>", line = 2 } },
+			})
+			expect(result.functionsCovered).toBe(1)
+			expect(result.functionsTotal).toBe(2)
+			expect(result.files[1].functions[2].calls).toBe(0)
+			expect(summary.table(result)).toContain("1/2")
+			expect(summary.markdown(result)).toContain("1/2 functions")
+			expect(lcov.write(result)).toContain(
+				"FN:1,get:1\nFN:2,<anonymous>:2\nFNDA:3,get:1\nFNDA:0,<anonymous>:2\nFNF:2\nFNH:1\nDA:1,1"
+			)
+		end)
+
 		test("the HTML report escapes source and marks lines", function()
 			local page = html.write(built(), function(file)
 				return if file == "src/A.luau" then "local a = '<b>'\nx()\ny()\n\nz()" else nil
@@ -210,12 +255,12 @@ return Playthrough.spec(function()
 
 		test("coverage survives the trip through Roblox's JSON and merges", function()
 			local merged: Protocol.Coverage = {}
-			Protocol.mergeCoverage(merged, Protocol.encodeCoverage({ ["a.luau"] = { [3] = 2, [10] = 1 } }))
+			Protocol.mergeCoverage(merged, Protocol.encodeCoverage({ ["a.luau"] = { [3] = 2, [10] = 1, [-1] = 4 } }))
 			Protocol.mergeCoverage(
 				merged,
 				Protocol.encodeCoverage({ ["a.luau"] = { [3] = 5 }, ["b.luau"] = { [1] = 1 } })
 			)
-			expect(merged).toEqual({ ["a.luau"] = { [3] = 7, [10] = 1 }, ["b.luau"] = { [1] = 1 } })
+			expect(merged).toEqual({ ["a.luau"] = { [3] = 7, [10] = 1, [-1] = 4 }, ["b.luau"] = { [1] = 1 } })
 		end)
 	end)
 end)

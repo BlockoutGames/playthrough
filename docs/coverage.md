@@ -7,18 +7,18 @@ playthrough test --coverage    # unit specs in Lune
 playthrough run --coverage     # end-to-end specs in Studio: the server and every player
 ```
 
-After the test report, the terminal shows each file's line coverage and the lines that never
-ran:
+After the test report, the terminal shows each file's line coverage, how many of its functions
+were called at least once, and the lines that never ran:
 
 ```text
 Coverage
-  File                         Lines    Missed
-  ---------------------------------------------------------
-  src/client/Shop.client.luau  92.3%    41-44
-  src/server/Shop.server.luau  100.0%
-  src/shared/Price.luau         71.4%    18, 30-31
-  ---------------------------------------------------------
-  All files                    90.1%    164/182 lines
+  File                          Lines  Functions  Missed
+  --------------------------------------------------------------------
+  src/client/Shop.client.luau   92.3%        7/8  41-44
+  src/server/Shop.server.luau  100.0%        5/5
+  src/shared/Price.luau         71.4%        3/4  18, 30-31
+  --------------------------------------------------------------------
+  All files                     90.1%      15/17  164/182 lines
 ```
 
 and writes two files to `coverage/`:
