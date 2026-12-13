@@ -53,10 +53,10 @@ installed. Each comes with a spec in the self-test.
 | Package              | What Playthrough adds                                                                   |
 | -------------------- | --------------------------------------------------------------------------------------- |
 | **Fusion**           | Works today: Fusion builds instances. Recipes for test ids in components.              |
-| **Charm / CharmSync**| `waitForAtom(atom, predicate)` on the server; read a client's synced state with a client function helper. |
+| **Charm / CharmSync**| Works today: atoms are functions, so `expect.poll` reads them ([Packages](packages.md)). |
 | **Remo / remotes**   | Remote events are recorded and can be fired from a client today ([Remote events](api.md#remote-events)). Next: Remo's names (`"shop.buy"`) instead of instance names, and recording remote functions. |
-| **ProfileStore / DataStores** | A clean, isolated save per session (Studio's mock stores), and seeding a player's data before they join. |
-| **Promise**          | Await a promise in a test with a timeout.                                                |
+| **ProfileStore / DataStores** | A clean save per session through `ProfileStore.Mock` today ([Packages](packages.md)). Next: seeding a player's data before they join. |
+| **Promise**          | Works today: `promise:timeout(n):expect()` in a test ([Packages](packages.md)).          |
 | **TopbarPlus**       | Locators for top-bar icons (research: whether `VirtualInput` may click inside the top-bar area). |
 | **Lune, Jest-Lua**   | Run existing Jest-Lua unit suites under `playthrough test`, so a project needs one runner. |
 
