@@ -1,16 +1,44 @@
 import { defineConfig } from "vitepress";
 
 const repo = "https://github.com/BlockoutGames/playthrough";
+const site = "https://blockoutgames.github.io/playthrough/";
+const description = "Unit, integration and end-to-end tests for Roblox games.";
 
 export default defineConfig({
 	title: "Playthrough",
-	description: "Unit, integration and end-to-end tests for Roblox games.",
+	description,
 	base: "/playthrough/",
 	cleanUrls: true,
 	lastUpdated: true,
 	// README.md is the folder's index on GitHub; the site has its own home page.
 	srcExclude: ["README.md"],
-	head: [["link", { rel: "icon", href: "/playthrough/logo.png" }]],
+	// Link previews (Discord, X, Slack, iMessage...): the Open Graph and X card tags, and the orange
+	// Discord shows beside the embed.
+	head: [
+		["link", { rel: "icon", href: "/playthrough/logo.png" }],
+		["meta", { name: "theme-color", content: "#ff7a00" }],
+		["meta", { property: "og:type", content: "website" }],
+		["meta", { property: "og:site_name", content: "Playthrough" }],
+		["meta", { property: "og:image", content: `${site}og.png` }],
+		["meta", { property: "og:image:width", content: "1200" }],
+		["meta", { property: "og:image:height", content: "630" }],
+		["meta", { property: "og:image:alt", content: "Playthrough: tests for Roblox games" }],
+		["meta", { name: "twitter:card", content: "summary_large_image" }],
+		["meta", { name: "twitter:image", content: `${site}og.png` }],
+	],
+	// Each page's own title, description and address in its preview.
+	transformHead({ pageData, title }) {
+		const page = pageData.relativePath.replace(/(^|\/)index\.md$/, "$1").replace(/\.md$/, "");
+		const text = pageData.frontmatter.description || pageData.description || description;
+		return [
+			["meta", { property: "og:title", content: title }],
+			["meta", { property: "og:description", content: text }],
+			["meta", { property: "og:url", content: site + page }],
+			["meta", { name: "twitter:title", content: title }],
+			["meta", { name: "twitter:description", content: text }],
+			["link", { rel: "canonical", href: site + page }],
+		];
+	},
 	markdown: {
 		config(md) {
 			// Links out of docs/ (../packages/...) point at the file on GitHub.
