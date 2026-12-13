@@ -12,7 +12,6 @@ command.
 <br>
 
 [![CI](https://github.com/BlockoutGames/playthrough/actions/workflows/ci.yml/badge.svg)](https://github.com/BlockoutGames/playthrough/actions/workflows/ci.yml)
-[![Wally](https://img.shields.io/badge/wally-blockoutgames%2Fplaythrough-ad4646)](https://wally.run/package/blockoutgames/playthrough)
 [![Rokit](https://img.shields.io/badge/rokit-BlockoutGames%2Fplaythrough-ff6a00)](https://github.com/rojo-rbx/rokit)
 [![Luau](https://img.shields.io/badge/Luau-strict-00a2ff?logo=lua&logoColor=white)](https://luau.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE.md)
@@ -85,7 +84,7 @@ Running 2 spec files with 2 Studio instances
 ## 🚀 Quick start
 
 Needs **[Rokit](https://github.com/rojo-rbx/rokit)** and **Roblox Studio**, installed and signed
-in (Windows or macOS). Wally is optional.
+in (Windows or macOS).
 
 ```bash
 rokit add BlockoutGames/playthrough   # the playthrough command
@@ -101,8 +100,7 @@ playthrough test      # unit specs in Lune, then integration and end-to-end spec
 ```
 
 `init` writes the runtime into `DevPackages/Playthrough`, where specs require it and your
-editor finds its types. Projects that use Wally can add `blockoutgames/playthrough` as a dev
-dependency instead; `init` leaves a Wally install alone.
+editor finds its types. Running `init` again after an update refreshes that copy.
 
 On Windows, Studio and its player windows run out of sight on a desktop of their own, so you can
 keep working; `--headed` shows them. On macOS they open on screen: leave them alone until the run

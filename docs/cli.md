@@ -178,8 +178,8 @@ session.
 
 A unit spec requires the code under test by relative path, as Roblox's require-by-string does
 (`./`, `../`, `@self/` in an `init.luau`; `@lune/` for Lune's libraries). Requiring the runtime's
-path (`../DevPackages/Playthrough`) gives the runtime built into the executable, because the
-file Wally puts there only works inside Roblox.
+path (`../DevPackages/Playthrough`) gives the runtime built into the executable, because a
+copy there may hold Roblox-only files.
 
 Code written for Roblox requires by instance (`require(script.Parent.Module)`,
 `game:GetService("ReplicatedStorage").Shared.Price`). `playthrough test` asks the builder for
@@ -361,7 +361,7 @@ folder has no Rojo project, and the runtime at `runtime` (`DevPackages/Playthrou
 is there, for specs' requires and editor types. It adds `.playthrough/` to `.gitignore`, and
 installs the agent skill in `.agents/skills/` and `.claude/skills/` when the project has those
 folders ([AI agents](ai.md)). Files that exist are left alone, and each is named; the runtime copy
-`init` wrote itself is brought up to date when it differs from the CLI's, and a Wally install is
+`init` wrote itself is brought up to date when it differs from the CLI's, and a copy of the project's own is
 never touched.
 
 ## `playthrough doctor`

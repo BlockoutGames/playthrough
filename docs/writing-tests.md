@@ -23,7 +23,7 @@ end)
 
 - `require` takes the runtime's path from the spec's folder, as Roblox's require-by-string
   does: `../../DevPackages/Playthrough` from `tests/e2e/`. `playthrough init` writes the runtime
-  there (or Wally installs it there), so it resolves on disk, in Studio and in your editor.
+  there, so it resolves on disk, in Studio and in your editor.
 - One spec file is one Studio session. Its tests run in order, **in the same session**: the
   players, their screens and the server's state carry over from one test to the next. Write each
   test so it works from the state the previous one leaves, or reset in `beforeEach`.

@@ -52,7 +52,6 @@ function vendored.write(runtime: string, files: { [string]: string }, version: s
 		`{HEADING}\n\nThe runtime of playthrough {version}, here so specs' requires resolve and your editor has its types.\n`
 			.. "`playthrough test` and `playthrough run` use the copy built into the CLI, not this one.\n"
 			.. "After updating the CLI, run `playthrough init` again to update this copy. Don't edit it.\n"
-			.. "With the Wally package (blockoutgames/playthrough) installed here instead, delete this folder.\n"
 	)
 end
 

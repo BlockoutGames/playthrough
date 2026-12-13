@@ -22,7 +22,7 @@ Roblox Studio, installed and signed in, on Windows or macOS.
 ```bash
 git clone https://github.com/BlockoutGames/playthrough.git
 cd playthrough
-rokit install        # Lune, Rojo, StyLua, Selene, luau-lsp and Wally, pinned in rokit.toml
+rokit install        # Lune, Rojo, StyLua, Selene, luau-lsp and actionlint, pinned in rokit.toml
 lune run check       # format, lint, strict types, unit specs: what CI runs
 lune run selftest    # builds the executable and runs fixtures/demo in Studio
 lune run plugincheck # runs three specs through the Studio plugin's modules and playthrough serve
@@ -30,7 +30,7 @@ lune run plugincheck # runs three specs through the Studio plugin's modules and 
 
 `lune run bundle` builds `build/playthrough(.exe)` on its own, and
 `lune run packages/cli/src/main.luau -- <command>` runs the command from source (with no built-in
-runtime, so a project needs the Wally package installed).
+runtime, so a project needs the copy a built `playthrough init` writes).
 
 The HTML report's app is TypeScript in `packages/report-app`, committed built as
 `packages/cli/src/report/bundle.luau`, so only someone changing it needs Node (24, or 22.18 and
@@ -41,7 +41,7 @@ bundle; `lune run check` fails while the bundle is older than the app's source.
 ## Where things are
 
 ```text
-packages/runtime/  The Wally package: spec, describe, test, expect, locators, the harnesses
+packages/runtime/  The runtime: spec, describe, test, expect, locators, the harnesses
 packages/cli/      The playthrough command (a Lune program, bundled into one executable)
 packages/plugin/   The Studio plugin: a panel that runs specs through `playthrough serve`
 packages/report-app/ The HTML report's app (TypeScript, Preact, Tailwind), built into the CLI
@@ -113,7 +113,9 @@ squash-merge, so the pull request title becomes the commit on `main`.
 
 ## Releases
 
-Maintainers release by tagging `vX.Y.Z` on `main`. The release workflow builds the executables
-for Windows, macOS and Linux, attaches them to a GitHub Release (which is what Rokit installs),
-and publishes the runtime to Wally. Versions follow [Semantic Versioning](https://semver.org);
+Maintainers release by tagging `vX.Y.Z` on `main`, after setting that version as
+`Playthrough.version` in `packages/runtime/src/init.luau` and in `packages/vscode/package.json`.
+The release workflow builds the executables for Windows, macOS and Linux and attaches them, the
+Studio plugin and the VS Code extension to a GitHub Release (which is what Rokit installs), pushes
+the container image, and publishes the extension to the Visual Studio Marketplace and Open VSX. Versions follow [Semantic Versioning](https://semver.org);
 before 1.0.0, a minor version may change the API.

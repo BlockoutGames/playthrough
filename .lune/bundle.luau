@@ -12,19 +12,21 @@
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local serde = require("@lune/serde")
 
 local ENTRY = "packages/cli/src/main.luau"
 local EMBEDDED = "packages/cli/src/embedded.luau"
 local RUNTIME = "packages/runtime/src"
-local MANIFEST = "packages/runtime/wally.toml"
+local RUNTIME_INIT = "packages/runtime/src/init.luau"
 local SKILL = "skills/playthrough/SKILL.md"
 local HOOKS = "packages/git/hooks"
 local OUT = "build"
 
+-- The runtime's `Playthrough.version` is the one version of every part.
 local function version(): string
-	local manifest = serde.decode("toml", fs.readFile(MANIFEST))
-	return manifest.package.version
+	return assert(
+		string.match(fs.readFile(RUNTIME_INIT), '\nPlaythrough%.version = "([^"]+)"'),
+		"no Playthrough.version"
+	)
 end
 
 -- Every .luau file under `folder`, by its path inside it ("Shared/Expect.luau"), sorted.

@@ -26,7 +26,7 @@ tests/
 ```
 
 `playthrough init` makes the three folders with a passing example in each, and writes the
-runtime to `DevPackages/Playthrough` when the project has no Wally install there. A spec
+runtime to `DevPackages/Playthrough`. A spec
 requires it by its path from the spec's folder: `require("../../../DevPackages/Playthrough")`
 from `tests/unit/shop/`.
 
