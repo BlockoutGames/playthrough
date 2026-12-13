@@ -91,42 +91,31 @@ if (Get-Command rokit -ErrorAction SilentlyContinue) {
 # This user, SYSTEM and Administrators: the only accounts that may own or change the runner folder.
 $trusted = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, "S-1-5-18", "S-1-5-32-544")
 
-# Refuses links and items another account owns: an owner can always open an item up again.
-function Assert-Trusted([string] $Path, [switch] $Shallow) {
-	$item = Get-Item -LiteralPath $Path -Force
-	if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-		throw "$Path is a link or junction. Remove it, then run this again."
-	}
-	$owner = (Get-Acl -LiteralPath $Path).GetOwner([Security.Principal.SecurityIdentifier]).Value
-	if ($trusted -notcontains $owner) {
-		throw "$Path belongs to another account ($owner). Remove it, then run this again."
-	}
-	if ($item.PSIsContainer -and -not $Shallow) {
-		Get-ChildItem -LiteralPath $Path -Force | ForEach-Object { Assert-Trusted $_.FullName }
-	}
-}
-
-# Folders under C:\ inherit Modify for every signed-in user, who could then replace run.cmd.
+# Folders under C:\ inherit Modify for every signed-in user, who could then replace run.cmd. So the
+# folder is created locked, and an existing one is used only if it is locked the same way already.
 Invoke-Change "limit $RunnerFolder to $user, SYSTEM and Administrators" {
-	$acl = New-Object Security.AccessControl.DirectorySecurity
-	$acl.SetAccessRuleProtection($true, $false)
-	foreach ($sid in $trusted) {
-		$acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
-			(New-Object Security.Principal.SecurityIdentifier $sid), "FullControl",
-			"ContainerInherit, ObjectInherit", "None", "Allow")))
-	}
-	# Sets $acl only on a folder it creates, and does nothing when the folder exists.
-	[IO.Directory]::CreateDirectory($RunnerFolder, $acl) | Out-Null
-	Assert-Trusted $RunnerFolder -Shallow
-	(Get-Item -LiteralPath $RunnerFolder -Force).SetAccessControl($acl)
-	# Locked now, so nothing inside can change during this check; a swapped folder fails it too.
-	Assert-Trusted $RunnerFolder
-	# Anything already inside takes only those three entries from the folder.
-	if (Get-ChildItem -LiteralPath $RunnerFolder -Force) {
-		icacls (Join-Path $RunnerFolder "*") /reset /T /C /Q | Out-Null
-		if ($LASTEXITCODE -ne 0) {
-			throw "icacls failed with exit code $LASTEXITCODE"
+	if (Test-Path -LiteralPath $RunnerFolder) {
+		$item = Get-Item -LiteralPath $RunnerFolder -Force
+		$locked = -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+		if ($locked) {
+			$current = Get-Acl -LiteralPath $RunnerFolder
+			$others = $current.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+				Where-Object { $trusted -notcontains $_.IdentityReference.Value }
+			$locked = $current.AreAccessRulesProtected -and -not $others -and
+				($trusted -contains $current.GetOwner([Security.Principal.SecurityIdentifier]).Value)
 		}
+		if (-not $locked) {
+			throw "$RunnerFolder already exists and other accounts can change it. Delete it, or pass -RunnerFolder with a new folder, then run this again."
+		}
+	} else {
+		$acl = New-Object Security.AccessControl.DirectorySecurity
+		$acl.SetAccessRuleProtection($true, $false)
+		foreach ($sid in $trusted) {
+			$acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+				(New-Object Security.Principal.SecurityIdentifier $sid), "FullControl",
+				"ContainerInherit, ObjectInherit", "None", "Allow")))
+		}
+		[IO.Directory]::CreateDirectory($RunnerFolder, $acl) | Out-Null
 	}
 }
 
