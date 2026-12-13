@@ -74,7 +74,7 @@ function page.html(project: string, runs: Runs, past: history.History): string
 		"<!DOCTYPE html>",
 		'<html lang="en"><head><meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
-		icon,
+		icon.link,
 		"<title>Playthrough report</title>",
 		`<style>{page.STYLE}</style></head><body>`,
 		'<div id="app"><p class="loading">Loading the report…</p></div>',
@@ -102,7 +102,7 @@ a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: un
 code, pre, .mono { font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
 header { padding: 20px 32px 0; border-bottom: 1px solid var(--line); background: var(--panel); }
 header .top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
-h1 { margin: 0; font-size: 20px; } h1 .logo { width: 24px; height: 24px; vertical-align: -5px; margin-right: 8px; } h2 { font-size: 18px; margin: 16px 0 6px; } h3 { font-size: 15px; margin: 28px 0 8px; }
+h1 { margin: 0; font-size: 20px; } h1 .logo { width: 36px; height: 36px; vertical-align: -10px; margin-right: 10px; border-radius: 8px; } h2 { font-size: 18px; margin: 16px 0 6px; } h3 { font-size: 15px; margin: 28px 0 8px; }
 .muted { color: var(--muted); } .meta { margin: 4px 0 0; }
 nav.kinds, nav.views { display: flex; gap: 4px; }
 nav.kinds a { padding: 3px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); }
