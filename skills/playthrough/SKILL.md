@@ -97,7 +97,7 @@ before changing anything:
 - "did not run": the spec failed to load or Studio quit. Run again with `--keep` and read
   `.playthrough/work/` for the boot script and Studio's log.
 - A test that fails only sometimes: `.playthrough/data/history.json` holds each test's
-  status in the last 30 runs. Point the person at `playthrough show-report` (Insights) to see it.
+  status in the last 30 runs. Point the person at `playthrough show-report` (the Flaky page) to see it.
 
 Fix the game when the game is wrong; fix the test only when the test is wrong. Do not loosen an
 assertion or raise a timeout to make a failure go away.

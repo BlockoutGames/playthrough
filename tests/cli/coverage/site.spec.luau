@@ -89,6 +89,7 @@ return Playthrough.spec({}, function()
 				kind = "unit",
 				at = 2000,
 				threshold = 0,
+				report = "../index.html",
 				source = function(file)
 					return SOURCES[file]
 				end,
@@ -104,7 +105,13 @@ return Playthrough.spec({}, function()
 		expect(markdown).toContain("Since the last run")
 		expect(markdown).toContain("| Lines | 80.0% | 100.0% | +20.0 pts |")
 		expect(markdown).toContain("`src/shop/Buy.luau` | 75.0% → 100.0%")
-		expect(fs.readFile(`{FOLDER}/files.html`)).toContain("▲ 25.0 pts")
+		local files = fs.readFile(`{FOLDER}/files.html`)
+		expect(files).toContain("▲ 25.0 pts")
+		-- The report's pages around this site's, and no width cap on either.
+		expect(files).toContain('href="../index.html#kind=unit&amp;view=dashboard"')
+		expect(files).toContain('href="../index.html#kind=unit&amp;view=failures"')
+		expect(files).toContain('href="index.html" aria-current="page">Coverage</a>')
+		expect(fs.readFile(`{FOLDER}/_playthrough/coverage.css`)).never.toContain("max-width: 1280px")
 	end)
 
 	test("the history keeps the last runs and ignores a broken file", function()

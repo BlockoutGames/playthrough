@@ -44,7 +44,7 @@ export type Options = {
 	threshold: number,
 	keep: number?, -- runs kept in the history; site.KEEP when nil
 	watermarks: { number }?, -- where the colors change; 50 and 80 when nil
-	report: string?, -- the HTML report's index.html from this folder, for the Tests and Insights tabs
+	report: string?, -- the HTML report's index.html from this folder, for the report's page tabs
 	source: (file: string) -> string?,
 }
 
@@ -327,6 +327,17 @@ type Shell = {
 	data: string?, -- JSON for the overview's script
 }
 
+local REPORT_PAGES = {
+	{ "dashboard", "Dashboard" },
+	{ "tests", "Tests" },
+	{ "failures", "Failures" },
+	{ "flaky", "Flaky" },
+	{ "performance", "Performance" },
+	{ "history", "History" },
+	{ "coverage", "Coverage" },
+	{ "environment", "Environment" },
+}
+
 local function shell(spec: Shell): string
 	local prefix = string.rep("../", spec.depth)
 	local options = spec.options
@@ -349,10 +360,16 @@ local function shell(spec: Shell): string
 	end
 	local views = `<a href="{prefix}index.html" aria-current="page">Coverage</a>`
 	if options.report then
-		local report = url(options.report)
-		local kind = `kind={url(options.kind)}`
-		views =
-			`<a href="{prefix}{report}#{kind}">Tests</a>{views}<a href="{prefix}{report}#{kind}&amp;view=insights">Insights</a>`
+		-- The report's pages, in the report's order, with this site in Coverage's place.
+		local report = `{prefix}{url(options.report)}#kind={url(options.kind)}`
+		local tabs = {}
+		for _, page in REPORT_PAGES do
+			table.insert(
+				tabs,
+				if page[1] == "coverage" then views else `<a href="{report}&amp;view={page[1]}">{page[2]}</a>`
+			)
+		end
+		views = table.concat(tabs)
 	end
 	return table.concat({
 		"<!DOCTYPE html>",

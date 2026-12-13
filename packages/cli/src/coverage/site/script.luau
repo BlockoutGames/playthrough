@@ -107,7 +107,8 @@ return [==[
     var legend = document.createElement("div"); legend.className = "legend";
     SERIES.forEach(function (s) { legend.innerHTML += '<span style="--swatch: var(--' + s[2] + ')">' + s[0] + "</span>"; });
     trend.appendChild(legend);
-    var W = 860, H = 260, L = 44, R = 96, T = 12, B = 28;
+    // Drawn at the box's width, so the chart fills it with text at its real size.
+    var W = Math.max(320, Math.floor(trend.clientWidth) || 860), H = 260, L = 44, R = 96, T = 12, B = 28;
     var svg = el("svg", { viewBox: "0 0 " + W + " " + H, class: "chart", role: "img", "aria-label": "Coverage over the last " + kindRuns.length + " runs" }, trend);
     var x = function (i) { return L + (W - L - R) * (kindRuns.length === 1 ? 0.5 : i / (kindRuns.length - 1)); };
     var y = function (v) { return T + (H - T - B) * (1 - v / 100); };
@@ -177,6 +178,11 @@ return [==[
   });
   if (kindRuns.length < 2) toggle.hidden = true;
   drawTrend();
+  var resizing = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(resizing);
+    resizing = setTimeout(function () { if (!asTable) drawTrend(); drawSpread(); }, 150);
+  });
 
   // Compare: the current run against any earlier one, by metric and by file.
   var select = document.getElementById("compare-with");
@@ -247,17 +253,20 @@ return [==[
   });
   var max = Math.max.apply(null, bins.concat([1]));
   if (max % 2) max++;
-  var W = 420, H = 220, L = 32, T = 10, B = 34, gap = 2, bw = (W - L) / 10;
-  var svg = el("svg", { viewBox: "0 0 " + W + " " + H, class: "chart", style: "max-width:" + W + "px", role: "img", "aria-label": "Files by line coverage, in tenths" }, spread);
+  function drawSpread() {
+  spread.innerHTML = "";
+  var W = Math.max(280, Math.floor(spread.clientWidth) || 420), H = 220, L = 32, T = 10, B = 34, gap = 2, bw = (W - L) / 10;
+  var svg = el("svg", { viewBox: "0 0 " + W + " " + H, class: "chart", role: "img", "aria-label": "Files by line coverage, in tenths" }, spread);
   [0, max / 2, max].forEach(function (v) {
     var yy = T + (H - T - B) * (1 - v / max);
     el("line", { x1: L, x2: W, y1: yy, y2: yy, class: "grid" }, svg);
     el("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }, svg).textContent = v;
   });
   bins.forEach(function (count, i) {
-    var h = (H - T - B) * count / max, x0 = L + i * bw + gap / 2, top = H - B - h;
+    // Bars stay thin however wide the chart is; the band around them is air.
+    var w = Math.min(bw - gap, 32), h = (H - T - B) * count / max, x0 = L + i * bw + (bw - w) / 2, top = H - B - h;
     if (count) {
-      var r = Math.min(4, h, (bw - gap) / 2), w = bw - gap;
+      var r = Math.min(4, h, w / 2);
       el("path", { class: "bar", d: "M" + x0 + " " + (H - B) + "V" + (top + r) + "Q" + x0 + " " + top + " " + (x0 + r) + " " + top + "H" + (x0 + w - r) + "Q" + (x0 + w) + " " + top + " " + (x0 + w) + " " + (top + r) + "V" + (H - B) + "Z" }, svg);
     }
     var label = i * 10 + (i === 9 ? "–100%" : "–" + (i * 10 + 9) + "%");
@@ -266,5 +275,7 @@ return [==[
     hit.setAttribute("data-tip", text);
     if (i % 2 === 0 || i === 9) el("text", { x: L + i * bw + bw / 2, y: H - B + 16, "text-anchor": "middle" }, svg).textContent = i * 10 + "%";
   });
+  }
+  drawSpread();
 })();
 ]==]

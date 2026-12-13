@@ -13,16 +13,23 @@ adds the [coverage report](coverage.md) beside it, opened from the Coverage tab.
 
 ## What it shows
 
-The page has three tabs, Tests, Coverage and Insights, and a switch between end-to-end and unit
-runs when the folder holds both. **Download JSON** saves the run with its history; the theme
-button switches between the system's colours, light and dark.
+The page has a tab for each part of the run: Dashboard, Tests, Failures, Flaky, Performance,
+History, Coverage (with `--coverage`) and Environment, with counts beside Tests, Failures, Flaky
+and Coverage, and a switch between end-to-end and unit runs when the folder holds both. It fills
+the width of the screen and stacks on a phone. **Download JSON** saves the run with its history;
+the theme button switches between the system's colours, light and dark.
 
-**The summary**, at the top of Tests and Insights:
-- The pass rate, the number of tests, failures, flaky tests and the run's time, each with its
-  change since the last run.
-- The split by status as a bar.
-- What changed since the last run: new failures, tests still failing and tests fixed, each a
-  link to those tests.
+**Dashboard**, the page the report opens on:
+- The pass rate, the number of tests, failures, flaky and skipped tests, the run's time and the
+  line coverage, each with its change since the last run.
+- The split by status as a bar, and what changed since the last run: new failures, tests still
+  failing and tests fixed, each a link to those tests.
+- The pass rate and the time of each kept run as charts.
+- What needs attention: the new failures, the failing tests, the most unstable tests and the
+  slowest, each a short list linking to the test.
+- Every spec file as a tile marked with its worst result; hover for its counts, click for its
+  tests.
+- The coverage totals, and when and how the run ran.
 
 **Tests.**
 - A tree of the spec folders and files with their test and failure counts. Click one to see
@@ -35,7 +42,8 @@ button switches between the system's colours, light and dark.
   failing, fixed, flaky, retried or traced.
 - A spec file that did not run shows why: it timed out, failed to load, or Studio quit.
 
-Click a test to see:
+Click a test to see the following. On a screen 1600 pixels wide or more it opens in a pane beside
+the list, so the list stays where it was; on a smaller one it opens as its own page.
 - **The error.** When the message has both, expected and received are shown one above the other,
   with the part that differs marked. Snapshot mismatches show their diff, and the stack is listed
   frame by frame.
@@ -55,23 +63,30 @@ Click a test to see:
   in a row it has failed; how often it was unstable (flaky, or the opposite of its run before);
   and its time per run.
 
-**Coverage**, with `--coverage`: opens the [coverage report](coverage.md).
+**Failures:** failures whose first lines match once numbers and paths are taken out are one
+group, so 20 tests failing the same way show as one card, with the error, the source around the
+failing line, and each test with its file and line.
 
-**Insights**, from the history of the last 30 runs:
-- **Failures by error:** failures whose first lines match once numbers and paths are taken out
-  are one group, so 20 tests failing the same way show as one line.
-- **Trends:** the pass rate, the tests per run by status, and the time per run. Hover over or
-  tab to a run to see its numbers; each chart can also be shown as a table.
-- **Flaky tests:** the tests that passed only on a retry in this run, and those that changed
-  between passing and failing across the kept runs, with how often.
-- **Slowest tests**, against their average time in earlier runs, and **slowest spec files**.
+**Flaky:** the tests that passed only on a retry in this run, and those that changed between
+passing and failing across the kept runs, with how often.
+
+**Performance:** the run's time, the average and median test, the time per run, the slowest tests
+against their average time in earlier runs, and the slowest spec files.
+
+**History**, from the last 30 runs:
+- The pass rate, the tests per run by status, and the time per run as charts. Hover over or tab
+  to a run to see its numbers.
+- Every kept run as a table, the same numbers without hovering.
 - **Compare with an earlier run:** pick any kept run to see the totals then and now, and the
   tests added, removed, newly failing, fixed, and much slower or faster.
-- **Environment:** when and how long the run took, the shards merged, Playthrough's and Lune's
-  versions, the system, the commit and branch, and the CI job.
 
-**Keyboard:** `/` searches, `j` and `k` move to the next and previous test, `f` shows only the
-failures, `Esc` goes back to the list, and `?` lists the shortcuts.
+**Coverage**, with `--coverage`: opens the [coverage report](coverage.md).
+
+**Environment:** when and how long the run took, the workers, retries and shards, Playthrough's
+and Lune's versions, the system, the commit and branch, and the CI job.
+
+**Keyboard:** `1` to `8` go to a page, `/` searches, `j` and `k` move to the next and previous
+test, `f` shows only the failures, `Esc` closes the open test, and `?` lists the shortcuts.
 
 The address keeps the view, the filters, the search, the grouping, the sort and the open test,
 so a link opens the report where you left it. The page prints without its controls, and follows

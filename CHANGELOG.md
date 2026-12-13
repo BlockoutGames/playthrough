@@ -21,9 +21,10 @@ Every notable change to Playthrough. The format follows
   an HTML report and `coverageThreshold`; function coverage (calls per function) and branch
   coverage (each arm of an `if`, the implied `else` included), in the table and `lcov.info`.
 - An HTML report from every `run` and `test` (`.playthrough/index.html`, `playthrough show-report`):
-  one self-contained page with each test's error, screen, steps, trace and logs, the coverage
-  with each file's source, and insights from the last 30 runs (tests per run, time per run, the
-  flakiest and the slowest tests). `playthrough merge-reports` joins the reports of CI shards,
+  one self-contained page with a dashboard, each test's error, screen, steps, trace and logs (in
+  a pane beside the list on a wide screen), failures grouped by error, flaky tests, performance,
+  the history of the last 30 runs (tests per run, time per run, the flakiest and the slowest
+  tests) and the coverage with each file's source. `playthrough merge-reports` joins the reports of CI shards,
   coverage included.
 - The coverage report as pages in `.playthrough/coverage/`, opened from the report's Coverage
   tab: an overview with each total's change, the trend, a comparison with any earlier run, the

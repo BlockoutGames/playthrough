@@ -1,10 +1,10 @@
 --!strict
 -- The HTML report (index.html in the report folder): one self-contained page with the data in it,
 -- so it opens straight from disk, works offline and can be passed around as one file. Its script
--- (app.luau) draws three views from the data: the tests, with each test's error, source, attempts,
--- trace, steps, logs and history; the coverage, when no coverage site was written; and insights:
--- what changed since the last run, failures grouped by error, trends, flaky and slow tests, a
--- comparison with any kept run, and the environment.
+-- (app.luau) draws its pages from the data: a dashboard; the tests, with each test's error,
+-- source, attempts, trace, steps, logs and history; failures grouped by error; flaky tests;
+-- performance; the history of the kept runs with a comparison; the coverage, when no coverage
+-- site was written; and the environment.
 
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -174,9 +174,10 @@ page.HELP = table.concat({
 	'<div class="dialog-head"><h2 id="help-title">Keyboard shortcuts</h2><button type="button" class="small" data-close>Close <kbd>Esc</kbd></button></div>',
 	'<table class="list keys"><tbody>',
 	"<tr><td><kbd>/</kbd></td><td>Search the tests, or the logs of the open test</td></tr>",
+	"<tr><td><kbd>1</kbd> … <kbd>8</kbd></td><td>Go to a page: Dashboard, Tests, Failures and on along the top</td></tr>",
 	"<tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>Next and previous test, in the list or in a test</td></tr>",
 	"<tr><td><kbd>f</kbd></td><td>Show only the failures, or everything again</td></tr>",
-	"<tr><td><kbd>Esc</kbd></td><td>Back from a test to the list; leave a search box; close this</td></tr>",
+	"<tr><td><kbd>Esc</kbd></td><td>Close the open test; leave a search box; close this</td></tr>",
 	"<tr><td><kbd>?</kbd></td><td>Show or hide these shortcuts</td></tr>",
 	"<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Along a trend chart, when it has focus</td></tr>",
 	"<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Through a trace's commands</td></tr>",

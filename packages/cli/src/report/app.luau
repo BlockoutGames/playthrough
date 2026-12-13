@@ -1,10 +1,12 @@
 --!strict
--- The HTML report's script: it reads the run data embedded in the page and draws the three views
--- from it. Tests: a file tree, filters, search, grouping and sorting, and each test's error (with
--- an expected and received diff and the source around the failing line), attempts, trace, steps,
--- logs and history. Coverage, when no coverage site was written. Insights: the run's summary and
--- its changes since the last run, failures grouped by error, trends, flaky and slow tests, a run
--- comparison and the environment. Everything that changes the view is kept in the address.
+-- The HTML report's script: it reads the run data embedded in the page and draws its pages from
+-- it. Dashboard: the run's numbers, trends, what needs attention and each spec file's health.
+-- Tests: a file tree, filters, search, grouping and sorting, and each test's error (with an
+-- expected and received diff and the source around the failing line), attempts, trace, steps,
+-- logs and history; on a wide screen the open test shows in a pane beside the list. Failures,
+-- grouped by error. Flaky tests. Performance: the slowest tests and files. History: the trends,
+-- the kept runs and a comparison. Coverage, when no coverage site was written. Environment.
+-- Everything that changes the view is kept in the address.
 --
 -- Only what is on screen is built: a test's details when it is opened, a file's tests when its
 -- group is opened, so a report of thousands of tests stays quick. All text from the data goes
@@ -62,6 +64,10 @@ function badge(status) {
 function section(title, body, extra) {
   return '<section class="block"><div class="block-head"><h3>' + esc(title) + "</h3>" + (extra || "") + "</div>" + body + "</section>";
 }
+// A card of a page's grid; `span` is c-3, c-4, c-6, c-8 or c-12 (see the stylesheet's grid).
+function card(span, title, body, extra) {
+  return '<section class="panel ' + span + '"><div class="panel-head"><h3>' + esc(title) + "</h3>" + (extra || "") + "</div>" + body + "</section>";
+}
 function empty(html) { return '<div class="empty">' + html + "</div>"; }
 function say(text) { live.textContent = ""; setTimeout(function () { live.textContent = text; }, 30); }
 // Of the tests that ran (not skipped), how many passed; a file that did not run has no tests to count.
@@ -79,13 +85,20 @@ function delta(now, before, upIsGood, format) {
 }
 
 // ---------------------------------------------------------------- the address
-var KEYS = { kind: null, view: "tests", s: "all", q: "", test: null, file: null, g: "file", o: "run", "in": "", cmp: "", lv: "all", ls: "", lq: "" };
+var KEYS = { kind: null, view: "dashboard", s: "all", q: "", cq: "", test: null, file: null, g: "file", o: "run", "in": "", cmp: "", lv: "all", ls: "", lq: "" };
+var PAGES = [["dashboard", "Dashboard"], ["tests", "Tests"], ["failures", "Failures"], ["flaky", "Flaky"], ["performance", "Performance"], ["history", "History"], ["coverage", "Coverage"], ["environment", "Environment"]];
+function pagesOf(run) { return PAGES.filter(function (p) { return p[0] !== "coverage" || run.coverage; }); }
 function readState() {
   var p = new URLSearchParams(location.hash.slice(1)), s = {};
   Object.keys(KEYS).forEach(function (k) { var v = p.get(k); s[k] = v === null ? KEYS[k] : v; });
   if (KINDS.indexOf(s.kind) < 0) s.kind = KINDS[0];
+  // Old links to Insights, and a page this run lacks, land on the dashboard.
+  if (s.kind && !pagesOf(DATA.runs[s.kind]).some(function (p) { return p[0] === s.view; })) s.view = "dashboard";
   return s;
 }
+// The test list gets a pane for the open test beside it from this width on.
+var WIDE_QUERY = window.matchMedia ? window.matchMedia("(min-width: 1600px)") : null;
+function wide() { return !!(WIDE_QUERY && WIDE_QUERY.matches); }
 function link(changes) {
   var s = Object.assign(readState(), changes), p = new URLSearchParams();
   if (!s.test) { s.lv = KEYS.lv; s.ls = KEYS.ls; s.lq = KEYS.lq; } // the log filters belong to the open test
@@ -221,13 +234,18 @@ function header(state, c) {
   var kinds = KINDS.length > 1 ? '<nav class="kinds" aria-label="Kind of tests">' + KINDS.map(function (k) {
     return '<a href="' + link({ kind: k, test: null, file: null, "in": "", cmp: "" }) + '"' + (k === state.kind ? ' aria-current="page"' : "") + ">" + esc(LABEL[k] || k) + "</a>";
   }).join("") + "</nav>" : "";
-  var views = [["tests", "Tests"]];
-  if (run.coverage) views.push(["coverage", "Coverage"]);
-  views.push(["insights", "Insights"]);
-  var nav = '<nav class="views" aria-label="Views">' + views.map(function (v) {
+  // A count beside a tab where it tells something: how many failed, were flaky, are covered.
+  var counts = {
+    tests: [t.all, ""],
+    failures: t.failed + t.broken ? [t.failed + t.broken, "bad"] : null,
+    flaky: t.flaky ? [t.flaky, "warn"] : null,
+    coverage: run.coverage ? [pct(run.coverage.percent), ""] : null
+  };
+  var nav = '<nav class="views" aria-label="Pages">' + pagesOf(run).map(function (v) {
     // A run with a coverage report opens it: its pages are beside this one.
-    var href = v[0] === "coverage" && run.coverageSite ? esc(run.coverageSite) : link({ view: v[0], test: null, file: null });
-    return '<a href="' + href + '"' + (state.view === v[0] ? ' aria-current="page"' : "") + ">" + v[1] + "</a>";
+    var href = v[0] === "coverage" && run.coverageSite ? esc(run.coverageSite) : link({ view: v[0] });
+    var n = counts[v[0]];
+    return '<a href="' + href + '"' + (state.view === v[0] ? ' aria-current="page"' : "") + ">" + v[1] + (n ? ' <span class="tab-n ' + n[1] + '">' + n[0] + "</span>" : "") + "</a>";
   }).join("") + "</nav>";
   var bad = t.failed + t.broken;
   var verdict = bad > 0 ? '<span class="status failed"><span aria-hidden="true">✗</span> ' + bad + " failed</span>" : t.all ? '<span class="status passed"><span aria-hidden="true">✓</span> All passed</span>' : '<span class="status skipped">No tests ran</span>';
@@ -237,9 +255,9 @@ function header(state, c) {
     '<button type="button" class="small" data-download title="Download this run as JSON">Download JSON</button>' +
     '<button type="button" class="small" data-theme-toggle aria-label="Colour theme: ' + theme + '. Change it">Theme: ' + theme + "</button>" +
     '<button type="button" class="small" data-help aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button></div>';
-  return '<header><div class="top"><h1>' + (logo ? '<img class="logo" src="' + logo.href + '" alt="">' : "") + esc(DATA.project) + ' <span class="muted">· ' + esc(LABEL[state.kind] || state.kind) + " tests</span></h1>" + kinds + tools + "</div>" +
+  return '<header class="app"><div class="top"><h1>' + (logo ? '<img class="logo" src="' + logo.href + '" alt="">' : "") + esc(DATA.project) + ' <span class="muted">· ' + esc(LABEL[state.kind] || state.kind) + " tests</span></h1>" + kinds +
     '<div class="meta">' + verdict + ' <span class="muted">· ' + esc(when(run.startedAt)) + " · took " + dur(run.seconds) +
-    (run.shards > 1 ? " · " + run.shards + " shards merged" : "") + " · " + plural(t.all, "test") + " in " + plural(run.results.length, "file") + "</span></div>" + nav + "</header>";
+    (run.shards > 1 ? " · " + run.shards + " shards merged" : "") + " · " + plural(t.all, "test") + " in " + plural(run.results.length, "file") + "</span></div>" + tools + "</div>" + nav + "</header>";
 }
 
 // ---------------------------------------------------------------- the summary of a run
@@ -255,19 +273,23 @@ function segments(t) {
   }).join("") + "</div>";
   return bar + legend;
 }
-function overview(state, c, full) {
-  var t = c.totals, b = c.before, rate = passRate(t), was = b ? passRate(b) : null;
+// The run's numbers as tiles, each with its change since the last run, then the split by status
+// and what changed. The pass rate is the page's one hero figure.
+function overview(state, c) {
+  var t = c.totals, b = c.before, rate = passRate(t), was = b ? passRate(b) : null, cov = c.run.coverage;
   var counts = { "new": 0, still: 0, fixed: 0, added: 0 };
   c.tests.forEach(function (x) { if (x.change) counts[x.change]++; });
   var tile = function (label, value, change, sub) {
-    return '<div class="tile"><div class="label">' + label + '</div><div class="value">' + value + "</div>" + (change || sub ? '<div class="sub">' + (change || "") + (sub ? " " + sub : "") + "</div>" : "") + "</div>";
+    return '<div class="kpi"><div class="label">' + label + '</div><div class="value">' + value + '</div><div class="sub">' + (change || "") + (sub ? " " + sub : "") + "</div></div>";
   };
-  var hero = '<div class="hero"><div class="label">Pass rate</div><div class="value ' + (rate == null ? "" : grade(rate)) + '">' + (rate == null ? "–" : pct(rate)) + "</div>" +
+  var hero = '<div class="kpi hero"><div class="label">Pass rate</div><div class="value ' + (rate == null ? "" : grade(rate)) + '">' + (rate == null ? "–" : pct(rate)) + "</div>" +
     '<div class="sub">' + delta(rate, was, true, function (d) { return d.toFixed(1) + " pts"; }) + ' <span class="muted">' + (t.all ? plural(t.passed + t.flaky, "test") + " of " + (t.all - t.skipped) + " that ran passed" : "nothing ran") + "</span></div></div>";
   var tiles = tile("Tests", t.all, b ? delta(t.all, (b.passed || 0) + (b.failed || 0) + (b.flaky || 0) + (b.skipped || 0), null, String) : "") +
     tile("Failed", '<span class="' + (t.failed + t.broken ? "poor" : "") + '">' + (t.failed + t.broken) + "</span>", b ? delta(t.failed + t.broken, (b.failed || 0) + (b.broken || 0), false, String) : "") +
-    tile("Flaky", t.flaky, b ? delta(t.flaky, b.flaky || 0, false, String) : "") +
-    tile("Duration", dur(c.run.seconds), b ? delta(c.run.seconds, b.seconds, false, dur) : "");
+    tile("Flaky", '<span class="' + (t.flaky ? "fair" : "") + '">' + t.flaky + "</span>", b ? delta(t.flaky, b.flaky || 0, false, String) : "") +
+    tile("Skipped", t.skipped, b ? delta(t.skipped, b.skipped || 0, null, String) : "") +
+    tile("Duration", dur(c.run.seconds), b ? delta(c.run.seconds, b.seconds, false, dur) : "") +
+    (cov ? tile("Line coverage", '<span class="' + grade(cov.percent) + '">' + pct(cov.percent) + "</span>", "", '<span class="muted">' + cov.covered + " of " + cov.total + " lines</span>") : "");
   var changes = "";
   if (b) {
     var chip = function (key, label, cls) {
@@ -276,10 +298,10 @@ function overview(state, c, full) {
     changes = '<div class="changes"><span class="muted">Since the last run (' + esc(short(b.at)) + "):</span> " +
       (counts["new"] + counts.still + counts.fixed + counts.added ? chip("new", '<span aria-hidden="true">✗</span> New failures', "failed") + chip("still", "Still failing", "failed") +
         chip("fixed", '<span aria-hidden="true">✓</span> Fixed', "passed") + (counts.added ? '<span class="muted">' + plural(counts.added, "new test") + "</span>" : "") : '<span class="muted">no test changed its result.</span>') + "</div>";
-  } else if (full) {
-    changes = '<p class="muted">This is the first run kept for ' + esc(LABEL[c.kind] || c.kind) + ' tests. Run again, and keep the report folder between runs, to see what changed.</p>';
+  } else {
+    changes = '<p class="changes muted">This is the first run kept for ' + esc(LABEL[c.kind] || c.kind) + " tests. Run again, and keep the report folder between runs, to see what changed.</p>";
   }
-  return '<section class="overview" aria-label="Summary of this run"><div class="overview-top">' + hero + '<div class="tiles">' + tiles + "</div></div>" + segments(t) + changes + "</section>";
+  return '<section class="panel c-12" aria-label="Summary of this run"><div class="kpis">' + hero + tiles + "</div>" + segments(t) + changes + "</section>";
 }
 
 // ---------------------------------------------------------------- the tests view
@@ -304,7 +326,7 @@ function treeView(state, c) {
   }
   function item(node, depth, isFolder) {
     var current = state["in"] === node.path;
-    out.push('<li><a href="' + link({ "in": current && node.path ? "" : node.path, test: null }) + '" style="--d:' + depth + '"' + (current ? ' aria-current="true"' : "") + (isFolder ? ' class="folder"' : "") + ">" +
+    out.push('<li><a href="' + link({ "in": current && node.path ? "" : node.path }) + '" style="--d:' + depth + '"' + (current ? ' aria-current="true"' : "") + (isFolder ? ' class="folder"' : "") + ">" +
       '<span class="label" title="' + esc(node.path || "All files") + '">' + esc(node.name || "All files") + (isFolder && node.name ? "/" : "") + "</span>" + counts(node) + "</a></li>");
   }
   function walk(node, depth) {
@@ -328,13 +350,13 @@ function chips(state, c) {
   var counts = { all: t.all, failed: t.failed + t.broken, flaky: t.flaky, passed: t.passed, skipped: t.skipped };
   var out = kinds.map(function (s) {
     var label = s === "all" ? "All" : '<span aria-hidden="true">' + STATUS[s].icon + "</span> " + STATUS[s].label;
-    return '<a class="chip ' + s + '" href="' + link({ s: s, test: null }) + '"' + (state.s === s ? ' aria-current="true"' : "") + ">" + label + " <b>" + counts[s] + "</b></a>";
+    return '<a class="chip ' + s + '" href="' + link({ s: s }) + '"' + (state.s === s ? ' aria-current="true"' : "") + ">" + label + " <b>" + counts[s] + "</b></a>";
   });
   if (c.before) {
     var n = { "new": 0, fixed: 0 };
     c.tests.forEach(function (x) { if (x.change in n) n[x.change]++; });
-    if (n["new"] || state.s === "new") out.push('<a class="chip failed" href="' + link({ s: "new", test: null }) + '"' + (state.s === "new" ? ' aria-current="true"' : "") + ">New failures <b>" + n["new"] + "</b></a>");
-    if (n.fixed || state.s === "fixed") out.push('<a class="chip passed" href="' + link({ s: "fixed", test: null }) + '"' + (state.s === "fixed" ? ' aria-current="true"' : "") + ">Fixed <b>" + n.fixed + "</b></a>");
+    if (n["new"] || state.s === "new") out.push('<a class="chip failed" href="' + link({ s: "new" }) + '"' + (state.s === "new" ? ' aria-current="true"' : "") + ">New failures <b>" + n["new"] + "</b></a>");
+    if (n.fixed || state.s === "fixed") out.push('<a class="chip passed" href="' + link({ s: "fixed" }) + '"' + (state.s === "fixed" ? ' aria-current="true"' : "") + ">Fixed <b>" + n.fixed + "</b></a>");
   }
   return out.join("");
 }
@@ -360,7 +382,7 @@ function pills(c, t, detail) {
 function row(state, c, t, mode) {
   var x = t.x, title = t.parts[t.parts.length - 1], path = describeOf(t);
   var name = (mode !== "describe" && path ? '<span class="path">' + esc(path) + " › </span>" : "") + esc(title);
-  return '<a class="test" href="' + link({ test: t.key }) + '" data-key="' + t.key + '">' + icon(t.status) +
+  return '<a class="test" href="' + link({ test: t.key, lv: "all", ls: "", lq: "" }) + '" data-key="' + t.key + '"' + (state.test === t.key ? ' aria-current="true"' : "") + ">" + icon(t.status) +
     '<span class="name">' + name + (mode === "none" ? '<span class="where">' + esc(t.f.file) + "</span>" : "") +
     (x.status === "failed" && x.error ? '<span class="why">' + esc(firstLine(x.error)) + "</span>" : "") + "</span>" +
     pills(c, t) + mini(c, t) + '<span class="time">' + dur(x.seconds) + "</span></a>";
@@ -442,15 +464,35 @@ function listView(state, c) {
     : empty("No test matches " + (state.q ? "“" + esc(state.q) + "”" : "the filters") + ". " + reset + " or try another search; search covers names, error messages and logs.");
   return { count: count, html: none ? emptyHtml : html };
 }
+// On a wide screen a third column shows the open test, so picking one keeps the list in place.
 function testsView(state, c) {
-  return '<div class="layout"><aside class="side" aria-label="Spec files" data-part="tree">' + treeView(state, c) + "</aside>" +
-    '<div class="content">' + overview(state, c, false) +
+  var three = wide();
+  return '<div class="layout' + (three ? " three" : "") + '"><aside class="side" aria-label="Spec files" data-part="tree">' + treeView(state, c) + "</aside>" +
+    '<div class="content">' +
     '<div class="toolbar"><nav class="chip-row" aria-label="Filter by status" data-part="chips">' + chips(state, c) + "</nav>" +
     '<input type="search" data-search placeholder="Search names, errors and logs  ( / )" aria-label="Search names, errors and logs" value="' + esc(state.q) + '">' +
     '<label class="field">Group <select data-set="g">' + [["file", "By file"], ["describe", "By describe block"], ["none", "No groups"]].map(function (o) { return '<option value="' + o[0] + '"' + (state.g === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
     '<label class="field">Sort <select data-set="o">' + [["run", "Run order"], ["status", "Failures first"], ["duration", "Slowest first"], ["name", "Name"]].map(function (o) { return '<option value="' + o[0] + '"' + (state.o === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
     '<span class="buttons"><button type="button" class="small" data-expand="1">Expand all</button><button type="button" class="small" data-expand="0">Collapse all</button></span></div>' +
-    '<p class="count muted" data-part="count"></p><div data-part="list"></div></div></div>';
+    '<p class="count muted" data-part="count"></p><div data-part="list"></div></div>' +
+    (three ? '<aside class="pane" aria-label="The open test" data-part="detail" tabindex="-1"></aside>' : "") + "</div>";
+}
+function fillDetail(state, c, fresh) {
+  var pane = app.querySelector('[data-part="detail"]');
+  if (!pane) return;
+  var top = pane.scrollTop;
+  if (state.test) pane.innerHTML = testView(state, c, true);
+  else {
+    pane.innerHTML = '<div class="pane-empty"><p><b>Pick a test</b> to see its error, source, attempts, steps, logs and history here.</p>' +
+      '<p class="muted small">Use <kbd>j</kbd> and <kbd>k</kbd> to move through the list and <kbd>Enter</kbd> to open one.</p>' + segments(c.totals) + "</div>";
+  }
+  pane.scrollTop = fresh ? 0 : top;
+  app.querySelectorAll("a.test[aria-current]").forEach(function (a) { a.removeAttribute("aria-current"); });
+  var current = state.test && app.querySelector('a.test[data-key="' + state.test + '"]');
+  if (current) { current.setAttribute("aria-current", "true"); if (fresh) current.scrollIntoView({ block: "nearest" }); }
+  var t = c.byKey[state.test];
+  if (t && t.x.trace && t.x.trace.length) wireTrace(t.x);
+  drawCharts();
 }
 function refreshList(state, c, announce) {
   var result = listView(state, c);
@@ -585,8 +627,10 @@ function historyBlock(c, t) {
   }).join("") + "</div>";
   var ran = past.filter(function (p) { return p.status !== "missing"; });
   var slowest = Math.max.apply(null, ran.map(function (p) { return p.ms; }).concat([1]));
-  var chart = ran.length > 2 ? '<h4>Time per run</h4>' + barChart(ran, ["ms"], { ms: "var(--series)" }, function (r) { return r.ms / 1000; }, slowest / 1000, dur,
-    function (r) { return when(r.at) + "\n" + STATUS[r.status].label + ", took " + dur(r.ms / 1000); }, "Time of this test per run", 140) : "";
+  var chart = ran.length > 2 ? '<h4>Time per run</h4>' + chartBox(function (W) {
+    return barChart(W, ran, ["ms"], { ms: "var(--series)" }, function (r) { return r.ms / 1000; }, slowest / 1000, dur,
+      function (r) { return when(r.at) + "\n" + STATUS[r.status].label + ", took " + dur(r.ms / 1000); }, "Time of this test per run", 140);
+  }, 140) : "";
   return section("History", strip + '<ul class="notes">' + notes.map(function (n) { return "<li>" + n + "</li>"; }).join("") + "</ul>" + chart);
 }
 function attemptsBlock(t) {
@@ -644,9 +688,9 @@ function traceBlock(x) {
   }).join("") + '</ol><div><div class="controls"><button type="button" class="small" data-move="-1">← Previous</button><button type="button" class="small" data-move="1">Next →</button><span class="muted" data-position></span></div><div data-screen></div></div></div>' +
     (x.traceDropped ? '<p class="muted">… and ' + x.traceDropped + " more commands not kept</p>" : "");
 }
-function testView(state, c) {
+function testView(state, c, inPane) {
   var t = c.byKey[state.test];
-  var back = '<a class="back" href="' + link({ test: null }) + '">← All tests</a>';
+  var back = inPane ? '<a class="small button" href="' + link({ test: null }) + '" aria-label="Close the test">✕ Close <kbd>Esc</kbd></a>' : '<a class="back" href="' + link({ test: null }) + '">← All tests</a>';
   if (!t) return back + empty("This test is not in the report: the link may be from an older run. " + '<a href="' + link({ test: null }) + '">See every test</a>.');
   var x = t.x, order = ordered(state, c), at = -1;
   for (var i = 0; i < order.length; i++) if (order[i].key === t.key) { at = i; break; }
@@ -680,7 +724,7 @@ function coverageCards(c) {
 function coverageView(state, run) {
   var c = run.coverage;
   if (state.file) return coverageFile(state, c);
-  var q = state.q.toLowerCase();
+  var q = state.cq.toLowerCase();
   var files = list(c.files).filter(function (f) { return !q || f.file.toLowerCase().indexOf(q) >= 0; });
   files.sort(function (a, b) { return a.percent - b.percent || (a.file < b.file ? -1 : 1); });
   var threshold = c.threshold > 0 ? '<p class="' + (c.percent + 1e-9 >= c.threshold ? "good" : "poor") + '">' + (c.percent + 1e-9 >= c.threshold ? "Meets" : "Below") +
@@ -691,7 +735,7 @@ function coverageView(state, run) {
       '</td><td><div class="meter ' + g + '"><span style="width:' + f.percent.toFixed(1) + '%"></span></div></td><td class="num">' + f.covered + "/" + f.total +
       '</td><td class="num">' + f.functionsCovered + "/" + list(f.functions).length + '</td><td class="num">' + f.branchesCovered + "/" + list(f.branches).length + "</td></tr>";
   }).join("");
-  return coverageCards(c) + threshold + '<div class="toolbar"><input type="search" data-search placeholder="Filter files" aria-label="Filter files" value="' + esc(state.q) + '"></div>' +
+  return coverageCards(c) + threshold + '<div class="toolbar"><input type="search" data-search="cq" placeholder="Filter files" aria-label="Filter files" value="' + esc(state.cq) + '"></div>' +
     '<table class="list"><thead><tr><th>File</th><th class="num">Lines</th><th></th><th class="num">Lines run</th><th class="num">Functions</th><th class="num">Branches</th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="6" class="muted">No file matches.</td></tr>') + "</tbody></table>";
 }
@@ -734,12 +778,30 @@ function topRounded(x, y, w, h, r) {
   r = Math.min(r, w / 2, h);
   return "M" + x + "," + (y + h) + "V" + (y + r) + "Q" + x + "," + y + " " + (x + r) + "," + y + "H" + (x + w - r) + "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) + "V" + (y + h) + "Z";
 }
+// Charts are drawn at their box's width, so they fill their card with text at its real size, and
+// again when the window changes size. chartBox() keeps the drawing for drawCharts() to run.
+var CHARTS = [];
+function chartBox(draw, height) {
+  CHARTS.push(draw);
+  return '<div class="chart-box" data-chart="' + (CHARTS.length - 1) + '" style="min-height:' + height + 'px"></div>';
+}
+function drawCharts() {
+  LINES = [];
+  app.querySelectorAll("[data-chart]").forEach(function (box) {
+    var draw = CHARTS[+box.getAttribute("data-chart")];
+    if (draw) box.innerHTML = draw(Math.max(240, Math.floor(box.clientWidth)));
+  });
+  wireLines();
+}
+function clock(t) { return new Date(t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }); }
 // Bars per run, each stacked from `keys` (bottom first); `tipOf` is the hover text of a run.
-function barChart(runs, keys, colors, valueOf, max, format, tipOf, label, height) {
-  var W = 860, H = height || 200, plotW = W - 44 - 8, plotH = H - 30;
+function barChart(W, runs, keys, colors, valueOf, max, format, tipOf, label, height) {
+  var H = height || 200, plotW = W - 44 - 8, plotH = H - 30;
   var band = plotW / Math.max(runs.length, 1), bw = Math.max(3, Math.min(24, band * 0.7));
   var y = function (v) { return 8 + plotH * (1 - v / max); };
-  var every = Math.ceil(runs.length / 8);
+  var every = Math.ceil(runs.length / Math.max(2, Math.floor(plotW / 70)));
+  // Runs all on one day are told apart by the time.
+  var tick = runs.length && day(runs[0].at) === day(runs[runs.length - 1].at) ? clock : day;
   var out = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(label) + '">' + frame(W, H, 0, max, format);
   runs.forEach(function (r, i) {
     var x = 44 + band * i + (band - bw) / 2, acc = 0;
@@ -752,15 +814,15 @@ function barChart(runs, keys, colors, valueOf, max, format, tipOf, label, height
       acc += v;
     });
     // Every nth run's date, and the last run's, unless it would sit on the one before.
-    if ((i % every === 0 && runs.length - 1 - i >= every) || i === runs.length - 1) out += '<text x="' + (x + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(day(r.at)) + "</text>";
+    if ((i % every === 0 && runs.length - 1 - i >= every) || i === runs.length - 1) out += '<text x="' + (x + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(tick(r.at)) + "</text>";
     out += '<rect class="hit" tabindex="0" x="' + (44 + band * i) + '" y="8" width="' + band + '" height="' + plotH + '" data-tip="' + esc(tipOf(r)) + '" aria-label="' + esc(tipOf(r).replace(/\n/g, ", ")) + '"></rect>';
   });
   return out + "</svg>";
 }
 // One series over the runs as a line, with a crosshair that snaps to the nearest run.
 var LINES = [];
-function lineChart(points, min, max, format, label) {
-  var W = 860, H = 200, L = 44, R = 72, T = 8, B = 22, id = "line" + LINES.length;
+function lineChart(W, points, min, max, format, label) {
+  var H = 200, L = 44, R = 72, T = 8, B = 22, id = "line" + LINES.length;
   var x = function (i) { return L + (W - L - R) * (points.length === 1 ? 0.5 : i / (points.length - 1)); };
   var y = function (v) { return T + (H - T - B) * (1 - (v - min) / (max - min || 1)); };
   var out = '<svg class="chart" id="' + id + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(label) + '">';
@@ -805,113 +867,215 @@ function wireLines() {
   });
 }
 
-// ---------------------------------------------------------------- insights
-var TREND_TABLE = false;
+// ---------------------------------------------------------------- what the pages share
 // The first line of an error with what varies between tests taken out: numbers, paths, addresses.
 function signature(text) {
   return firstLine(text).replace(/(?:[A-Za-z]:)?[\w.\/\\-]*[\/\\][\w.\/\\-]+(?::\d+)*/g, "‹path›").replace(/[\w.-]+\.luau?(?::\d+)*/g, "‹file›")
     .replace(/0x[0-9a-f]+/gi, "#").replace(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi, "#").replace(/\s+/g, " ").trim() || "(no message)";
 }
-function testLink(t) { return '<a href="' + link({ view: "tests", test: t.key }) + '">' + esc(t.x.name) + '</a> <span class="muted small">' + esc(t.f.file) + "</span>"; }
-function errorGroups(c) {
-  var groups = {}, keys = [];
-  c.tests.forEach(function (t) {
-    if (t.status !== "failed") return;
-    var k = signature(t.x.error);
-    if (!groups[k]) { groups[k] = { key: k, tests: [], files: [] }; keys.push(k); }
-    groups[k].tests.push(t);
-  });
-  c.run.results.forEach(function (f) {
-    if (!f.error) return;
-    var k = signature(f.error);
-    if (!groups[k]) { groups[k] = { key: k, tests: [], files: [] }; keys.push(k); }
-    groups[k].files.push(f);
-  });
-  var all = keys.map(function (k) { return groups[k]; }).sort(function (a, b) { return (b.tests.length + b.files.length) - (a.tests.length + a.files.length); });
-  if (!all.length) return empty("Nothing failed in this run.");
-  return '<p class="muted">Failures with the same first line, numbers and paths aside, are one group.</p>' + all.map(function (g, i) {
-    var n = g.tests.length + g.files.length, sample = g.tests.length ? g.tests[0].x.error : g.files[0].error;
-    return '<details class="group"' + (i < 3 ? " open" : "") + '><summary><span class="count-badge">' + n + '</span> <code class="sig">' + esc(g.key) + "</code></summary>" +
-      '<pre class="error">' + esc(firstLine(sample)) + '</pre><ul class="plain">' + g.tests.slice(0, 25).map(function (t) { return "<li>" + icon("failed") + " " + testLink(t) + "</li>"; }).join("") +
-      g.files.map(function (f) { return "<li>" + icon("failed") + " " + esc(f.file) + ' <span class="muted small">did not run</span></li>'; }).join("") +
-      (g.tests.length > 25 ? '<li class="muted">… and ' + (g.tests.length - 25) + " more</li>" : "") + "</ul></details>";
-  }).join("");
+function testHref(t) { return link({ view: "tests", test: t.key, lv: "all", ls: "", lq: "" }); }
+function testLink(t) { return '<a href="' + testHref(t) + '">' + esc(t.x.name) + '</a> <span class="muted small">' + esc(t.f.file) + "</span>"; }
+// A test in a short list: its icon, its name over its file and line, and a number at the right.
+function rowItem(t, right, status) {
+  return "<li>" + icon(status || t.status) + '<span class="grow"><a href="' + testHref(t) + '">' + esc(t.x.name) + "</a>" +
+    '<span class="sub">' + esc(t.f.file) + (t.x.line ? ":" + t.x.line : "") + (t.change === "new" ? ' · <span class="poor">new failure</span>' : "") + "</span></span>" +
+    (right ? '<span class="num">' + right + "</span>" : "") + "</li>";
 }
-function trends(state, c) {
-  var runs = c.runs.slice();
-  if (c.cur < 0) runs.push(Object.assign({ at: c.run.startedAt, seconds: c.run.seconds }, c.totals));
-  if (runs.length < 2) return section("Trends", empty("The trends start with the second run. Keep the report folder (<code>.playthrough/</code>) between runs, in CI too, and each run adds a point; the last 30 are kept."));
-  var toggle = '<button type="button" class="small" data-trend-toggle>' + (TREND_TABLE ? "Show as charts" : "Show as a table") + "</button>";
-  var count = function (r, k) { return (r[k] || 0) + (k === "failed" ? r.broken || 0 : 0); };
-  if (TREND_TABLE) {
-    return section("Trends over the last " + runs.length + " runs", '<table class="list"><thead><tr><th>Run</th><th class="num">Pass rate</th><th class="num">Passed</th><th class="num">Flaky</th><th class="num">Failed</th><th class="num">Skipped</th><th class="num">Files that did not run</th><th class="num">Time</th></tr></thead><tbody>' +
-      runs.slice().reverse().map(function (r) {
-        var rate = passRate(r);
-        return "<tr><td>" + esc(when(r.at)) + '</td><td class="num">' + (rate == null ? "–" : pct(rate)) + '</td><td class="num">' + (r.passed || 0) + '</td><td class="num">' + (r.flaky || 0) + '</td><td class="num">' + (r.failed || 0) + '</td><td class="num">' +
-          (r.skipped || 0) + '</td><td class="num">' + (r.broken || 0) + '</td><td class="num">' + dur(r.seconds) + "</td></tr>";
-      }).join("") + "</tbody></table>", toggle);
-  }
-  var rates = runs.map(function (r) { var v = passRate(r); return { at: r.at, v: v, tip: when(r.at) + "\nPass rate " + (v == null ? "–" : pct(v)) + "\n" + ((r.passed || 0) + (r.flaky || 0)) + " passed, " + count(r, "failed") + " failed" }; });
-  var lowest = Math.min.apply(null, rates.filter(function (p) { return p.v != null; }).map(function (p) { return p.v; }).concat([100]));
-  var floor = Math.max(0, Math.min(90, Math.floor(lowest / 10) * 10));
-  var keys = ["passed", "flaky", "failed", "skipped"];
-  var colors = { passed: "var(--good)", flaky: "var(--flaky)", failed: "var(--bad)", skipped: "var(--skip)" };
-  var most = Math.max.apply(null, runs.map(function (r) { return keys.reduce(function (s, k) { return s + count(r, k); }, 0); })) || 1;
-  most = Math.ceil(most / 2) * 2; // even, so the middle grid line is a whole number of tests
-  var tipOf = function (r) {
-    return when(r.at) + "\n" + keys.map(function (k) { return STATUS[k].icon + " " + STATUS[k].label + ": " + count(r, k); }).join("\n") + (r.broken ? "\n(" + r.broken + " files did not run)" : "") + "\nTook " + dur(r.seconds);
-  };
-  var slowest = Math.max.apply(null, runs.map(function (r) { return r.seconds; })) || 1;
-  return section("Trends over the last " + runs.length + " runs",
-    "<h4>Pass rate</h4>" + lineChart(rates, floor, 100, function (v) { return Math.round(v) + "%"; }, "Pass rate per run") +
-    "<h4>Tests per run</h4>" + '<div class="legend">' + keys.map(function (k) { return '<span style="--swatch:' + colors[k] + '"><span aria-hidden="true">' + STATUS[k].icon + "</span> " + STATUS[k].label + "</span>"; }).join("") + "</div>" +
-    barChart(runs, keys, colors, count, most, function (v) { return String(Math.round(v)); }, tipOf, "Tests per run by status") +
-    "<h4>Time per run</h4>" + barChart(runs, ["seconds"], { seconds: "var(--series)" }, function (r) { return r.seconds; }, slowest, dur, function (r) { return when(r.at) + "\nTook " + dur(r.seconds); }, "Time per run"), toggle);
+function brokenItem(f) {
+  return "<li>" + icon("failed") + '<span class="grow"><a href="' + link({ view: "tests", test: null, "in": f.file }) + '">' + esc(f.file) + '</a><span class="sub">did not run: ' + esc(firstLine(f.error)) + "</span></span></li>";
 }
-function flakySection(c) {
-  var retried = c.tests.filter(function (t) { return t.status === "flaky"; });
-  var unstable = [];
+function rows(items, render, none) {
+  return items.length ? '<ul class="rows">' + items.map(render).join("") + "</ul>" : '<p class="none">' + none + "</p>";
+}
+function headLink(href, label) { return '<a class="head-link" href="' + href + '">' + label + ' <span aria-hidden="true">→</span></a>'; }
+function kpi(label, value, sub) {
+  return '<div class="kpi"><div class="label">' + label + '</div><div class="value">' + value + '</div><div class="sub">' + (sub || "") + "</div></div>";
+}
+function dl(pairs) { return '<dl class="env">' + pairs.map(function (p) { return "<dt>" + p[0] + "</dt><dd>" + p[1] + "</dd>"; }).join("") + "</dl>"; }
+function grid(html) { return '<div class="grid">' + html + "</div>"; }
+
+// Tests that changed between passing and failing across the kept runs, the most unstable first.
+function unstableOf(c) {
+  if (c.unstable) return c.unstable;
+  var out = [];
   c.tests.forEach(function (t) {
     var past = pastOf(c, t);
     if (past.length < 2) return;
     var st = stability(past);
-    if (st.unstable > 0) unstable.push({ t: t, st: st, past: past });
+    if (st.unstable > 0) out.push({ t: t, st: st });
   });
-  unstable.sort(function (a, b) { return b.st.rate - a.st.rate || b.st.unstable - a.st.unstable; });
-  var out = "";
-  if (retried.length) {
-    out += "<h4>Passed only on a retry in this run</h4><ul class=\"plain\">" + retried.map(function (t) {
-      return "<li>" + icon("flaky") + " " + testLink(t) + ' <span class="muted small">' + (list(t.x.earlier).length + 1) + " attempts</span></li>";
-    }).join("") + "</ul>";
-  }
-  if (unstable.length) {
-    out += "<h4>Changed between passing and failing across the kept runs</h4>" + '<table class="list"><thead><tr><th>Test</th><th class="num">Unstable</th><th class="num">Flaky</th><th class="num">Failed</th><th>Last runs</th></tr></thead><tbody>' +
-      unstable.slice(0, 15).map(function (o) {
-        return "<tr><td>" + testLink(o.t) + '</td><td class="num">' + pct(o.st.rate) + '</td><td class="num">' + o.st.flaky + '</td><td class="num">' + o.st.failed + "</td><td>" + mini(c, o.t) + "</td></tr>";
-      }).join("") + "</tbody></table>" + (unstable.length > 15 ? '<p class="muted small">… and ' + (unstable.length - 15) + " more.</p>" : "");
-  }
-  if (!out) out = empty(c.runs.length > 1 ? "No test was flaky or changed between passing and failing in the last " + c.runs.length + " runs." : "No test was flaky in this run. Run with <code>--retries 1</code> to catch tests that pass only on a second try.");
-  return section("Flaky tests", out);
+  out.sort(function (a, b) { return b.st.rate - a.st.rate || b.st.unstable - a.st.unstable; });
+  return (c.unstable = out);
 }
-function slowSection(c) {
-  var all = c.tests.slice().sort(function (a, b) { return b.x.seconds - a.x.seconds; }).slice(0, 10);
-  if (!all.length) return section("Slowest tests", empty("No tests ran."));
-  var top = all[0].x.seconds || 1;
-  var tests = '<table class="list"><thead><tr><th>Test</th><th class="num">Time</th><th class="barcol"></th><th class="num">Average</th><th class="num">Change</th></tr></thead><tbody>' + all.map(function (t) {
+function slowestOf(c) {
+  return c.slowest || (c.slowest = c.tests.filter(function (t) { return t.status !== "skipped"; }).sort(function (a, b) { return b.x.seconds - a.x.seconds; }));
+}
+// Failures with the same signature are one group; spec files that did not run join by their error.
+function failureGroups(c) {
+  if (c.groups) return c.groups;
+  var groups = {}, keys = [];
+  var add = function (text) {
+    var k = signature(text);
+    if (!groups[k]) { groups[k] = { key: k, tests: [], files: [] }; keys.push(k); }
+    return groups[k];
+  };
+  c.tests.forEach(function (t) { if (t.status === "failed") add(t.x.error).tests.push(t); });
+  c.run.results.forEach(function (f) { if (f.error) add(f.error).files.push(f); });
+  return (c.groups = keys.map(function (k) { return groups[k]; }).sort(function (a, b) { return (b.tests.length + b.files.length) - (a.tests.length + a.files.length); }));
+}
+
+// ---------------------------------------------------------------- trends
+var TREND_FIRST = "The trends start with the second run. Keep the report folder (<code>.playthrough/</code>) between runs, in CI too, and each run adds a point; the last 30 are kept.";
+// The kept runs, oldest first, ending with this one.
+function keptRuns(c) {
+  var runs = c.runs.slice();
+  if (c.cur < 0) runs.push(Object.assign({ at: c.run.startedAt, seconds: c.run.seconds }, c.totals));
+  return runs;
+}
+function countOf(r, k) { return (r[k] || 0) + (k === "failed" ? r.broken || 0 : 0); }
+var TREND_KEYS = ["passed", "flaky", "failed", "skipped"];
+var TREND_COLORS = { passed: "var(--good)", flaky: "var(--flaky)", failed: "var(--bad)", skipped: "var(--skip)" };
+function passRateChart(runs) {
+  var rates = runs.map(function (r) { var v = passRate(r); return { at: r.at, v: v, tip: when(r.at) + "\nPass rate " + (v == null ? "–" : pct(v)) + "\n" + ((r.passed || 0) + (r.flaky || 0)) + " passed, " + countOf(r, "failed") + " failed" }; });
+  var lowest = Math.min.apply(null, rates.filter(function (p) { return p.v != null; }).map(function (p) { return p.v; }).concat([100]));
+  var floor = Math.max(0, Math.min(90, Math.floor(lowest / 10) * 10));
+  return chartBox(function (W) { return lineChart(W, rates, floor, 100, function (v) { return Math.round(v) + "%"; }, "Pass rate per run"); }, 200);
+}
+function statusChart(runs) {
+  var most = Math.max.apply(null, runs.map(function (r) { return TREND_KEYS.reduce(function (s, k) { return s + countOf(r, k); }, 0); })) || 1;
+  most = Math.ceil(most / 2) * 2; // even, so the middle grid line is a whole number of tests
+  var tipOf = function (r) {
+    return when(r.at) + "\n" + TREND_KEYS.map(function (k) { return STATUS[k].icon + " " + STATUS[k].label + ": " + countOf(r, k); }).join("\n") + (r.broken ? "\n(" + r.broken + " files did not run)" : "") + "\nTook " + dur(r.seconds);
+  };
+  return '<div class="legend">' + TREND_KEYS.map(function (k) { return '<span style="--swatch:' + TREND_COLORS[k] + '"><span aria-hidden="true">' + STATUS[k].icon + "</span> " + STATUS[k].label + "</span>"; }).join("") + "</div>" +
+    chartBox(function (W) { return barChart(W, runs, TREND_KEYS, TREND_COLORS, countOf, most, function (v) { return String(Math.round(v)); }, tipOf, "Tests per run by status"); }, 200);
+}
+function timeChart(runs) {
+  var slowest = Math.max.apply(null, runs.map(function (r) { return r.seconds; })) || 1;
+  return chartBox(function (W) {
+    return barChart(W, runs, ["seconds"], { seconds: "var(--series)" }, function (r) { return r.seconds; }, slowest, dur, function (r) { return when(r.at) + "\nTook " + dur(r.seconds); }, "Time per run");
+  }, 200);
+}
+
+// ---------------------------------------------------------------- dashboard
+// Each spec file as a tile coloured by its worst result, with the result's icon, worst first.
+function healthGrid(c) {
+  var files = c.run.results;
+  if (!files.length) return '<p class="none">No spec files ran.</p>';
+  var NAMES = ["failed", "flaky", "skipped", "passed"];
+  var tiles = files.map(function (f) {
+    var counts = {}, worst = f.error ? 0 : list(f.tests).length ? 3 : 2;
+    list(f.tests).forEach(function (x) { var s = statusOf(x); counts[s] = (counts[s] || 0) + 1; worst = Math.min(worst, RANK[s]); });
+    var what = f.error ? "did not run: " + firstLine(f.error) : NAMES.filter(function (s) { return counts[s]; }).map(function (s) { return counts[s] + " " + STATUS[s].label.toLowerCase(); }).join(", ") || "no tests";
+    return { f: f, worst: worst, text: f.file + "\n" + what + "\nTook " + dur(f.seconds) };
+  }).sort(function (a, b) { return a.worst - b.worst || a.f.file.localeCompare(b.f.file); });
+  // Past a few dozen files the names no longer fit, so each tile is just its icon.
+  var dense = files.length > 60;
+  return '<div class="health' + (dense ? " dense" : "") + '">' + tiles.map(function (o) {
+    var status = NAMES[o.worst];
+    return '<a class="' + status + '" href="' + link({ view: "tests", test: null, "in": o.f.file }) + '" data-tip="' + esc(o.text) + '" aria-label="' + esc(o.text.replace(/\n/g, ", ")) + '">' + icon(status) +
+      '<span class="label">' + esc(o.f.file.split("/").pop()) + '</span><span class="n">' + list(o.f.tests).length + "</span></a>";
+  }).join("") + '</div><div class="legend-row">' + NAMES.map(badge).join("") + '<span class="muted">· the worst result in each file</span></div>';
+}
+function coverageSummary(run) {
+  var c = run.coverage;
+  var fn = c.functionsTotal ? c.functionsCovered / c.functionsTotal * 100 : 100;
+  var br = c.branchesTotal ? c.branchesCovered / c.branchesTotal * 100 : 100;
+  var row = function (label, p, detail) {
+    return '<div class="cov-row"><span>' + label + '</span><span class="meter ' + grade(p) + '" role="img" aria-label="' + pct(p) + " of " + label.toLowerCase() + '"><span style="width:' + p.toFixed(1) + '%"></span></span><b class="' + grade(p) + '">' + pct(p) + '</b><span class="muted small">' + detail + "</span></div>";
+  };
+  return row("Lines", c.percent, c.covered + "/" + c.total) + row("Functions", fn, c.functionsCovered + "/" + c.functionsTotal) + row("Branches", br, c.branchesCovered + "/" + c.branchesTotal) +
+    (c.threshold > 0 ? '<p class="small ' + (c.percent + 1e-9 >= c.threshold ? "good" : "poor") + '">' + (c.percent + 1e-9 >= c.threshold ? "✓ Meets" : "✗ Below") + " the threshold of " + c.threshold + "%.</p>" : "");
+}
+function dashboardView(state, c) {
+  var runs = keptRuns(c), N = 5;
+  var fresh = c.tests.filter(function (t) { return t.change === "new"; });
+  var failing = c.tests.filter(function (t) { return t.status === "failed"; });
+  var broken = c.run.results.filter(function (f) { return f.error; });
+  var unstable = unstableOf(c), slow = slowestOf(c), cov = c.run.coverage;
+  var trends = runs.length < 2 ? card("c-12", "Trends", empty(TREND_FIRST)) :
+    card("c-6", "Pass rate", passRateChart(runs), headLink(link({ view: "history" }), "History")) +
+    card("c-6", "Time per run", timeChart(runs), headLink(link({ view: "performance" }), "Performance"));
+  var attention =
+    card("c-3", "New failures", c.before ? rows(fresh.slice(0, N), function (t) { return rowItem(t, dur(t.x.seconds)); }, '<span class="good">✓</span> No new failures since the last run.') : '<p class="none">The next run is compared with this one.</p>',
+      fresh.length ? headLink(link({ view: "tests", test: null, s: "new" }), "All " + fresh.length) : "") +
+    card("c-3", "Failing", failing.length + broken.length ? '<ul class="rows">' + failing.slice(0, N).map(function (t) { return rowItem(t, dur(t.x.seconds)); }).join("") + broken.slice(0, Math.max(0, N - failing.length)).map(brokenItem).join("") + "</ul>" : '<p class="none"><span class="good">✓</span> Nothing failed.</p>',
+      failing.length + broken.length ? headLink(link({ view: "failures" }), "All " + (failing.length + broken.length)) : "") +
+    card("c-3", "Most unstable", rows(unstable.slice(0, N), function (o) { return rowItem(o.t, pct(o.st.rate) + ' <span class="muted">unstable</span>', o.t.status); }, c.runs.length > 1 ? '<span class="good">✓</span> No test changed between passing and failing.' : "Needs two kept runs or more."),
+      unstable.length ? headLink(link({ view: "flaky" }), "All " + unstable.length) : "") +
+    card("c-3", "Slowest", rows(slow.slice(0, N), function (t) { return rowItem(t, dur(t.x.seconds)); }, "No tests ran."), slow.length ? headLink(link({ view: "performance" }), "Performance") : "");
+  var r = envRows(c), runRows = r.run.slice(0, 6).concat(r.system.filter(function (p) { return p[0] === "Branch" || p[0] === "Commit"; }));
+  return grid(overview(state, c) + trends + attention +
+    card(cov ? "c-6 m-12" : "c-8", "Spec files (" + c.run.results.length + ")", healthGrid(c), headLink(link({ view: "tests", test: null }), "Tests")) +
+    (cov ? card("c-3", "Coverage", coverageSummary(c.run), headLink(c.run.coverageSite ? esc(c.run.coverageSite) : link({ view: "coverage" }), "Coverage")) : "") +
+    card(cov ? "c-3" : "c-4", "Run", dl(runRows), headLink(link({ view: "environment" }), "Environment")));
+}
+
+// ---------------------------------------------------------------- failures
+function groupCard(c, g, open) {
+  var n = g.tests.length + g.files.length, first = g.tests[0];
+  var e = parseError(first ? first.x.error : g.files[0].error);
+  var where = first && first.x.line ? first.f.file + ":" + first.x.line : null;
+  var body = e.diffs.slice(0, 1).map(diffBlock).join("") + '<pre class="error">' + esc(e.message.slice(0, 6).join("\n").replace(/\s+$/, "")) + (e.message.length > 6 ? "\n…" : "") + "</pre>" +
+    (where ? '<div class="source-head"><span class="mono">' + esc(where) + "</span>" + editorLink(first.f.file, first.x.line) + "</div>" + snippetTable(c, first.f.file, first.x.line) : "") +
+    "<h4>" + (n === 1 ? "Where it failed" : "The " + n + " that failed this way") + '</h4><ul class="rows">' + g.tests.slice(0, 25).map(function (t) { return rowItem(t, dur(t.x.seconds)); }).join("") + g.files.map(brokenItem).join("") +
+    (g.tests.length > 25 ? '<li class="muted">… and ' + (g.tests.length - 25) + " more</li>" : "") + "</ul>";
+  return '<details class="group panel"' + (open ? " open" : "") + '><summary><span class="count-badge">' + n + '</span> <code class="sig">' + esc(g.key) + "</code></summary>" + body + "</details>";
+}
+function failuresView(state, c) {
+  var groups = failureGroups(c), t = c.totals;
+  if (!groups.length) {
+    return grid('<section class="panel c-12 all-clear"><div class="big" aria-hidden="true">✓</div><h3>Nothing failed in this run</h3><p class="muted">' +
+      (t.all - t.skipped ? "All " + plural(t.all - t.skipped, "test") + " that ran passed" : "No tests ran") +
+      (t.flaky ? '; <a href="' + link({ view: "flaky" }) + '">' + plural(t.flaky, "test") + "</a> passed only on a retry" : "") + (t.skipped ? "; " + t.skipped + " skipped" : "") + ".</p></section>");
+  }
+  var n = t.failed + t.broken;
+  return '<p class="lead muted">' + plural(n, "failure") + " in " + plural(groups.length, "group") + ". Failures whose first line matches, numbers and paths aside, are one group.</p>" +
+    '<div class="cols">' + groups.map(function (g, i) { return groupCard(c, g, i < 8); }).join("") + "</div>";
+}
+
+// ---------------------------------------------------------------- flaky
+function flakyView(state, c) {
+  var retried = c.tests.filter(function (t) { return t.status === "flaky"; }), unstable = unstableOf(c), env = c.run.environment || {};
+  var none = "No test needed a retry in this run." + (env.retries ? "" : " Run with <code>--retries 1</code> to catch tests that pass only on a second try.");
+  var table = unstable.length ? '<table class="list"><thead><tr><th>Test</th><th class="num">Unstable</th><th class="num">Flaky</th><th class="num">Failed</th><th class="num">Runs</th><th>Last runs</th></tr></thead><tbody>' +
+    unstable.slice(0, 50).map(function (o) {
+      return "<tr><td>" + icon(o.t.status) + " " + testLink(o.t) + '</td><td class="num">' + pct(o.st.rate) + '</td><td class="num">' + o.st.flaky + '</td><td class="num">' + o.st.failed + '</td><td class="num">' + o.st.seen + "</td><td>" + mini(c, o.t) + "</td></tr>";
+    }).join("") + "</tbody></table>" + (unstable.length > 50 ? '<p class="muted small">… and ' + (unstable.length - 50) + " more.</p>" : "") +
+    '<p class="muted small">Unstable: how often a test was flaky, or the opposite of its run before, in the runs it ran in.</p>'
+    : '<p class="none">' + (c.runs.length > 1 ? '<span class="good">✓</span> No test changed between passing and failing in the last ' + c.runs.length + " runs." : "This needs two kept runs or more. Keep the report folder between runs.") + "</p>";
+  return grid(card("c-4", "Passed only on a retry (" + retried.length + ")", rows(retried, function (t) { return rowItem(t, plural(list(t.x.earlier).length + 1, "attempt"), "flaky"); }, none)) +
+    card("c-8", "Changed between passing and failing across the kept runs (" + unstable.length + ")", table));
+}
+
+// ---------------------------------------------------------------- performance
+function performanceView(state, c) {
+  var slow = slowestOf(c), runs = keptRuns(c), b = c.before;
+  var sum = slow.reduce(function (s, t) { return s + (t.x.seconds || 0); }, 0);
+  var median = slow.length ? slow[Math.floor((slow.length - 1) / 2)].x.seconds : 0;
+  var files = c.run.results.slice().sort(function (a, b2) { return b2.seconds - a.seconds; }).slice(0, 20), topFile = (files[0] && files[0].seconds) || 1;
+  var stats = '<div class="kpis two">' + kpi("Run took", dur(c.run.seconds), b ? delta(c.run.seconds, b.seconds, false, dur) : "") + kpi("Time in tests", dur(sum), '<span class="muted">' + plural(slow.length, "test") + " that ran</span>") +
+    kpi("Average test", dur(slow.length ? sum / slow.length : 0)) + kpi("Median test", dur(median)) +
+    (slow.length ? kpi("Slowest test", dur(slow[0].x.seconds), '<a href="' + testHref(slow[0]) + '">' + esc(slow[0].parts[slow[0].parts.length - 1]) + "</a>") : "") +
+    (files.length ? kpi("Slowest spec file", dur(files[0].seconds), '<a href="' + link({ view: "tests", test: null, "in": files[0].file }) + '">' + esc(files[0].file.split("/").pop()) + "</a>") : "") + "</div>";
+  var top = (slow[0] && slow[0].x.seconds) || 1;
+  var tests = slow.length ? '<table class="list"><thead><tr><th>Test</th><th class="num">Time</th><th class="barcol"></th><th class="num">Average</th><th class="num">Change</th></tr></thead><tbody>' + slow.slice(0, 20).map(function (t) {
     var st = stability(pastOf(c, t).slice(0, -1)), avg = st.seen ? st.average / 1000 : null;
     return "<tr><td>" + testLink(t) + '</td><td class="num">' + dur(t.x.seconds) + '</td><td class="barcol"><span class="hbar" style="width:' + Math.max(1, t.x.seconds / top * 100).toFixed(1) + '%"></span></td><td class="num">' + (avg == null ? "–" : dur(avg)) +
       '</td><td class="num">' + (!avg ? "" : Math.abs(t.x.seconds - avg) < avg * 0.1 ? '<span class="delta same">about the same</span>' : delta(t.x.seconds, avg, false, dur)) + "</td></tr>";
-  }).join("") + "</tbody></table>";
-  var files = c.run.results.slice().sort(function (a, b) { return b.seconds - a.seconds; }).slice(0, 10), topFile = (files[0] && files[0].seconds) || 1;
-  var fileTable = '<table class="list"><thead><tr><th>File</th><th class="num">Tests</th><th class="num">Time</th><th class="barcol"></th></tr></thead><tbody>' + files.map(function (f) {
+  }).join("") + '</tbody></table><p class="muted small">Average and change are against the test\'s earlier kept runs.</p>' : '<p class="none">No tests ran.</p>';
+  var fileTable = files.length ? '<table class="list"><thead><tr><th>File</th><th class="num">Tests</th><th class="num">Time</th><th class="barcol"></th></tr></thead><tbody>' + files.map(function (f) {
     return '<tr><td><a href="' + link({ view: "tests", test: null, "in": f.file }) + '">' + esc(f.file) + '</a></td><td class="num">' + list(f.tests).length + '</td><td class="num">' + dur(f.seconds) + '</td><td class="barcol"><span class="hbar" style="width:' + Math.max(1, f.seconds / topFile * 100).toFixed(1) + '%"></span></td></tr>';
-  }).join("") + "</tbody></table>";
-  return section("Slowest tests", tests + '<p class="muted small">Average and change are against the test\'s earlier kept runs.</p>') + section("Slowest spec files", fileTable);
+  }).join("") + "</tbody></table>" : '<p class="none">No spec files ran.</p>';
+  return grid(card("c-4", "Time", stats) + card("c-8", "Time per run", runs.length < 2 ? empty(TREND_FIRST) : timeChart(runs)) +
+    card("c-6", "Slowest tests", tests) + card("c-6", "Slowest spec files", fileTable));
 }
+
+// ---------------------------------------------------------------- history
 function compareSection(state, c) {
   var choices = [];
   c.runs.forEach(function (r, i) { if (i !== c.cur) choices.push(i); });
-  if (!choices.length) return section("Compare with an earlier run", empty("There is no earlier run to compare with yet. Run again, keeping the report folder: the last 30 runs are kept in <code>data/history.json</code>."));
+  if (!choices.length) return card("c-12", "Compare with an earlier run", empty("There is no earlier run to compare with yet. Run again, keeping the report folder: the last 30 runs are kept in <code>data/history.json</code>."));
   var ri = choices[choices.length - 1];
   choices.forEach(function (i) { if (String(c.runs[i].at) === state.cmp) ri = i; });
   var then = c.runs[ri];
@@ -937,54 +1101,69 @@ function compareSection(state, c) {
   groups.slower.sort(function (p, q) { return (q.b - q.a) - (p.b - p.a); });
   groups.faster.sort(function (p, q) { return (q.a - q.b) - (p.a - p.b); });
   var thenAll = (then.passed || 0) + (then.failed || 0) + (then.flaky || 0) + (then.skipped || 0);
-  var rows = [["Tests", thenAll, now.all, null, String], ["Pass rate", passRate(then), passRate(now), true, function (v) { return v == null ? "–" : pct(v); }],
+  var lines = [["Tests", thenAll, now.all, null, String], ["Pass rate", passRate(then), passRate(now), true, function (v) { return v == null ? "–" : pct(v); }],
     ["Failed", (then.failed || 0) + (then.broken || 0), now.failed + now.broken, false, String], ["Flaky", then.flaky || 0, now.flaky, false, String],
     ["Skipped", then.skipped || 0, now.skipped, null, String], ["Time", then.seconds, c.run.seconds, false, dur]];
-  var table = '<table class="list compare"><thead><tr><th></th><th class="num">Then</th><th class="num">Now</th><th class="num">Change</th></tr></thead><tbody>' + rows.map(function (r) {
+  var table = '<table class="list compare"><thead><tr><th></th><th class="num">Then</th><th class="num">Now</th><th class="num">Change</th></tr></thead><tbody>' + lines.map(function (r) {
     return "<tr><td>" + r[0] + '</td><td class="num">' + r[4](r[1]) + '</td><td class="num">' + r[4](r[2]) + '</td><td class="num">' +
       delta(r[2], r[1], r[3], r[0] === "Pass rate" ? function (d) { return d.toFixed(1) + " pts"; } : r[4]) + "</td></tr>";
   }).join("") + "</tbody></table>";
   var part = function (title, items, render) {
     if (!items.length) return "";
-    return "<h4>" + title + ' <span class="muted">(' + items.length + ")</span></h4><ul class=\"plain\">" + items.slice(0, 30).map(function (o) { return "<li>" + render(o) + "</li>"; }).join("") +
-      (items.length > 30 ? '<li class="muted">… and ' + (items.length - 30) + " more</li>" : "") + "</ul>";
+    return "<div><h4>" + title + ' <span class="muted">(' + items.length + ")</span></h4><ul class=\"plain\">" + items.slice(0, 30).map(function (o) { return "<li>" + render(o) + "</li>"; }).join("") +
+      (items.length > 30 ? '<li class="muted">… and ' + (items.length - 30) + " more</li>" : "") + "</ul></div>";
   };
+  var moved = function (o) { return testLink(o.t) + ' <span class="num">' + dur(o.a / 1000) + " → " + dur(o.b / 1000) + "</span> " + delta(o.b, o.a, false, function (d) { return dur(d / 1000); }); };
   var body = part("Newly failing", groups.failing, function (t) { return icon("failed") + " " + testLink(t); }) +
     part("Fixed", groups.fixed, function (t) { return icon(t.status) + " " + testLink(t); }) +
     part("Added", groups.added, function (t) { return icon(t.status) + " " + testLink(t); }) +
     part("Removed", removed, function (id) { return '<span class="muted">' + esc(id) + "</span>"; }) +
-    part("Slower", groups.slower, function (o) { return testLink(o.t) + ' <span class="num">' + dur(o.a / 1000) + " → " + dur(o.b / 1000) + "</span> " + delta(o.b, o.a, false, function (d) { return dur(d / 1000); }); }) +
-    part("Faster", groups.faster, function (o) { return testLink(o.t) + ' <span class="num">' + dur(o.a / 1000) + " → " + dur(o.b / 1000) + "</span> " + delta(o.b, o.a, false, function (d) { return dur(d / 1000); }); });
-  return section("Compare with an earlier run", table + (body || '<p class="muted">No test was added, removed, newly failing, fixed, or much slower or faster.</p>'), select);
+    part("Slower", groups.slower, moved) + part("Faster", groups.faster, moved);
+  return card("c-12", "Compare with an earlier run", '<div class="compare-grid"><div>' + table + "</div>" + (body ? '<div class="cols tight">' + body + "</div>" : '<p class="muted">No test was added, removed, newly failing, fixed, or much slower or faster.</p>') + "</div>", select);
 }
-function environmentSection(c) {
-  var run = c.run, env = run.environment || {}, rows = [];
-  var add = function (label, value) { if (value !== undefined && value !== null && value !== "") rows.push("<dt>" + label + "</dt><dd>" + value + "</dd>"); };
-  add("Kind", esc(LABEL[c.kind] || c.kind));
-  add("Started", esc(when(run.startedAt)));
-  add("Took", dur(run.seconds));
-  add("Spec files", run.results.length);
-  add("Tests", c.totals.all);
-  if (run.shards > 1) add("Shards merged", run.shards);
-  add("Shard", esc(env.shard));
-  add("Workers", esc(env.workers));
-  add("Retries", esc(env.retries));
-  add("Limited to", env.filter ? "<code>" + esc(env.filter) + "</code>" : "");
-  add("Coverage threshold", run.coverage && run.coverage.threshold ? esc(run.coverage.threshold) + "%" : "");
-  add("Playthrough", esc(env.playthrough));
-  add("Lune", esc(env.lune));
-  add("System", env.os ? esc(env.os + (env.arch ? " " + env.arch : "")) : "");
-  add("Commit", env.commit ? "<code>" + esc(env.commit) + "</code>" : "");
-  add("Branch", env.branch ? "<code>" + esc(env.branch) + "</code>" : "");
-  add("CI", env.ci ? esc(env.ci) + (/^https?:\/\//.test(env.job || "") ? ' · <a href="' + esc(env.job) + '">the job</a>' : "") : "");
-  add("Report written", DATA.generatedAt ? esc(when(DATA.generatedAt)) : "");
-  return section("Environment", '<dl class="env">' + rows.join("") + "</dl>");
+function historyView(state, c) {
+  var runs = keptRuns(c);
+  var charts = runs.length < 2 ? card("c-12", "Trends", empty(TREND_FIRST)) :
+    card("c-4", "Pass rate", passRateChart(runs)) + card("c-4", "Tests per run", statusChart(runs)) + card("c-4", "Time per run", timeChart(runs));
+  // The kept runs as a table: the charts' numbers without hovering.
+  var table = '<table class="list"><thead><tr><th>Run</th><th class="num">Pass rate</th><th class="num">Passed</th><th class="num">Flaky</th><th class="num">Failed</th><th class="num">Skipped</th><th class="num">Files that did not run</th><th class="num">Time</th></tr></thead><tbody>' +
+    runs.slice().reverse().map(function (r) {
+      var rate = passRate(r), now = r.at === c.run.startedAt;
+      return "<tr" + (now ? ' class="now"' : "") + "><td>" + esc(when(r.at)) + (now ? ' <span class="pill muted">this run</span>' : "") + '</td><td class="num">' + (rate == null ? "–" : pct(rate)) + '</td><td class="num">' + (r.passed || 0) + '</td><td class="num">' + (r.flaky || 0) + '</td><td class="num">' + (r.failed || 0) + '</td><td class="num">' +
+        (r.skipped || 0) + '</td><td class="num">' + (r.broken || 0) + '</td><td class="num">' + dur(r.seconds) + "</td></tr>";
+    }).join("") + "</tbody></table>";
+  return grid(charts + card("c-12", "Kept runs (" + runs.length + ")", '<div class="scroll-x">' + table + "</div>") + compareSection(state, c));
 }
-function insightsView(state, c) {
-  return overview(state, c, true) +
-    section("Failures by error", errorGroups(c)) +
-    trends(state, c) + flakySection(c) + slowSection(c) + compareSection(state, c) + environmentSection(c);
+
+// ---------------------------------------------------------------- environment
+function envRows(c) {
+  var run = c.run, env = run.environment || {}, out = { run: [], system: [] };
+  var add = function (part, label, value) { if (value !== undefined && value !== null && value !== "") out[part].push([label, value]); };
+  add("run", "Started", esc(when(run.startedAt)));
+  add("run", "Took", dur(run.seconds));
+  add("run", "Spec files", run.results.length);
+  add("run", "Tests", c.totals.all);
+  add("run", "Workers", esc(env.workers));
+  add("run", "Retries", esc(env.retries));
+  add("run", "Kind", esc(LABEL[c.kind] || c.kind));
+  if (run.shards > 1) add("run", "Shards merged", run.shards);
+  add("run", "Shard", esc(env.shard));
+  add("run", "Limited to", env.filter ? "<code>" + esc(env.filter) + "</code>" : "");
+  add("run", "Coverage threshold", run.coverage && run.coverage.threshold ? esc(run.coverage.threshold) + "%" : "");
+  add("system", "Branch", env.branch ? "<code>" + esc(env.branch) + "</code>" : "");
+  add("system", "Commit", env.commit ? "<code>" + esc(env.commit) + "</code>" : "");
+  add("system", "CI", env.ci ? esc(env.ci) + (/^https?:\/\//.test(env.job || "") ? ' · <a href="' + esc(env.job) + '">the job</a>' : "") : "");
+  add("system", "Playthrough", esc(env.playthrough));
+  add("system", "Lune", esc(env.lune));
+  add("system", "System", env.os ? esc(env.os + (env.arch ? " " + env.arch : "")) : "");
+  add("system", "Report written", DATA.generatedAt ? esc(when(DATA.generatedAt)) : "");
+  return out;
 }
+function environmentView(state, c) {
+  var r = envRows(c);
+  return grid(card("c-6", "This run", dl(r.run)) + card("c-6", "Source, versions and system", r.system.length ? dl(r.system) : '<p class="none">Nothing was recorded.</p>'));
+}
+var VIEWS = { dashboard: dashboardView, failures: failuresView, flaky: flakyView, performance: performanceView, history: historyView, environment: environmentView };
 
 // ---------------------------------------------------------------- behaviour
 function wireTrace(x) {
@@ -1082,30 +1261,48 @@ function expandAll(open) {
   app.querySelectorAll("details.file, details.desc, details.group").forEach(function (d) { d.open = open; if (open && d.matches(".file")) fillGroup(d); });
 }
 
+var SHOWN = null; // the state the page was last drawn for
 function render(keepScroll) {
   var state = readState();
+  SHOWN = state;
   tip.hidden = true;
-  LINES = [];
+  CHARTS = [];
   if (!KINDS.length) {
     app.innerHTML = '<main id="main" tabindex="-1"><div class="empty first">This report has no runs yet. Run <code>playthrough test</code> for the unit specs or <code>playthrough run</code> for the end-to-end specs, then open the report again with <code>playthrough show-report</code>.</div></main>';
     return;
   }
-  var c = ctx(state.kind), body;
-  if (state.view === "coverage" && c.run.coverage && list(c.run.coverage.files).length) body = coverageView(state, c.run);
-  else if (state.view === "coverage" && c.run.coverage) body = empty("The coverage is in its own report: " + (c.run.coverageSite ? '<a href="' + esc(c.run.coverageSite) + '">open it</a>.' : "run again with <code>--coverage</code>."));
-  else if (state.view === "insights") body = insightsView(state, c);
-  else if (state.test) body = testView(state, c);
-  else body = testsView(state, c);
-  app.innerHTML = '<a class="skip" href="#" data-skip>Skip to the content</a>' + header(state, c) + '<main id="main" tabindex="-1">' + body + "</main>";
-  var view = state.view === "insights" ? "Insights" : state.view === "coverage" ? "Coverage" : state.test && c.byKey[state.test] ? c.byKey[state.test].x.name : "Tests";
-  document.title = view + " · " + (DATA.project ? DATA.project + " · " : "") + "Playthrough report";
-  if (state.view === "tests" && !state.test) refreshList(state, c, false);
-  if (state.test && state.view === "tests") {
+  var c = ctx(state.kind), v = state.view, body, title = PAGES.filter(function (p) { return p[0] === v; })[0][1];
+  var oneTest = v === "tests" && state.test && !wide();
+  if (v === "coverage" && list(c.run.coverage.files).length) body = '<div class="panel">' + coverageView(state, c.run) + "</div>";
+  else if (v === "coverage") body = empty("The coverage is in its own report: " + (c.run.coverageSite ? '<a href="' + esc(c.run.coverageSite) + '">open it</a>.' : "run again with <code>--coverage</code>."));
+  else if (oneTest) body = testView(state, c);
+  else if (v === "tests") body = testsView(state, c);
+  else body = VIEWS[v](state, c);
+  app.innerHTML = '<a class="skip" href="#" data-skip>Skip to the content</a>' + header(state, c) + '<main id="main" tabindex="-1">' + (oneTest ? "" : '<h2 class="sr-only">' + title + "</h2>") + body + "</main>";
+  var named = v === "tests" && state.test && c.byKey[state.test] ? c.byKey[state.test].x.name : title;
+  document.title = named + " · " + (DATA.project ? DATA.project + " · " : "") + "Playthrough report";
+  if (v === "tests" && !oneTest) { refreshList(state, c, false); fillDetail(state, c, true); }
+  if (oneTest) {
     var t = c.byKey[state.test];
     if (t && t.x.trace && t.x.trace.length) wireTrace(t.x);
   }
-  wireLines();
+  drawCharts();
   if (!keepScroll) window.scrollTo(0, 0);
+}
+// Only the open test changed, and it shows in the pane: redraw the pane, not the list beside it.
+function paneOnly(before, now) {
+  if (!before || before.view !== "tests" || now.view !== "tests" || !app.querySelector('[data-part="detail"]')) return false;
+  return Object.keys(KEYS).every(function (k) { return k === "test" || k === "lv" || k === "ls" || k === "lq" || before[k] === now[k]; });
+}
+function refresh(keepScroll) {
+  var state = readState();
+  if (paneOnly(SHOWN, state)) {
+    var fresh = SHOWN.test !== state.test;
+    SHOWN = state;
+    var c = ctx(state.kind);
+    fillDetail(state, c, fresh);
+    document.title = (state.test && c.byKey[state.test] ? c.byKey[state.test].x.name : "Tests") + " · " + (DATA.project ? DATA.project + " · " : "") + "Playthrough report";
+  } else render(keepScroll);
 }
 
 // Typing in a search box filters as it goes, without rebuilding the page around the box.
@@ -1115,8 +1312,11 @@ app.addEventListener("input", function (event) {
   if (input.matches("[data-search]")) {
     clearTimeout(typing);
     typing = setTimeout(function () {
-      history.replaceState(null, "", link({ q: input.value, test: null }));
+      var change = {};
+      change[input.getAttribute("data-search") || "q"] = input.value;
+      history.replaceState(null, "", link(change));
       var state = readState();
+      SHOWN = state;
       if (state.view === "tests") refreshList(state, ctx(state.kind), true);
       else { render(true); var again = app.querySelector("[data-search]"); again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
     }, 120);
@@ -1125,6 +1325,7 @@ app.addEventListener("input", function (event) {
     typing = setTimeout(function () {
       history.replaceState(null, "", link({ lq: input.value }));
       var state = readState(), t = ctx(state.kind).byKey[state.test];
+      SHOWN = state;
       if (t) app.querySelector('[data-part="logs"]').innerHTML = logsList(state, list(t.x.logs));
     }, 120);
   }
@@ -1135,7 +1336,7 @@ app.addEventListener("change", function (event) {
   var change = {};
   change[select.getAttribute("data-set")] = select.value;
   history.replaceState(null, "", link(change));
-  render(true);
+  refresh(true);
   var again = app.querySelector('[data-set="' + select.getAttribute("data-set") + '"]');
   if (again) again.focus();
 });
@@ -1157,7 +1358,6 @@ app.addEventListener("click", function (event) {
   else if (b.hasAttribute("data-help")) help(true);
   else if (b.hasAttribute("data-expand")) expandAll(b.getAttribute("data-expand") === "1");
   else if (b.hasAttribute("data-more")) moreFlat();
-  else if (b.hasAttribute("data-trend-toggle")) { TREND_TABLE = !TREND_TABLE; render(true); var again = app.querySelector("[data-trend-toggle]"); if (again) again.focus(); }
 });
 // A file's tests are built when its group first opens.
 app.addEventListener("toggle", function (event) {
@@ -1181,25 +1381,38 @@ document.addEventListener("keydown", function (event) {
     if (!helpBox.hidden) { help(false); event.preventDefault(); return; }
     if (event.target.matches && event.target.matches("input")) { event.target.blur(); return; }
     var s = readState();
-    if (s.test) location.hash = link({ test: null });
+    if (s.test && s.view === "tests") location.hash = link({ test: null });
     return;
   }
   if (!helpBox.hidden && event.key === "Tab") { event.preventDefault(); helpBox.querySelector("button").focus(); return; }
   if (event.ctrlKey || event.metaKey || event.altKey || (event.target.closest && event.target.closest("input, select, textarea"))) return;
-  var state = readState();
+  if (!KINDS.length) return;
+  var state = readState(), run = DATA.runs[state.kind];
   if (event.key === "/") {
     var input = app.querySelector("[data-search]") || app.querySelector("[data-log-search]");
     if (input) { input.focus(); input.select(); event.preventDefault(); }
   } else if (event.key === "?") { help(); event.preventDefault(); }
   else if (event.key === "j" || event.key === "k") {
-    if (state.test) { var to = app.querySelector(event.key === "j" ? "[data-next]" : "[data-prev]"); if (to) location.hash = to.getAttribute("href"); }
+    if (state.test && state.view === "tests") { var to = app.querySelector(event.key === "j" ? "[data-next]" : "[data-prev]"); if (to) location.hash = to.getAttribute("href"); }
     else if (state.view === "tests") moveFocus(event.key === "j" ? 1 : -1);
-  } else if (event.key === "f" && KINDS.length) {
+  } else if (event.key === "f") {
     location.hash = link({ view: "tests", test: null, s: state.s === "failed" ? "all" : "failed" });
+  } else if (/^[1-9]$/.test(event.key)) {
+    var page = pagesOf(run)[+event.key - 1];
+    if (page && page[0] === "coverage" && run.coverageSite) location.href = run.coverageSite;
+    else if (page) location.hash = link({ view: page[0] });
   }
 });
-window.addEventListener("hashchange", function () { render(false); });
+window.addEventListener("hashchange", function () { refresh(false); });
 window.addEventListener("beforeprint", function () { expandAll(true); });
+// Charts follow their box's width; crossing the wide breakpoint adds or removes the test pane.
+var resizing = null, wasWide = wide();
+window.addEventListener("resize", function () {
+  clearTimeout(resizing);
+  resizing = setTimeout(function () {
+    if (wide() !== wasWide) { wasWide = wide(); render(true); } else drawCharts();
+  }, 150);
+});
 render(false);
 })();
 ]==]

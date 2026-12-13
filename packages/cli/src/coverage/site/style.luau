@@ -8,14 +8,16 @@ h1 .logo { width: 36px; height: 36px; vertical-align: -10px; margin-right: 10px;
   --s1: #257de0; --s2: #f47230; --s3: #00b894; }
 @media (prefers-color-scheme: dark) { :root { --part: #2b2611; --t-kw: #ff7b72; --t-str: #a5d6ff; --t-num: #79c0ff;
   --t-cm: #8b949e; --t-fn: #d2a8ff; --s1: #338ced; --s2: #e76624; --s3: #00a888; } }
-nav.sub { padding: 16px 32px 0; } nav.sub a { font-size: 13px; }
+nav.sub { padding: 16px var(--gutter) 0; } nav.sub a { font-size: 13px; }
 .crumbs { margin: 0 0 12px; font-size: 13px; } .crumbs [aria-current] { font-weight: 600; }
-.card { min-width: 190px; flex: 1; max-width: 260px; } .card .meter { width: 100%; margin: 6px 0 4px; }
+.card { min-width: 190px; flex: 1; max-width: 420px; } .card .meter { width: 100%; margin: 6px 0 4px; }
 .delta { font-size: 12px; font-weight: 600; } .delta.up { color: var(--good-text); } .delta.down { color: var(--bad-text); }
 .muted.meter, .meter.muted { color: var(--skip); }
 .section { margin: 28px 0; } .section-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .section-head h3 { margin: 0; flex: 1; } .section > h3 { margin-top: 0; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 0 32px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 32px; }
+/* On a phone the wide tables scroll inside themselves instead of widening the page. */
+@media (max-width: 700px) { table.list { display: block; overflow-x: auto; position: relative; } input[type=search] { min-width: 0; } }
 select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
 .cell-meter { display: inline-flex; align-items: center; gap: 8px; } .cell-meter .meter { width: 72px; }
 td .sub { display: block; font-size: 11px; color: var(--muted); }

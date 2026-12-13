@@ -154,6 +154,23 @@ return Playthrough.spec(function()
 			expect(data.runs["end-to-end"].coverage).toBeNil()
 			expect(#data.history.unit.runs).toBe(1)
 		end)
+
+		test("the script has a page for each part of the run, and the layout is fluid", function()
+			local html = page.html("Game", { unit = shard("unit", { result("a", { "failed", "flaky" }) }) }, {})
+			for _, view in
+				{ "dashboard", "tests", "failures", "flaky", "performance", "history", "coverage", "environment" }
+			do
+				expect(html).toContain(`["{view}", `)
+			end
+			expect(html).toContain('view: "dashboard"') -- the page a bare link opens
+			expect(html).toContain("(min-width: 1600px)") -- the open test's pane beside the list
+			expect(html).toContain('class="tab-n ')
+			expect(html).toContain("--gutter")
+			expect(html).never.toContain("max-width: 1280px")
+			expect(html).never.toContain("max-width: 1480px")
+			expect(html).never.toContain("max-width: 860px")
+			expect(html).never.toContain("insights")
+		end)
 	end)
 
 	describe("site", function()
