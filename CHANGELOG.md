@@ -4,6 +4,18 @@ Every notable change to Playthrough. From 0.2.0 on, release-please writes each e
 commit titles (`type(scope): subject`); versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0](https://github.com/BlockoutGames/playthrough/compare/v0.1.1...v0.2.0) (2026-12-13)
+
+
+### Features
+
+* **ci:** release by pull request with release-please ([#19](https://github.com/BlockoutGames/playthrough/issues/19)) ([7eafd46](https://github.com/BlockoutGames/playthrough/commit/7eafd4630f1de7e4e1751bdf7f76f076e1af1e3e))
+
+
+### Miscellaneous
+
+* **runtime:** drop the Wally package ([#18](https://github.com/BlockoutGames/playthrough/issues/18)) ([510f28b](https://github.com/BlockoutGames/playthrough/commit/510f28bdf38090e7467153a69cd0199a246dd48c))
+
 ## [0.1.1] - 2026-12-13
 
 The first release on every channel. 0.1.0 reached only GitHub Releases (and so Rokit): its
