@@ -121,6 +121,8 @@ return Playthrough.spec(function()
 			expect(remotes).toMatch('name = "ReplicatedStorage.Remotes.Buy", class = "RemoteEvent"')
 			expect(remotes).toMatch('name = "shop.get", class = "RemoteFunction"')
 			expect(remotes).toMatch("failOnErrors = true")
+			expect(remotes).toMatch("clients = 2") -- the other player is a hostile value
+			expect(remotes).toMatch("player:fuzzServer%(remote%.name%)")
 			local interface = files["tests/e2e/generated/interface/Interface.e2e.luau"]
 			expect(interface).toMatch('getByTestId%("open%-shop"%)')
 			expect(interface).toMatch('getByName%("Buy"%):nth%(2%)')
