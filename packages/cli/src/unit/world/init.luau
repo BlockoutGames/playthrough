@@ -195,8 +195,13 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		return value
 	end
 
-	-- Every later require of `path` in this world returns `value`.
-	function self.mock(_: any, path: string, value: any)
+	-- Every later require of `path` in this world, or of a ModuleScript of this world, returns
+	-- `value`: a module the code makes at run time has no file to load.
+	function self.mock(_: any, path: any, value: any)
+		if type(path) ~= "string" then
+			local real = realOf(path, "mock")
+			assert(real:IsA("ModuleScript"), `world:mock takes a path or a ModuleScript, got a {real.ClassName}`)
+		end
 		modules.mock(path, value)
 	end
 

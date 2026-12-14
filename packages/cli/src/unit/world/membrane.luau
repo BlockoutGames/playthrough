@@ -7,10 +7,12 @@
 --   AncestryChanged, Destroying, AttributeChanged, GetAttributeChangedSignal), fired by writes
 --   made through a proxy; callbacks (OnServerInvoke...) kept for world:callback; read-only
 --   properties refused; Destroy as Roblox does it (Parent nil and locked, connections gone, the
---   instance still readable); WaitForChild that waits on a world thread; Roblox's conversions
+--   instance still readable); WaitForChild that waits on a world thread (on the spec's own, the
+--   clock moves until the child comes); Roblox's conversions
 --   where Lune is stricter (a number for a string, an Enum item's name or value for an Enum); a
---   BasePart's Position read and written through its CFrame; a method with no stand-in errors
---   and names world:stub.
+--   BasePart's Position read and written through its CFrame; a text object's ContentText read
+--   from its Text (RichText tags out, line breaks and the five escapes in); a method with no
+--   stand-in errors and names world:stub.
 -- Does not claim physics, rendering, replication or Roblox's thread-safety and security checks.
 
 local roblox: any = require("@lune/roblox")
@@ -48,6 +50,19 @@ local function noStandIn(class: string, member: string): Method
 	return function()
 		error(`{class}:{member} has no stand-in in unit specs: world:stub it, or test this at the integration level`, 2)
 	end
+end
+
+local ESCAPES = { lt = "<", gt = ">", amp = "&", quot = '"', apos = "'" }
+
+-- A text object's Text as the player reads it, as ContentText gives it.
+local function contentText(real: any): string
+	local text = real.Text
+	if not real.RichText then
+		return text
+	end
+	text = string.gsub(text, "<br%s*/?>", "\n")
+	text = string.gsub(text, "<[^>]*>", "")
+	return (string.gsub(text, "&(%a+);", ESCAPES))
 end
 
 -- `value` as Roblox would convert it for a property of type `datatype`, or nil.
@@ -164,6 +179,8 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			return true, over[key]
 		elseif key == "Position" and real:IsA("BasePart") then
 			return true, real.CFrame.Position
+		elseif key == "ContentText" and (real:IsA("TextLabel") or real:IsA("TextButton") or real:IsA("TextBox")) then
+			return true, contentText(real)
 		end
 		return pcall(function()
 			return real[key]
@@ -363,10 +380,12 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			if child then
 				return wrap(child)
 			elseif not scheduler.owns(coroutine.running()) then
-				error(
-					`{name} is not a child of {real:GetFullName()}, and nothing can add it while the spec's own thread waits`,
-					2
-				)
+				local deadline = if timeout then scheduler.now() + timeout else math.huge
+				scheduler.block(`WaitForChild("{name}")`, function()
+					child = real:FindFirstChild(name)
+					return child ~= nil or scheduler.now() >= deadline - 1e-9
+				end)
+				return wrap(child)
 			end
 			local thread = coroutine.running()
 			local timer: thread? = nil

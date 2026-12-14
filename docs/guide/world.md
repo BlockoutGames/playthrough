@@ -26,11 +26,16 @@ expect(player:GetAttribute("Coins")).toBe(90)
 - **Roblox's rules where Lune is looser or stricter.** `Destroy` leaves an instance readable with
   its `Parent` locked and its connections gone; read-only properties refuse writes; a callback
   (`OnServerInvoke`) cannot be read back; `Text = 5` becomes `"5"`; `Material = "Neon"` becomes
-  the Enum item; a part's `Position` moves its `CFrame`.
+  the Enum item; a part's `Position` moves its `CFrame`; a label's `ContentText` is its `Text`
+  as a player reads it (rich text tags out); the game `IsLoaded`, and
+  `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` has Roblox's
+  defaults (unit specs have no physics: stub the `Raycast`).
 - **Time that moves only when you say.** `world:advance(seconds)` runs 60 Hz frames:
   RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the
   `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
-  `time` and `DateTime.now` read the world's clock.
+  `time` and `DateTime.now` read the world's clock. A wait on the spec's own thread
+  (`task.wait`, a signal's `Wait`, `WaitForChild`, `InvokeServer`) moves the clock until it is
+  answered, so a spec can call code that waits.
 - **A short list of services**, each in its own file under
   [`packages/cli/src/unit/world/builtins`](../../packages/cli/src/unit/world/builtins) with what it
   keeps and what it does not claim: Players (join, leave, spawn, `PlayerAdded`, `LocalPlayer`,
@@ -68,7 +73,7 @@ it at the integration level.
 | `world.game`, `world.Instance` | The world's `game` and `Instance.new`. |
 | `world.player` | The client's own player (client side only). |
 | `world:require(path)` | A project file run in this world, with `script` and `game` from its tree; instrumented with `--coverage`. |
-| `world:mock(path, value)` | Every later require of that file in this world gets `value`. |
+| `world:mock(path, value)` | Every later require of that file in this world gets `value`. A ModuleScript of the world in place of `path` stands in for a module the code makes at run time, which has no file. |
 | `world:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance, and the built-in as `(instance, ...)` for an `fn` that acts and then lets the engine answer. Without `fn`, a spy on the built-in. |
 | `world:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... |
 | `world:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |

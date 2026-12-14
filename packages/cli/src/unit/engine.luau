@@ -1,7 +1,7 @@
 --!strict
 -- Roblox's datatypes for the modules unit specs load in Lune: Lune's own (@lune/roblox), so
 -- Vector3, Vector2, CFrame, Color3, UDim, UDim2, Enum, Instance.new and the rest behave and print
--- as Roblox's do (`typeof` already knows them), and TweenInfo, which Lune lacks.
+-- as Roblox's do (`typeof` already knows them), and TweenInfo and RaycastParams, which Lune lacks.
 
 local roblox: any = require("@lune/roblox") -- its typedefs leave the datatypes out
 
@@ -54,9 +54,27 @@ local TweenInfo = table.freeze({
 	end,
 })
 
+-- Roblox's RaycastParams, which Lune lacks: its fields with Roblox's defaults, for code that
+-- builds one for a Raycast (which a spec stubs: unit specs have no physics).
+local raycastParams: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local RaycastParams = table.freeze({
+	new = function(): any
+		local params = {
+			FilterDescendantsInstances = {},
+			FilterType = roblox.Enum.RaycastFilterType.Exclude,
+			IgnoreWater = false,
+			CollisionGroup = "Default",
+			RespectCanCollide = false,
+			BruteForceAllSlow = false,
+		}
+		raycastParams[params] = true
+		return params
+	end,
+})
+
 -- The datatype name of a value Lune's typeof does not know ("TweenInfo"), or nil.
 function engine.typeof(value: any): string?
-	return if tweenInfos[value] then "TweenInfo" else nil
+	return if tweenInfos[value] then "TweenInfo" elseif raycastParams[value] then "RaycastParams" else nil
 end
 
 -- Every datatype and Enum, by its global name.
@@ -68,5 +86,9 @@ for name, value in roblox do
 end
 engine.globals.CFrame = CFrame
 engine.globals.TweenInfo = TweenInfo
+engine.globals.RaycastParams = RaycastParams
+engine.globals.typeof = function(value: any): string
+	return engine.typeof(value) or typeof(value)
+end
 
 return engine

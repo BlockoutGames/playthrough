@@ -45,8 +45,9 @@ export type Options = {
 export type Loader = {
 	-- Loads a file by its path from the project root; `extra` adds globals for that file alone.
 	require: (path: string, extra: { [string]: any }?) -> any,
-	-- Makes every later require of a file (a path with or without its extension) return `value`.
-	mock: (path: string, value: any) -> (),
+	-- Makes every later require of a file (a path with or without its extension), or of a
+	-- ModuleScript instance, return `value`.
+	mock: (path: any, value: any) -> (),
 	loaded: () -> number, -- modules loaded so far
 }
 
@@ -81,6 +82,8 @@ end
 function loader.new(options: Options): Loader
 	local runtimeRoot = collapse(options.runtime)
 	local cache: { [string]: { value: any } } = {}
+	-- Held strongly: the instance stays the same value for as long as the loader lives.
+	local instanceMocks: { [any]: { value: any } } = {}
 	local loading: { [string]: boolean } = {}
 	local shared = options.globals or {}
 	local timers: any = nil -- the Timers module, once a module outside the runtime needs it
@@ -183,7 +186,9 @@ function loader.new(options: Options): Loader
 		return function(path: any): any
 			local tree = options.tree
 			if type(path) ~= "string" then
-				if tree and tree.nameOf(path) == "JestGlobals" and options.jest then
+				if instanceMocks[path] then
+					return instanceMocks[path].value
+				elseif tree and tree.nameOf(path) == "JestGlobals" and options.jest then
 					return options.jest()
 				elseif tree and tree.nameOf(path) == "TestEZ" and options.testEZ then
 					return options.testEZ()
@@ -309,7 +314,11 @@ function loader.new(options: Options): Loader
 			local file, source = resolve(path)
 			return load(file, source, extra)
 		end,
-		mock = function(path: string, value: any)
+		mock = function(path: any, value: any)
+			if type(path) ~= "string" then
+				instanceMocks[path] = { value = value }
+				return
+			end
 			local file = resolve(path)
 			cache[file] = { value = value }
 		end,

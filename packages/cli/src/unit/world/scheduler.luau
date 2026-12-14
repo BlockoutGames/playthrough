@@ -6,7 +6,8 @@
 --
 -- Keeps: task.spawn, defer, delay, wait, cancel (synchronize and desynchronize do nothing),
 -- threads resumed in time order, at least one frame per wait. A wait on a thread the world did
--- not start (the spec's own) advances the clock instead of yielding. An error in a world thread
+-- not start (the spec's own) advances the clock instead of yielding, as `block` does for a signal's
+-- Wait and WaitForChild there. An error in a world thread
 -- is kept and raised by the world call that ran it (see `raise`). Does not claim Roblox's frame
 -- budget, throttling or parallel Luau.
 
@@ -16,6 +17,8 @@ local FRAME = 1 / 60
 local UPTIME = 1000
 -- Deferred work run by one flush before it gives up: work that defers itself forever.
 local LIMIT = 100000
+-- World seconds a wait on the spec's own thread moves the clock before it gives up.
+local BLOCK_LIMIT = 600
 
 type Timer = { at: number, order: number, thread: thread, args: { n: number, [number]: any }, since: number? }
 
@@ -29,6 +32,8 @@ export type Scheduler = {
 	resume: (thread: thread, ...any) -> (),
 	owns: (thread: thread) -> boolean,
 	suspend: (what: string) -> ...any, -- yields a world thread until something resumes it
+	-- On the spec's own thread: moves the clock a frame at a time until `ready()`.
+	block: (what: string, ready: () -> boolean) -> (),
 	advance: (seconds: number) -> (),
 	flush: () -> (),
 	raise: () -> (),
@@ -196,6 +201,16 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 			end
 			suspended[running] = what
 			return coroutine.yield()
+		end,
+		block = function(what: string, ready: () -> boolean)
+			local waited = 0
+			while not ready() do
+				if waited >= BLOCK_LIMIT then
+					error(`{what} waited {BLOCK_LIMIT} seconds on the spec's own thread and nothing came`, 3)
+				end
+				self.advance(FRAME)
+				waited += FRAME
+			end
 		end,
 		advance = function(seconds: number)
 			assert(type(seconds) == "number" and seconds >= 0, "advance(seconds): seconds must be 0 or more")

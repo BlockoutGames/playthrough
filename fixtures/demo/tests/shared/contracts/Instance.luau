@@ -155,4 +155,33 @@ return function(test: any, expect: any, engine: () -> Engine)
 		end).toThrow("OnServerInvoke is a callback member of RemoteFunction")
 		folder:Destroy()
 	end)
+
+	test("Instance: ContentText is the Text a player reads", function()
+		local e = engine()
+		local label = e.Instance.new("TextLabel")
+		label.Text = "<b>Coins</b> &lt;5&gt;<br/>left"
+		expect(label.ContentText).toBe("<b>Coins</b> &lt;5&gt;<br/>left")
+		label.RichText = true
+		expect(label.ContentText).toBe("Coins <5>\nleft")
+	end)
+
+	test("Instance: the game is loaded, and the server's clock is Unix time that moves on", function()
+		local e = engine()
+		expect(e.game:IsLoaded()).toBe(true)
+		local workspace = e.game:GetService("Workspace")
+		local before = workspace:GetServerTimeNow()
+		expect(math.abs(before - os.time())).toBeLessThan(5)
+		e.advance(0.5)
+		expect(workspace:GetServerTimeNow() - before).toBeGreaterThanOrEqual(0.4)
+	end)
+
+	test("RaycastParams: a new one has Roblox's defaults", function()
+		local params = RaycastParams.new()
+		expect(typeof(params)).toBe("RaycastParams")
+		expect(params.FilterType).toBe(Enum.RaycastFilterType.Exclude)
+		expect(#params.FilterDescendantsInstances).toBe(0)
+		expect(params.IgnoreWater).toBe(false)
+		expect(params.CollisionGroup).toBe("Default")
+		expect(params.RespectCanCollide).toBe(false)
+	end)
 end
