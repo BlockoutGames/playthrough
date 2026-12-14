@@ -93,6 +93,7 @@ export default defineConfig({
 				items: [
 					{ text: "Getting started", link: "/guide/getting-started" },
 					{ text: "Test levels", link: "/guide/levels" },
+					{ text: "Unit worlds", link: "/guide/world" },
 					{ text: "Writing tests", link: "/guide/writing-tests" },
 					{ text: "Generating tests", link: "/guide/generating-tests" },
 					{ text: "Packages", link: "/guide/packages" },

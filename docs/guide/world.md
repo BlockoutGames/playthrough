@@ -1,0 +1,136 @@
+# Unit specs with a world
+
+`Playthrough.world()` runs your game's own modules in Lune, against a small Roblox engine. A world
+is one side of the game: a server, or a client with its `LocalPlayer`. It has its own `game`
+built from your Rojo sourcemap, its own module cache, its own clock. Unit specs only: at the
+integration and end-to-end levels the engine is real, and `world()` errors there.
+
+```luau
+local world = Playthrough.world()                       -- a server
+local Shop = world:require("src/server/Services/Shop.luau")
+local player = world:join(7)
+Shop.buy(player, "sword")
+expect(player:GetAttribute("Coins")).toBe(90)
+```
+
+## What it gives
+
+- **Real instances.** Every `Instance` is one of Lune's (`@lune/roblox`), so class names,
+  properties, defaults, attributes, tags, `Clone` and `FindFirstChild` are Roblox's own. Code
+  holds a stand-in that forwards to it; `typeof` says `"Instance"`.
+- **Every event, by Roblox's reflection.** `Changed`, `GetPropertyChangedSignal`,
+  `ChildAdded`/`ChildRemoved`, `DescendantAdded`/`DescendantRemoving`, `AncestryChanged`,
+  `Destroying`, `AttributeChanged` and `GetAttributeChangedSignal` fire when code writes through
+  them. They run at once or deferred, as your place's `Workspace.SignalBehavior` says (deferred
+  when it says nothing, as on Roblox); `world({ signals = "immediate" })` overrides it.
+- **Roblox's rules where Lune is looser or stricter.** `Destroy` leaves an instance readable with
+  its `Parent` locked and its connections gone; read-only properties refuse writes; a callback
+  (`OnServerInvoke`) cannot be read back; `Text = 5` becomes `"5"`; `Material = "Neon"` becomes
+  the Enum item; a part's `Position` moves its `CFrame`.
+- **Time that moves only when you say.** `world:advance(seconds)` runs 60 Hz frames:
+  RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the
+  `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
+  `time` and `DateTime.now` read the world's clock.
+- **A short list of services**, each in its own file under
+  [`packages/cli/src/unit/world/builtins`](../../packages/cli/src/unit/world/builtins) with what it
+  keeps and what it does not claim: Players (join, leave, spawn, `PlayerAdded`, `LocalPlayer`,
+  `PlayerGui`, `Kick`), RunService, remotes and bindables inside one world, HttpService's JSON
+  and GUIDs, CollectionService's tags, TweenService (goals set after the tween's time,
+  `Completed`), DataStoreService (the in-memory stores integration specs get) and
+  `BindToClose`.
+
+## What it refuses
+
+Any engine method with no stand-in errors when called:
+
+```text
+Humanoid:MoveTo has no stand-in in unit specs: world:stub it, or test this at the integration level
+```
+
+A property the engine owns and Lune has no value for (`Humanoid.Health`, `AbsoluteSize`,
+`Player.UserId`) errors until the spec gives it one with `world:set`. A world has no physics,
+rendering, replication, pathfinding, sound or web services: stub what your module calls, or test
+it at the integration level.
+
+## The API
+
+| Call | Does |
+| ---- | ---- |
+| `Playthrough.world(options?)` | A new world. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`. |
+| `world.game`, `world.Instance` | The world's `game` and `Instance.new`. |
+| `world.player` | The client's own player (client side only). |
+| `world:require(path)` | A project file run in this world, with `script` and `game` from its tree; instrumented with `--coverage`. |
+| `world:mock(path, value)` | Every later require of that file in this world gets `value`. |
+| `world:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance. Without `fn`, a spy on the built-in. |
+| `world:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... |
+| `world:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
+| `world:set(instance, property, value)` | Sets a value the engine owns, firing its change events. |
+| `world:join(userId?)`, `world:leave(player)`, `world:spawn(player)` | Players come and go; `spawn` gives a character and returns it. |
+| `world:advance(seconds)` | Moves the clock on in 60 Hz frames. `advance(0)` runs what is deferred. |
+| `world:close()` | Every player leaves, then `BindToClose` runs. |
+| `world:stats()` | `{ connections, threads, timers, instances, requires }`: what is still live, for leak checks. |
+
+An error in code the world runs (an event handler, a delayed thread) fails the world call that
+ran it, so it fails the test.
+
+## Examples
+
+A lamp a `ProximityPrompt` toggles, which turns itself off 10 seconds later
+([`fixtures/world`](../../fixtures/world/src/server/Lamp.luau)):
+
+```luau
+prompt.Triggered:Connect(function(player: Player)
+	part:SetAttribute("On", not part:GetAttribute("On"))
+	part:SetAttribute("By", player.UserId)
+end)
+part:GetAttributeChangedSignal("On"):Connect(function()
+	task.delay(10, function()
+		part:SetAttribute("On", false)
+	end)
+end)
+```
+
+Only the engine fires `Triggered`, so the spec does, and moves the clock:
+
+```luau
+test("a prompt turns the lamp on for 10 seconds", function()
+	local world = Playthrough.world()
+	local lamp = world:require("src/server/Lamp.luau").build()
+	local player = world:join(42)
+
+	world:fire(lamp:FindFirstChildOfClass("ProximityPrompt"), "Triggered", player)
+	expect(lamp:GetAttribute("On")).toBe(true)
+	expect(lamp:GetAttribute("By")).toBe(42)
+
+	world:advance(10)
+	expect(lamp:GetAttribute("On")).toBe(false)
+end)
+```
+
+A client controller, its sibling modules mocked, an engine method stubbed and a size the engine
+would measure set by hand:
+
+```luau
+local world = Playthrough.world({ side = "client" })
+local play, playFn = Playthrough.jest.fn()
+world:mock("src/client/Controllers/SoundController.luau", { play = playFn })
+world:stub("GuiService", "GetGuiInset", function()
+	return Vector2.zero, Vector2.zero
+end)
+local Effects = world:require("src/client/Controllers/EffectsController.luau")
+
+local layer = world.Instance.new("Frame")
+world:set(layer, "AbsoluteSize", Vector2.new(800, 600))
+layer.Parent = world.player.PlayerGui
+```
+
+## Held to the real engine
+
+Each promise above is a contract spec in
+[`fixtures/demo/tests/shared/contracts`](../../fixtures/demo/tests/shared/contracts), written
+against `{ game, Instance, advance }`. Playthrough's own unit run holds a world to them
+([`tests/contracts`](../../tests/contracts)); the demo's integration run holds Studio to the same
+checks, with Roblox's `game`, `Instance` and `task.wait`.
+
+The events, methods and callbacks each class has come from Roblox's API dump: `lune run api`
+regenerates `packages/cli/src/unit/world/api.luau` from the Studio build of the day.

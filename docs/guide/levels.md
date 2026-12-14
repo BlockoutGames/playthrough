@@ -70,8 +70,8 @@ Two other kinds of file live in the level folders:
 
 ### Why a folder per level
 
-- **Each level runs in a different place.** Unit specs run in Lune and must not touch the
-  engine; integration specs need a server; end-to-end specs need players. A folder says which,
+- **Each level runs in a different place.** Unit specs run in Lune, with at most a small
+  [world](world.md) for an engine; integration specs need a server; end-to-end specs need players. A folder says which,
   before anyone opens the file.
 - **CI splits by level.** `playthrough test --unit` on every push and the Studio levels on a
   runner with Studio: one flag each, no globs to keep in step.
