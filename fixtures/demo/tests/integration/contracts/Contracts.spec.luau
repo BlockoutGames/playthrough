@@ -1,6 +1,7 @@
 --!strict
 -- The stand-ins' contracts on the real engine: the checks a unit-spec world is held to
--- (Playthrough's tests/contracts), here with Roblox's own game, Instance and task.wait.
+-- (Playthrough's tests/contracts), here with Roblox's own game, Instance and task.wait, and the
+-- session's DataStores.
 local Playthrough = require("../../../DevPackages/Playthrough")
 
 return Playthrough.spec(function()
@@ -8,6 +9,7 @@ return Playthrough.spec(function()
 		return {
 			game = game,
 			Instance = Instance,
+			dataStores = Playthrough.dataStores(),
 			advance = function(seconds: number)
 				task.wait(seconds)
 			end,
@@ -17,6 +19,7 @@ return Playthrough.spec(function()
 		{
 			require("../../shared/contracts/Instance"),
 			require("../../shared/contracts/Services"),
+			require("../../shared/contracts/Saves"),
 		} :: { any }
 	do
 		contract(Playthrough.test, Playthrough.expect, engine)

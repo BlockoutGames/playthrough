@@ -11,6 +11,7 @@ return Playthrough.spec(function()
 		return {
 			game = world.game,
 			Instance = world.Instance,
+			dataStores = world:dataStores(),
 			advance = function(seconds: number)
 				world:advance(seconds)
 			end,
@@ -30,6 +31,7 @@ return Playthrough.spec(function()
 			require("../../fixtures/demo/tests/shared/contracts/Instance"),
 			require("../../fixtures/demo/tests/shared/contracts/Services"),
 			require("../../fixtures/demo/tests/shared/contracts/Players"),
+			require("../../fixtures/demo/tests/shared/contracts/Saves"),
 		} :: { any }
 	do
 		contract(Playthrough.test, Playthrough.expect, engine)
