@@ -89,20 +89,23 @@ return Playthrough.spec(function()
 		-- A suffix wins over the folder.
 		expect(discover.claims("tests/unit/Saves.integration.luau", roots)).toEqual({ "integration" })
 		expect(discover.claims("tests/shared/helpers.luau", roots)).toEqual({})
-		-- Globs, and overlapping folders, which the run refuses.
-		local overlapping = { unit = "tests", integration = "tests/integration", e2e = "**/*.flow.spec.luau" }
-		expect(discover.claims("tests/integration/A.spec.luau", overlapping)).toEqual({ "unit", "integration" })
-		expect(discover.claims("src/Buy.flow.spec.luau", overlapping)).toEqual({ "e2e" })
+		-- A folder inside another level's goes to its own level; an overlapping glob, which the run
+		-- refuses, claims beside the folder.
+		local nested = { unit = "tests", integration = "tests/integration", e2e = "**/*.flow.spec.luau" }
+		expect(discover.claims("tests/integration/A.spec.luau", nested)).toEqual({ "integration" })
+		expect(discover.claims("tests/shop/A.spec.luau", nested)).toEqual({ "unit" })
+		expect(discover.claims("tests/Buy.flow.spec.luau", nested)).toEqual({ "unit", "e2e" })
+		expect(discover.claims("src/Buy.flow.spec.luau", nested)).toEqual({ "e2e" })
 	end)
 
 	test("a spec claimed by two levels is an error naming both", function()
 		local settings = config.defaults()
 		settings.unit.specs = "tests"
-		settings.integration.specs = "tests/cli/levels"
+		settings.integration.specs = "tests/cli/levels/*.spec.luau"
 		expect(function()
 			common.specs(settings, common.UNIT)
 		end).toThrow(
-			"tests/cli/levels/integration.spec.luau is claimed by two levels, unit (tests) and integration (tests/cli/levels)"
+			"tests/cli/levels/integration.spec.luau is claimed by two levels, unit (tests) and integration (tests/cli/levels/*.spec.luau)"
 		)
 	end)
 end)

@@ -50,8 +50,10 @@ A file belongs to a level in one of two ways:
 - **By folder.** `*.spec.luau` and `*.test.luau` (and Jest-Lua's `.lua`) belong to the level whose
   `specs` holds them. `specs` is a folder or a glob (`"src/**/*.spec.luau"`).
 
-A file two levels claim (`[unit] specs = "tests"` holds `tests/integration/Saves.spec.luau` too)
-is an error that names both levels: move the file, give it a level suffix, or narrow a `specs`.
+A level folder inside another level's takes its own files: with `[unit] specs = "tests"` and
+`[integration] specs = "tests/integration"`, `tests/integration/Saves.spec.luau` is an integration
+spec and the rest of `tests` is unit. A file that a glob and a folder both claim is an error that
+names both levels: move the file, give it a level suffix, or narrow a `specs`.
 Hidden folders, `node_modules`, Wally's `Packages`, `DevPackages` and `ServerPackages`, and
 folders with their own `playthrough.toml` (another project) are not searched.
 
