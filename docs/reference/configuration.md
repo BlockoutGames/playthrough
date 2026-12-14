@@ -11,8 +11,8 @@ Playthrough reads its settings from three places, each above the one before:
 3. **Command-line flags**, such as `--workers 2` or `--report out`, for one run.
 
 `playthrough config` prints every setting as the project resolves it, and where each one came
-from. `playthrough init` writes a `playthrough.toml` with every setting at its default, commented
-out, under a line that says what it does. The VS Code extension checks the file as you type and
+from. `playthrough init` writes a `playthrough.toml` that sets nothing: add only what the project
+changes. The VS Code extension checks the file as you type and
 completes setting names.
 
 ## An example
