@@ -150,11 +150,11 @@ return Playthrough.spec(function()
 	test("a spec claimed by two levels is an error naming both", function()
 		local settings = config.defaults()
 		settings.unit.specs = "tests"
-		settings.integration.specs = "tests/cli/levels/*.spec.luau"
+		settings.integration.specs = "tests/cli/levels/integration.*.luau"
 		expect(function()
 			common.specs(settings, common.UNIT)
 		end).toThrow(
-			"tests/cli/levels/integration.spec.luau is claimed by two levels, unit (tests) and integration (tests/cli/levels/*.spec.luau)"
+			"tests/cli/levels/integration.spec.luau is claimed by two levels, unit (tests) and integration (tests/cli/levels/integration.*.luau)"
 		)
 	end)
 end)
