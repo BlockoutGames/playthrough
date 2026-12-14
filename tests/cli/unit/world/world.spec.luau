@@ -235,6 +235,60 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	describe("MarketplaceService", function()
+		test(
+			"purchase calls ProcessReceipt with Roblox's receipt, and offers it again on rejoin until granted",
+			function()
+				local w = Playthrough.world()
+				local market = w.game:GetService("MarketplaceService")
+				local receipts: { any } = {}
+				local answers: { any } = {
+					"fail",
+					Enum.ProductPurchaseDecision.NotProcessedYet,
+					Enum.ProductPurchaseDecision.PurchaseGranted,
+				}
+				market.ProcessReceipt = function(receipt)
+					table.insert(receipts, receipt)
+					local answer = table.remove(answers, 1)
+					if answer == "fail" then
+						error("store down", 0)
+					end
+					return answer
+				end
+				local player = w:join(7)
+				expect(w:purchase(player, 99)).toBe(Enum.ProductPurchaseDecision.NotProcessedYet)
+				expect(receipts[1].PlayerId).toBe(7)
+				expect(receipts[1].ProductId).toBe(99)
+				expect(receipts[1].CurrencyType).toBe(Enum.CurrencyType.Robux)
+				expect(w:output()).toEqual({ { kind = "error", text = "store down" } })
+				w:leave(player)
+				w:join(7)
+				w:leave(w.game:GetService("Players"):GetPlayerByUserId(7))
+				w:join(7)
+				expect(#receipts).toBe(3)
+				expect(receipts[3].PurchaseId).toBe(receipts[1].PurchaseId)
+				w:leave(w.game:GetService("Players"):GetPlayerByUserId(7))
+				w:join(7)
+				expect(#receipts).toBe(3)
+			end
+		)
+
+		test("prompts do nothing for a stub to spy on, and their Finished events fire when the spec says", function()
+			local w = Playthrough.world()
+			local market = w.game:GetService("MarketplaceService")
+			local prompt = w:stub("MarketplaceService", "PromptProductPurchase")
+			local finished: { any } = {}
+			market.PromptProductPurchaseFinished:Connect(function(userId, productId, bought)
+				table.insert(finished, { userId, productId, bought })
+			end)
+			local player = w:join(7)
+			market:PromptProductPurchase(player, 99)
+			expect(prompt).toHaveBeenCalledWith(market, player, 99)
+			w:fire(market, "PromptProductPurchaseFinished", 7, 99, true)
+			expect(finished).toEqual({ { 7, 99, true } :: { any } })
+		end)
+	end)
+
 	describe("server side", function()
 		test("keeps saves in its own DataStores, and close runs BindToClose after the players leave", function()
 			local w = Playthrough.world()

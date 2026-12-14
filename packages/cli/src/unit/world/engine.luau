@@ -29,6 +29,7 @@ export type Engine = {
 	-- client's Player in the server world.
 	link: { server: Peer?, clients: { Peer } },
 	closing: { () -> () }, -- run by world:close
+	output: { { kind: string, text: string } }, -- what the world's code printed, for world:output
 	service: (name: string) -> any, -- a service's proxy
 	builtin: (class: string, methods: { [string]: Membrane.Method }) -> (),
 }
@@ -60,6 +61,7 @@ function engine.new(root: instances.Node, side: Side, behavior: string?, cloud: 
 		frames = {},
 		link = { clients = {} },
 		closing = {},
+		output = {},
 		service = function(name: string): any
 			return membrane.wrap(game:GetService(name))
 		end,

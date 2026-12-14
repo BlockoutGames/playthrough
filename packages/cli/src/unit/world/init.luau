@@ -86,6 +86,7 @@ function world.new(context: Context, given: Options?, Mock: any): any
 			require("@self/builtins/DataStoreService"),
 			require("@self/builtins/MessagingService"),
 			require("@self/builtins/MemoryStoreService"),
+			require("@self/builtins/MarketplaceService"),
 		} :: { (Engine.Engine) -> any }
 	do
 		for name, value in install(engine) or {} do
@@ -115,15 +116,13 @@ function world.new(context: Context, given: Options?, Mock: any): any
 
 	local tree = engine.tree
 	local game = membrane.wrap(engine.game)
-	-- What the world's code printed and warned, in order, for world:output.
-	local output: { { kind: string, text: string } } = {}
 	local function writer(kind: string): (...any) -> ()
 		return function(...: any)
 			local parts = table.pack(...)
 			for index = 1, parts.n do
 				parts[index] = tostring(parts[index])
 			end
-			table.insert(output, { kind = kind, text = table.concat(parts :: any, " ", 1, parts.n) })
+			table.insert(engine.output, { kind = kind, text = table.concat(parts :: any, " ", 1, parts.n) })
 		end
 	end
 	local modules = loader.new({
@@ -249,6 +248,7 @@ function world.new(context: Context, given: Options?, Mock: any): any
 
 	function self.join(_: any, userId: number?): any
 		local player = api.join(userId)
+		api.rejoined(player)
 		finish()
 		return player
 	end
@@ -295,9 +295,18 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		finish()
 	end
 
-	-- What the world's code printed and warned, each as { kind = "print" | "warn", text }.
+	-- What the world's code printed and warned, and the errors the engine logged, each as
+	-- { kind = "print" | "warn" | "error", text }.
 	function self.output(_: any): { { kind: string, text: string } }
-		return table.clone(output)
+		return table.clone(engine.output)
+	end
+
+	-- A player buys a developer product: ProcessReceipt runs with Roblox's receipt. Returns its
+	-- decision, or nil while it is still running.
+	function self.purchase(_: any, player: any, productId: number): any
+		local decision = api.purchase(player, productId)
+		finish()
+		return decision
 	end
 
 	-- The cloud's DataStores, with their levers (fail, budget, requests).
@@ -325,6 +334,7 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		if host then
 			engine.link.server = { engine = host.engine, player = there }
 			table.insert(host.engine.link.clients, { engine = engine, player = there })
+			host.api.rejoined(there)
 		end
 		finish()
 	end
