@@ -12,9 +12,11 @@ local serde = require("@lune/serde")
 
 local OUT = "packages/cli/src/unit/world/api.luau"
 
-local version = net.request("https://setup.rbxcdn.com/versionQTStudio")
-assert(version.ok, `could not read Studio's version: {version.statusCode}`)
-local dump = net.request(`https://setup.rbxcdn.com/{version.body}-API-Dump.json`)
+-- The live Studio build (setup.rbxcdn.com/versionQTStudio lags behind it).
+local client = net.request("https://clientsettings.roblox.com/v2/client-version/WindowsStudio64")
+assert(client.ok, `could not read Studio's version: {client.statusCode}`)
+local version = (serde.decode("json", client.body) :: any).clientVersionUpload :: string
+local dump = net.request(`https://setup.rbxcdn.com/{version}-API-Dump.json`)
 assert(dump.ok, `could not download the API dump: {dump.statusCode}`)
 
 type Member = { MemberType: string, Name: string, Tags: { string }?, Security: any? }
@@ -64,7 +66,7 @@ fs.writeFile(
 		"-- Name:Superclass:events:methods:callbacks:readOnly properties (reflection.luau reads it).",
 		"",
 		"return {",
-		`\tversion = {string.format("%q", version.body)},`,
+		`\tversion = {string.format("%q", version)},`,
 		"\tclasses = [[",
 		table.concat(lines, "\n"),
 		"]],",
@@ -72,4 +74,4 @@ fs.writeFile(
 		"",
 	}, "\n")
 )
-print(`wrote {OUT}: {#lines} classes from {version.body}`)
+print(`wrote {OUT}: {#lines} classes from {version}`)
