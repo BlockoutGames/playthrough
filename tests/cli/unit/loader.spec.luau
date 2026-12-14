@@ -109,4 +109,20 @@ return Playthrough.spec(function()
 		make()
 		expect(modules.require(`{ROOT}/src/Other.luau`).name).toBe("replaced")
 	end)
+
+	test("hands a spec the replaced source to load itself, or the file's", function()
+		local globals = {}
+		loader.new({
+			runtime = "DevPackages/Playthrough",
+			replace = { [`{ROOT}/src/Other.luau`] = "return 1" },
+			globals = globals,
+		})
+		make()
+		local read = globals.__PT_SOURCE
+		expect(read(`{ROOT}/src/Other.luau`)).toBe("return 1")
+		expect(read(`{ROOT}/src/./Counter.luau`)).toBe(fs.readFile(`{ROOT}/src/Counter.luau`))
+		expect(function()
+			read(`{ROOT}/src/Missing.luau`)
+		end).toThrow("no file at")
+	end)
 end)

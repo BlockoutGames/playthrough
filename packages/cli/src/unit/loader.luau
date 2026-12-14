@@ -22,6 +22,7 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local serde = require("@lune/serde")
 local task = require("@lune/task")
+local Protocol = require("../../../runtime/src/Shared/Protocol")
 local engine = require("./engine")
 local instances = require("./instances")
 local paths = require("../util/paths")
@@ -267,6 +268,17 @@ function loader.new(options: Options): Loader
 		end
 		cache[file] = { value = value }
 		return value
+	end
+
+	-- Playthrough.source: for a spec that loads source itself (its own stand-ins for the engine),
+	-- so that source is counted too when coverage is measured.
+	shared[Protocol.SOURCE_GLOBAL] = function(path: string): string
+		local file = collapse(path)
+		local source = (options.replace and options.replace[file]) or read(file)
+		if not source then
+			error(`no file at {file}`, 2)
+		end
+		return source
 	end
 
 	return {

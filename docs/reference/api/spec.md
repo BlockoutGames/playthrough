@@ -12,6 +12,7 @@ Declaring a spec and its tests: options, `test`, `describe`, fixtures, fake time
 | `Playthrough.expect`                     | Assertions (below).                                                   |
 | `Playthrough.jest`                       | `fn`, `spyOn` and the other mock helpers ([Mocks](expect.md#mocks)); Jest-Lua specs get it as the global `jest`. |
 | `Playthrough.timers`                     | Fake timers for unit specs ([Fake timers](#fake-timers)).             |
+| `Playthrough.source(path)`               | A file's text for a unit spec that loads it itself with its own stand-ins; with `--coverage` it is the instrumented copy, counted when the chunk's environment has the spec's `_G`. Unit specs only. |
 | `Playthrough.dataStores()`               | The session's in-memory DataStoreService on the server ([Saves](remotes.md#saves)). |
 | `Playthrough.clientFunction(name, fn)`   | Declares code a test can run on one client with `client:call`. Call it at the top level of the spec module; `name` is unique across the session. |
 | `Playthrough.version`                    | The runtime's version, such as `"0.1.0"`.                             |

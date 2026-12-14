@@ -112,6 +112,8 @@ export type FileResult = {
 
 -- Coverage: instrumented code counts its statements' lines in _G[COVERAGE_GLOBAL][file][line].
 Protocol.COVERAGE_GLOBAL = "__PT_COV"
+-- A unit run's source reader: _G[SOURCE_GLOBAL](path) is the file's text, instrumented when measured.
+Protocol.SOURCE_GLOBAL = "__PT_SOURCE"
 
 export type Hits = { [number]: number } -- line -> times run; -k -> calls of function k
 export type Coverage = { [string]: Hits } -- file -> hits

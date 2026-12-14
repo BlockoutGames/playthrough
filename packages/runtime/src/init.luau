@@ -19,6 +19,7 @@
 local Expect = require("@self/Shared/Assertions/Expect")
 local Mock = require("@self/Shared/Doubles/Mock")
 local Property = require("@self/Shared/Property")
+local Protocol = require("@self/Shared/Protocol")
 local Spec = require("@self/Shared/Spec/Spec")
 local Timers = require("@self/Shared/Doubles/Timers")
 
@@ -85,6 +86,16 @@ Playthrough.timers = {
 	pending = Timers.pending,
 	setSystemTime = Timers.setSystemTime,
 }
+
+-- A file's source for a unit spec that loads it with its own stand-ins (luau.load with its own
+-- environment); with --coverage it is the instrumented copy. Give the chunk this `_G` so its
+-- counts land in the run's coverage. Unit specs only.
+function Playthrough.source(path: string): string
+	-- selene: allow(global_usage) -- the unit loader puts the reader in the run's shared _G
+	local read = (_G :: any)[Protocol.SOURCE_GLOBAL]
+	assert(read, "Playthrough.source works in unit specs only")
+	return read(path)
+end
 
 -- Jest-Lua's globals on Playthrough's runner. An integration test place puts a JestGlobals module
 -- returning this where Jest-Lua's would be, so Jest-Lua specs run unchanged.
