@@ -6,14 +6,16 @@
 --   local mock, fn = Mock.fn()        -- `mock` is callable; `fn` is a plain function for APIs
 --   mock.mockReturnValue(3)           -- that refuse callable tables. Both record the same calls.
 --   fn("a")
---   mock.mock.calls                   -- { { "a" } }
+--   mock.mock.calls                   -- { { "a" } }; each call's `n` is its argument count,
+--                                     -- trailing nils included (unseen by equality)
 --
 -- Methods work with a dot or a colon, as in Jest-Lua. Pure: Lune runs it.
 
 local Mock = {}
 
 export type Result = { type: "return" | "throw", value: any }
-export type Record = { calls: { { any } }, results: { Result }, lastCall: { any }? }
+export type Call = { [number]: any, n: number }
+export type Record = { calls: { Call }, results: { Result }, lastCall: Call? }
 
 -- Every mock, by the mock object and by its plain function.
 local registry: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
@@ -36,7 +38,8 @@ function Mock.fn(implementation: ((...any) -> ...any)?): (any, (...any) -> ...an
 
 	local function invoke(...: any): ...any
 		local record: Record = object.mock
-		local args = { ... }
+		-- `n` on the metatable: read as args.n, left out of toEqual and toHaveBeenCalledWith.
+		local args: Call = setmetatable({ ... }, { __index = { n = select("#", ...) } }) :: any
 		table.insert(record.calls, args)
 		record.lastCall = args
 		local use = table.remove(once, 1) or default

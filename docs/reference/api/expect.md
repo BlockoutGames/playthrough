@@ -21,7 +21,9 @@ such as `"a.b"` or `{ "a", "b" }`). Jest's names work too: `toStrictEqual`, `toB
 records into it (for APIs that refuse a callable table); `Playthrough.jest.spyOn(table, key)`
 replaces a function with a mock that calls the original. A mock has `mock.calls`,
 `mock.results`, `mockReturnValue`, `mockReturnValueOnce`, `mockImplementation`,
-`mockImplementationOnce`, `mockClear`, `mockReset` and `mockRestore`.
+`mockImplementationOnce`, `mockClear`, `mockReset` and `mockRestore`. Each call in
+`mock.calls` has its argument count as `n`, so `table.unpack(call, 1, call.n)` keeps trailing
+nils; equality ignores it.
 
 `toHaveBeenCalled()`, `toHaveBeenCalledTimes(n)`, `toHaveBeenCalledWith(...)`,
 `toHaveBeenLastCalledWith(...)`, `toHaveBeenNthCalledWith(n, ...)` check what a mock recorded.
