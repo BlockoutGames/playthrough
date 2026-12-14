@@ -4,6 +4,7 @@
 -- data file; runs of the same kind are merged, and the result is written as a report of its own.
 
 local args = require("../util/args")
+local common = require("../levels/common")
 local coverageReport = require("../coverage/report")
 local config = require("../config/config")
 local document = require("../report/document")
@@ -78,14 +79,8 @@ return {
 			for _, kind in kinds do
 				table.move(byKind[kind], 1, #byKind[kind], #all + 1, all)
 			end
-			local combined = document.combine(all)
-			local result = document.summary(combined)
-			if result then
-				coverageReport.files(result, settings.coverage, folder, combined.startedAt, nil)
-				print(`all levels: {string.format("%.2f", result.percent)}% of lines`)
-				for _, problem in coverageReport.missed(result, settings.coverage) do
-					table.insert(missed, `all levels: {problem}`)
-				end
+			for _, problem in common.combined(settings, folder, all) do
+				table.insert(missed, problem)
 			end
 		end
 		print(`\n  Wrote {index}; open it with playthrough show-report {folder}`)

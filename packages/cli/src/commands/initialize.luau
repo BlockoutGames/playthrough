@@ -1,7 +1,6 @@
 --!strict
--- playthrough init: a playthrough.toml with every setting at its default, an example spec for
--- each level (tests/unit, tests/integration, tests/e2e), a minimal Rojo project when the folder has
--- none, the runtime at the `runtime` path when nothing is there (so specs' requires and editor
+-- playthrough init: a playthrough.toml that sets nothing, an example spec for each level
+-- (tests/unit, tests/integration, tests/e2e), a minimal Rojo project when the folder has none, the runtime at the `runtime` path when nothing is there (so specs' requires and editor
 -- types work without Wally), .playthrough/ (the report and Playthrough's working files) in
 -- .gitignore, and the agent skill in the project's skill folders.
 -- Leaves any file that exists as it is; only a runtime copy init wrote itself is brought up to date.

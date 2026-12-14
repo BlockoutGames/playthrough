@@ -382,7 +382,8 @@ Failed tests do not change its exit code, because each shard's own job reports t
 does: a shard run with `--shard` measures only part of the run and leaves the `[coverage]`
 minimums alone, and `merge-reports` checks them on the merged coverage, exiting 1 when one is not
 met. With `[coverage] combine = true`, the minimums apply to the coverage of every level given
-added together (unit, integration and e2e), and no single run checks them. See [Merging reports](../tools/report.md#shards-merging-reports).
+added together (unit, integration and e2e): a `playthrough test` that runs every level the
+project has checks them too, and a run of fewer levels does not. See [Merging reports](../tools/report.md#shards-merging-reports).
 
 ```bash
 playthrough merge-reports shard-1 shard-2 shard-3 --report merged

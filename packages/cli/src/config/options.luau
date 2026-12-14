@@ -267,7 +267,7 @@ options.SECTIONS = {
 				key = "swap",
 				kind = "list",
 				default = {},
-				description = 'Game files the integration and end-to-end test place builds from a test file instead, as "game file=test file": ["src/shared/Config/Features.luau=tests/studio/Features.luau"] turns systems on for the Studio levels only. A swapped file is left out of their coverage.',
+				description = 'Game files the integration and end-to-end test place builds from a test file instead, as "game file=test file": ["src/shared/Config/Features.luau=tests/studio/Features.luau"] turns systems on for the Studio levels only. A swapped file is left out of their coverage. A `.swap.luau` file in the integration or end-to-end folder does the same with no setting: `tests/integration/Config/Features.swap.luau` stands in for `src/Config/Features.luau`.',
 			},
 		},
 	},
@@ -324,7 +324,7 @@ options.SECTIONS = {
 				key = "combine",
 				kind = "boolean",
 				default = false,
-				description = "Hold the minimums to every level's coverage added together: `playthrough merge-reports` checks them on the unit, integration and e2e reports combined, and a single run does not.",
+				description = "Hold the minimums to every level's coverage added together: a `playthrough test` that runs every level the project has checks them on the levels together, as `playthrough merge-reports` does on the reports it merges; a run of fewer levels does not.",
 			},
 			{
 				key = "expressions",
@@ -742,27 +742,15 @@ function options.toml(value: any): string
 	return tostring(value)
 end
 
--- The playthrough.toml `playthrough init` writes: every setting, commented out at its default,
--- under the line that says what it does.
+-- The playthrough.toml `playthrough init` writes: empty but for where to look, so a project's
+-- file holds only the settings it changes.
 function options.template(): string
-	local lines = {
-		"# Playthrough's settings. Every one is optional: each is shown at its default, commented out.",
-		"# Uncomment and change what you need. `playthrough config` shows what a run will use.",
-		"# Docs: https://github.com/BlockoutGames/playthrough/blob/main/docs/reference/configuration.md",
-	}
-	for _, section in options.SECTIONS do
-		table.insert(lines, "")
-		if section.name ~= "" then
-			table.insert(lines, `# {section.description}`)
-			table.insert(lines, `[{section.name}]`)
-		end
-		for _, field in section.fields do
-			table.insert(lines, `# {field.description}`)
-			local value = if field.default == nil then '""' else options.toml(field.default)
-			table.insert(lines, `# {field.key} = {value}`)
-		end
-	end
-	return table.concat(lines, "\n") .. "\n"
+	return table.concat({
+		"# Playthrough's settings. Every one is optional and the defaults fit the usual layout",
+		"# (tests/unit, tests/integration, tests/e2e): add only what this project changes.",
+		"# `playthrough config` shows every setting and its value; the docs list them all:",
+		"# https://github.com/BlockoutGames/playthrough/blob/main/docs/reference/configuration.md",
+	}, "\n") .. "\n"
 end
 
 -- The docs' table of every setting, between the markers in docs/reference/configuration.md.

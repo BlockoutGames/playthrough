@@ -40,7 +40,7 @@ next: playthrough doctor, then playthrough test
 
 What it writes:
 
-- `playthrough.toml`, with every setting at its default.
+- `playthrough.toml`, which sets nothing: every default fits this layout.
 - One example spec per level, each passing in a fresh project: `tests/unit`, `tests/integration`
   and `tests/e2e` ([Test levels](levels.md) says what goes where).
 - `DevPackages/Playthrough`: the runtime, so `require("../../DevPackages/Playthrough")` in a
