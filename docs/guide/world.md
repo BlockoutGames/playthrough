@@ -34,10 +34,17 @@ expect(player:GetAttribute("Coins")).toBe(90)
 - **A short list of services**, each in its own file under
   [`packages/cli/src/unit/world/builtins`](../../packages/cli/src/unit/world/builtins) with what it
   keeps and what it does not claim: Players (join, leave, spawn, `PlayerAdded`, `LocalPlayer`,
-  `PlayerGui`, `Kick`), RunService, remotes and bindables inside one world, HttpService's JSON
-  and GUIDs, CollectionService's tags, TweenService (goals set after the tween's time,
-  `Completed`), DataStoreService (the in-memory stores integration specs get) and
-  `BindToClose`.
+  `PlayerGui`, `Kick`), RunService, remotes and bindables, HttpService's JSON and GUIDs,
+  CollectionService's tags, TweenService (goals set after the tween's time, `Completed`),
+  DataStoreService (the in-memory stores integration specs get: versions, key info, listing),
+  MessagingService, MemoryStoreService (hash maps, sorted maps, queues), MarketplaceService's
+  receipts and `BindToClose`. The real ProfileStore runs on them.
+- **Several servers and their clients.** Worlds made with one `Playthrough.cloud()` share its
+  clock, DataStores, MessagingService and MemoryStoreService, as the servers of one game do. A
+  client world made with `server = serverWorld` joins that server as a player; its remotes fire
+  the remote at the same path in the other world at the next advance (a world does not
+  replicate, so each makes its own).
+- **What the code printed.** `print` and `warn` go to `world:output()`, not the console.
 
 ## What it refuses
 
@@ -56,18 +63,22 @@ it at the integration level.
 
 | Call | Does |
 | ---- | ---- |
-| `Playthrough.world(options?)` | A new world. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`. |
+| `Playthrough.world(options?)` | A new world. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`; `cloud`: a `Playthrough.cloud()` to share; `server`: the server world a client world joins. |
+| `Playthrough.cloud()` | What several worlds share: one clock (advancing any world runs every world's frames), DataStores, MessagingService, MemoryStoreService. |
 | `world.game`, `world.Instance` | The world's `game` and `Instance.new`. |
 | `world.player` | The client's own player (client side only). |
 | `world:require(path)` | A project file run in this world, with `script` and `game` from its tree; instrumented with `--coverage`. |
 | `world:mock(path, value)` | Every later require of that file in this world gets `value`. |
-| `world:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance. Without `fn`, a spy on the built-in. |
+| `world:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance, and the built-in as `(instance, ...)` for an `fn` that acts and then lets the engine answer. Without `fn`, a spy on the built-in. |
 | `world:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... |
 | `world:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
 | `world:set(instance, property, value)` | Sets a value the engine owns, firing its change events. |
 | `world:join(userId?)`, `world:leave(player)`, `world:spawn(player)` | Players come and go; `spawn` gives a character and returns it. |
 | `world:advance(seconds)` | Moves the clock on in 60 Hz frames. `advance(0)` runs what is deferred. |
-| `world:close()` | Every player leaves, then `BindToClose` runs. |
+| `world:close()` | Every player leaves, `BindToClose` runs and the clock moves until it returns (30 seconds at most), then the world's frames stop. A client world closing leaves its server. |
+| `world:purchase(player, productId)` | `ProcessReceipt` runs with Roblox's receipt; returns its decision. Not granted, the receipt is offered again (same `PurchaseId`) when the player joins again. |
+| `world:dataStores()` | The cloud's DataStoreService, with `fail(method, message?, times?)`, `budget(requestType, n)` and `requests` ([Saves](../reference/api/remotes.md#saves)). |
+| `world:output()` | What the world's code printed and warned, and errors the engine logged: `{ { kind, text } }`. |
 | `world:stats()` | `{ connections, threads, timers, instances, requires }`: what is still live, for leak checks. |
 
 An error in code the world runs (an event handler, a delayed thread) fails the world call that
