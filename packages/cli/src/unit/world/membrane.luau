@@ -24,7 +24,6 @@ export type Method = (self: any, ...any) -> ...any
 
 export type Membrane = {
 	wrap: (value: any) -> any,
-	unwrap: (value: any) -> any,
 	real: (value: any) -> any?, -- the Lune instance behind a proxy, or nil
 	fire: (instance: any, event: string, ...any) -> (),
 	write: (instance: any, property: string, value: any, engine: boolean) -> (),
@@ -105,19 +104,9 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		return value
 	end
 
+	-- No Lune property or method takes a table, so only an instance itself is unwrapped.
 	local function unwrap(value: any): any
-		local real = reals[value]
-		if real then
-			return real
-		elseif type(value) == "table" then
-			local out, changed = {}, false
-			for key, item in value do
-				out[key] = unwrap(item)
-				changed = changed or out[key] ~= item
-			end
-			return if changed then out else value
-		end
-		return value
+		return reals[value] or value
 	end
 
 	local function wrapAll(...: any): ...any
@@ -266,19 +255,13 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 					end)
 				end
 			end
-			local over = owned[real]
-			if ok then
-				if over then
-					over[key] = nil
-				end
-			elseif engine then
-				if over == nil then
-					over = {}
-					owned[real] = over
-				end
-				over[key] = raw
-			else
+			if not ok and not engine then
 				error(problem, 3)
+			elseif not ok then
+				-- An engine value Lune cannot hold: a property newer than its reflection database.
+				local over = owned[real] or {}
+				owned[real] = over
+				over[key] = raw
 			end
 		end
 		local _, new = read(real, key)
@@ -508,7 +491,6 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 
 	self = {
 		wrap = wrap,
-		unwrap = unwrap,
 		real = function(value: any): any?
 			return reals[value]
 		end,
