@@ -78,8 +78,6 @@ function common.present(settings: config.Config, level: Level): boolean
 	return #common.specs(settings, level) > 0
 end
 
--- The sources the Studio test place uses in place of the game's files: [studio] swap's test
--- files, and coverage's instrumented copies of the rest (a swapped file is not measured).
 -- The `.swap.luau` files under the integration and end-to-end folders, as "game file=test file":
 -- `<folder>/a/B.swap.luau` stands in for `a/B.luau` under the first `[coverage] include` folder
 -- that has it (`src/a/B.luau` by default).
@@ -125,6 +123,8 @@ function common.swapFiles(settings: config.Config): { string }
 	return found
 end
 
+-- The sources the Studio test place uses in place of the game's files: swap files and [studio]
+-- swap's test files, and coverage's instrumented copies of the rest (a swapped file is not measured).
 function common.studioSources(settings: config.Config, prepared: prepare.Prepared): { [string]: string }?
 	local sources: { [string]: string } = {}
 	local any = false
