@@ -115,6 +115,17 @@ function world.new(context: Context, given: Options?, Mock: any): any
 
 	local tree = engine.tree
 	local game = membrane.wrap(engine.game)
+	-- What the world's code printed and warned, in order, for world:output.
+	local output: { { kind: string, text: string } } = {}
+	local function writer(kind: string): (...any) -> ()
+		return function(...: any)
+			local parts = table.pack(...)
+			for index = 1, parts.n do
+				parts[index] = tostring(parts[index])
+			end
+			table.insert(output, { kind = kind, text = table.concat(parts :: any, " ", 1, parts.n) })
+		end
+	end
 	local modules = loader.new({
 		runtime = context.runtime,
 		runtimeFiles = context.runtimeFiles,
@@ -139,6 +150,8 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		environment = {
 			Instance = Instance,
 			typeof = worldTypeof,
+			print = writer("print"),
+			warn = writer("warn"),
 			task = scheduler.task,
 			os = scheduler.os,
 			DateTime = datetime.new(scheduler.unixTime),
@@ -280,6 +293,11 @@ function world.new(context: Context, given: Options?, Mock: any): any
 			end
 		end
 		finish()
+	end
+
+	-- What the world's code printed and warned, each as { kind = "print" | "warn", text }.
+	function self.output(_: any): { { kind: string, text: string } }
+		return table.clone(output)
 	end
 
 	-- The cloud's DataStores, with their levers (fail, budget, requests).

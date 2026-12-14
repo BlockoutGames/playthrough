@@ -44,6 +44,16 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	test("keeps what the world's code printed and warned, for world:output", function()
+		local w = fixture()
+		w:require("fixtures/world/src/server/Talk.luau")
+		expect(w:output()).toEqual({
+			{ kind = "print", text = "loaded 1 nil" },
+			{ kind = "warn", text = "careful" },
+		})
+		expect(fixture():output()).toEqual({})
+	end)
+
 	describe("events", function()
 		test("fires engine events with world:fire, and the place's SignalBehavior runs handlers at once", function()
 			local w = fixture()
