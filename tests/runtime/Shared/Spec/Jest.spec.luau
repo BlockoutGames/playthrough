@@ -30,6 +30,27 @@ return Playthrough.spec(function()
 		expect(mock).never.toHaveBeenCalled()
 	end)
 
+	test("a mock nothing holds is freed with what it recorded, and one held by its function is not", function()
+		local freed: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+		local _, kept = Mock.fn()
+		do
+			local mock, fn = Mock.fn()
+			local recorded = {}
+			fn(recorded)
+			freed[mock], freed[recorded] = true, true
+		end
+		for _ = 1, 50 do
+			if next(freed) == nil then
+				break
+			end
+			for _ = 1, 2000 do
+				local _garbage = table.create(64)
+			end
+		end
+		expect(next(freed)).toBeNil()
+		expect(Mock.isMock(kept)).toBe(true)
+	end)
+
 	test("a mock keeps each call's argument count, trailing nils included", function()
 		local mock, fn = Mock.fn()
 		fn("a", nil, nil)

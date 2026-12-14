@@ -17,8 +17,9 @@ export type Result = { type: "return" | "throw", value: any }
 export type Call = { [number]: any, n: number }
 export type Record = { calls: { Call }, results: { Result }, lastCall: Call? }
 
--- Every mock, by the mock object and by its plain function.
-local registry: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+-- Every mock, by the mock object and by its plain function. Weak both ways: an entry's value
+-- refers to its key, so weak keys alone would keep every mock, and all it recorded, for the run.
+local registry: { [any]: any } = setmetatable({}, { __mode = "kv" }) :: any
 local all: { any } = setmetatable({}, { __mode = "v" }) :: any
 
 -- The mock behind a value (the mock object or its plain function), or nil.
