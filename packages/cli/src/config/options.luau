@@ -318,7 +318,7 @@ options.SECTIONS = {
 				key = "combine",
 				kind = "boolean",
 				default = false,
-				description = "Hold the minimums to every level's coverage added together: `playthrough merge-reports` checks them on the unit, integration and e2e reports combined, and a single run does not.",
+				description = "Hold the minimums to every level's coverage added together: a `playthrough test` that runs every level the project has checks them on the levels together, as `playthrough merge-reports` does on the reports it merges; a run of fewer levels does not.",
 			},
 			{
 				key = "expressions",

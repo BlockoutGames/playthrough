@@ -3,6 +3,8 @@ local Playthrough = require("../../../packages/runtime/src")
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 local bundle = require("../../../packages/cli/src/report/bundle")
+local common = require("../../../packages/cli/src/levels/common")
+local config = require("../../../packages/cli/src/config/config")
 local document = require("../../../packages/cli/src/report/document")
 local history = require("../../../packages/cli/src/report/history")
 local page = require("../../../packages/cli/src/report/page")
@@ -82,6 +84,19 @@ return Playthrough.spec(function()
 			local combined = document.combine({ shard("unit", {}, "1:1"), shard("end-to-end", {}, "3:1") })
 			expect(combined.kind).toBe("combined")
 			expect((document.summary(combined) :: any).covered).toBe(2)
+		end)
+
+		test("the combined minimums count a line any level ran", function()
+			local settings = config.defaults()
+			settings.coverage.perFile = 100
+			local folder = `{FOLDER}/combined`
+			local missed =
+				common.combined(settings, folder, { shard("unit", {}, "1:1"), shard("end-to-end", {}, "3:1") })
+			expect(#missed).toBe(1)
+			expect(missed[1]).toContain("src/A.luau")
+			local all = { shard("unit", {}, "1:1,2:1"), shard("end-to-end", {}, "3:1") }
+			expect(common.combined(settings, folder, all)).toEqual({})
+			expect(fs.isFile(`{folder}/coverage/lcov.info`)).toBe(true)
 		end)
 
 		test("merge refuses runs of different kinds", function()

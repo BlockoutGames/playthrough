@@ -76,6 +76,23 @@ function common.present(settings: config.Config, level: Level): boolean
 	return #common.specs(settings, level) > 0
 end
 
+-- [coverage] combine: the minimums held to `docs` (one run of each level) added together. Writes
+-- the combined coverage's files (lcov.info and the rest) in `folder` and returns what is missed.
+function common.combined(settings: config.Config, folder: string, docs: { document.Document }): { string }
+	local combined = document.combine(docs)
+	local result = document.summary(combined)
+	if result == nil then
+		return {}
+	end
+	coverageReport.files(result, settings.coverage, folder, combined.startedAt, nil)
+	print(`all levels: {string.format("%.2f", result.percent)}% of lines`)
+	local missed = {}
+	for _, problem in coverageReport.missed(result, settings.coverage) do
+		table.insert(missed, `all levels: {problem}`)
+	end
+	return missed
+end
+
 function common.measuring(parsed: args.Parsed, settings: config.Config): boolean
 	return (parsed.flags.coverage == true or settings.coverage.enabled) and parsed.flags["no-coverage"] ~= true
 end

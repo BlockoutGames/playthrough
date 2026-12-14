@@ -132,7 +132,7 @@ What --coverage measures and what it must reach.
 | `functions` | `0` | The run fails below this percentage of functions called. Environment: `PLAYTHROUGH_COVERAGE_FUNCTIONS`. |
 | `branches` | `0` | The run fails below this percentage of branch arms taken. Environment: `PLAYTHROUGH_COVERAGE_BRANCHES`. |
 | `perFile` | `0` | The run fails when any one file's lines are below this percentage. Environment: `PLAYTHROUGH_COVERAGE_PER_FILE`. |
-| `combine` | `false` | Hold the minimums to every level's coverage added together: `playthrough merge-reports` checks them on the unit, integration and e2e reports combined, and a single run does not. Environment: `PLAYTHROUGH_COVERAGE_COMBINE`. |
+| `combine` | `false` | Hold the minimums to every level's coverage added together: a `playthrough test` that runs every level the project has checks them on the levels together, as `playthrough merge-reports` does on the reports it merges; a run of fewer levels does not. Environment: `PLAYTHROUGH_COVERAGE_COMBINE`. |
 | `expressions` | `true` | Count the arms of and, or and if-expressions as branches, beside if statements. Environment: `PLAYTHROUGH_COVERAGE_EXPRESSIONS`. |
 | `formats` | `["html", "lcov", "cobertura", "istanbul", "markdown"]` | What is written: html, each file with its source on the report's Coverage page (without it the page shows the totals only); lcov.info, cobertura.xml, coverage-summary.json and summary.md in the coverage folder. Environment: `PLAYTHROUGH_COVERAGE_FORMATS`. |
 | `folder` | not set | Where lcov.info and the other coverage files go. Default: coverage/ inside the report folder. Environment: `PLAYTHROUGH_COVERAGE_FOLDER`. |
