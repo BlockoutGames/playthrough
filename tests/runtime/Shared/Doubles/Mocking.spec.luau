@@ -100,7 +100,9 @@ return Playthrough.spec(function()
 				mock("src/Shop.luau")
 			end)
 			globals.__PT_MOCK = saved
-			expect(problem).toMatch("Playthrough.mock%(path%) is for unit specs")
+			expect(problem).toMatch(
+				"Playthrough.mock%(path%) is for unit specs; at the integration and e2e levels the game's modules are real"
+			)
 		end)
 	end)
 

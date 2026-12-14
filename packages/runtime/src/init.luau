@@ -77,10 +77,7 @@ local function moduleMocks(call: string): any
 	-- selene: allow(global_usage) -- the unit runner puts the loader's mocks in the run's shared _G
 	local found = (_G :: any)[Protocol.MOCK_GLOBAL]
 	if found == nil then
-		error(
-			`Playthrough.{call}(path) is for unit specs; at the integration and e2e levels the game's modules are real (give it a table to mock that table)`,
-			3
-		)
+		error(`Playthrough.{call} is for unit specs; at the integration and e2e levels the game's modules are real`, 3)
 	end
 	return found
 end
@@ -93,7 +90,7 @@ local function double(call: string, spy: boolean, target: any, ...: any): any
 	if type(target) ~= "string" then
 		return Mock.of(target, spy)
 	end
-	local modules = moduleMocks(call)
+	local modules = moduleMocks(`{call}(path)`)
 	local value = if select("#", ...) > 0 then ... else Mock.of(modules.require(target), spy, nameOf(target))
 	Mock.afterTest(modules.mock(target, value))
 	return value
@@ -105,6 +102,13 @@ end
 
 function Playthrough.spy(target: string | { [any]: any }): any
 	return double("spy", true, target)
+end
+
+-- Unit specs: the modules this spec file loads from now on see the global `name` (print, warn...)
+-- as `value`. Made in a test, it lasts until the test ends. Returns `value`.
+function Playthrough.stubGlobal<T>(name: string, value: T): T
+	Mock.afterTest(moduleMocks("stubGlobal").global(name, value))
+	return value
 end
 
 -- when(mockFn, ...args).returns(...) / .returnsOnce(...) / .errors(problem) / .calls(fn).

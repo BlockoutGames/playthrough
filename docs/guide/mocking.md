@@ -11,6 +11,7 @@ ends, so tests cannot leak stubs into each other.
 | `Playthrough.spy(table)` | The same, but each mock calls the real function until you stub it. |
 | `Playthrough.mock(path)`, `Playthrough.spy(path)` | Unit specs: every later require of that file, or of `"@lune/<name>"`, by the modules this spec file loads gets a mocked (or spied) copy of the real module. Returns the copy. |
 | `Playthrough.mock(path, value)` | Unit specs: those requires get `value` instead. |
+| `Playthrough.stubGlobal(name, value)` | Unit specs: the modules this spec file loads from then on see the global `name` (`print`, `warn`...) as `value`, as Vitest's `vi.stubGlobal` does. Returns `value`. |
 | `Playthrough.when(fn, ...).returns(...)` | What a mock function does when called with these arguments. Also `.returnsOnce(...)`, `.errors(problem)` and `.calls(fn)`; each returns the stubbing, so `.returnsOnce(1).returnsOnce(2)` chains. |
 | `Playthrough.strict(mock or table)` | Makes the mock, or every mock function in the table, strict ([below](#strict-mocks)). Returns what it was given. |
 | `Playthrough.mocked(fn)` | The mock object behind a mock function: its `mock.calls` and Jest's methods (`mockReturnValue`, `mockClear`...). |
@@ -65,6 +66,15 @@ until the test ends.
 `mock(path)` and `spy(path)` load the real module once to learn its shape. At the integration
 and end-to-end levels the game's modules are real, so a path there errors; `mock(table)`,
 `spy(table)`, `when` and `strict` work at every level.
+
+To check what a script prints, stub `print` the same way, before requiring it:
+
+```luau
+local printed = Playthrough.stubGlobal("print", (Playthrough.jest.fn()))
+local report = require("../src/report")
+report.run()
+expect(printed).toHaveBeenCalledWith("3 files checked")
+```
 
 ## In a world
 

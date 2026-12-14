@@ -116,7 +116,8 @@ Protocol.COVERAGE_GLOBAL = "__PT_COV"
 Protocol.SOURCE_GLOBAL = "__PT_SOURCE"
 -- A unit run's world factories: _G[WORLD_GLOBAL].world(options, Mock) and .cloud().
 Protocol.WORLD_GLOBAL = "__PT_WORLD"
--- A unit run's module mocks: _G[MOCK_GLOBAL].require(path) and .mock(path, value) -> undo.
+-- A unit run's module mocks: _G[MOCK_GLOBAL].require(path), .mock(path, value) -> undo and
+-- .global(name, value) -> undo.
 Protocol.MOCK_GLOBAL = "__PT_MOCK"
 
 export type Hits = { [number]: number } -- line -> times run; -k -> calls of function k

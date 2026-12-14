@@ -54,6 +54,36 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	describe("stubGlobal", function()
+		test("the modules loaded after it see the stub; the next test sees the real global", function()
+			local printed = Playthrough.stubGlobal("print", (Playthrough.jest.fn()))
+			require("./mocking/Shout")("hi")
+			expect(printed).toHaveBeenCalledWith("HI")
+		end)
+
+		test("a stub reloads the modules required after it", function()
+			local shout = require("./mocking/Shout")
+			local seen = {}
+			Playthrough.stubGlobal("print", function(text: string)
+				table.insert(seen, text)
+			end)
+			expect(require("./mocking/Shout")).never.toBe(shout)
+			require("./mocking/Shout")("again")
+			expect(seen).toEqual({ "AGAIN" })
+		end)
+
+		test("outside a unit spec it explains itself", function()
+			-- selene: allow(global_usage) -- hides the unit run's module mocks, as Studio has none
+			local globals: any = _G
+			local saved = globals.__PT_MOCK
+			globals.__PT_MOCK = nil
+			local ok, problem = pcall(Playthrough.stubGlobal, "print", print)
+			globals.__PT_MOCK = saved
+			expect(ok).toBe(false)
+			expect(tostring(problem)).toMatch("Playthrough.stubGlobal is for unit specs")
+		end)
+	end)
+
 	describe("in a world", function()
 		test("world:mock takes the same forms: a path alone mocks every function", function()
 			local world = Playthrough.world()

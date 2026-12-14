@@ -102,6 +102,10 @@ local function environment(options: Options): Environment
 			modules.isolate()
 			return modules.mock(path, value)
 		end,
+		global = function(name: string, value: any): () -> ()
+			modules.isolate()
+			return modules.global(name, value)
+		end,
 	})
 	-- The Runner of the runtime the specs load, not the CLI's own copy: they must share one
 	-- Expect, whose soft failures the Runner collects. The CLI's copy is the fallback for a runtime

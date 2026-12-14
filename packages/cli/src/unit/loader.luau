@@ -48,6 +48,8 @@ export type Loader = {
 	-- Makes every later require of a file (a path with or without its extension) or of an
 	-- "@lune/" library return `value`; returns what puts the previous one back.
 	mock: (path: string, value: any) -> () -> (),
+	-- Makes every module loaded later see the global `name` as `value`; returns the undo.
+	global: (name: string, value: any) -> () -> (),
 	-- From now until restore, files outside the runtime load afresh, into a cache of their own that
 	-- each mock empties, so mocks reach the modules required after them: Playthrough.mock.
 	isolate: () -> (),
@@ -87,8 +89,12 @@ end
 function loader.new(options: Options): Loader
 	local runtimeRoot = collapse(options.runtime)
 	-- The modules loaded and the mocks, each by file or "@lune/" name; `scope` while isolated.
-	type Registry = { files: { [string]: { value: any } }, mocks: { [string]: { value: any } } }
-	local main: Registry = { files = {}, mocks = {} }
+	type Registry = {
+		files: { [string]: { value: any } },
+		mocks: { [string]: { value: any } },
+		globals: { [string]: { value: any } },
+	}
+	local main: Registry = { files = {}, mocks = {}, globals = {} }
 	local scope: Registry? = nil
 	local loading: { [string]: boolean } = {}
 	local shared = options.globals or {}
@@ -286,6 +292,9 @@ function loader.new(options: Options): Loader
 		for name, value in (options.environment or {}) :: { [string]: any } do
 			environment[name] = value
 		end
+		for name, stub in registry.globals do
+			environment[name] = stub.value
+		end
 		for name, value in (extra or {}) :: { [string]: any } do
 			environment[name] = value
 		end
@@ -312,6 +321,23 @@ function loader.new(options: Options): Loader
 			return source
 		end
 
+	-- Sets one entry of a registry's mocks or globals; in a scope the modules loaded so far go, so
+	-- later requires see it. Returns what puts the previous entry back.
+	local function replace(registry: Registry, kind: "mocks" | "globals", key: string, value: any): () -> ()
+		local entries: { [string]: { value: any } } = (registry :: any)[kind]
+		local previous = entries[key]
+		local function set(entry: { value: any }?)
+			entries[key] = entry :: any
+			if registry == scope then
+				table.clear(registry.files)
+			end
+		end
+		set({ value = value })
+		return function()
+			set(previous)
+		end
+	end
+
 	-- The file a path from the project root names, with or without its extension.
 	local function resolve(path: string): (string, string)
 		local file = collapse(path)
@@ -336,21 +362,13 @@ function loader.new(options: Options): Loader
 		end,
 		mock = function(path: string, value: any): () -> ()
 			local key = if string.sub(path, 1, 6) == "@lune/" then path else (resolve(path))
-			local registry = registryFor(key)
-			local previous = registry.mocks[key]
-			local function set(entry: { value: any }?)
-				registry.mocks[key] = entry :: any
-				if registry == scope then
-					table.clear(registry.files)
-				end
-			end
-			set({ value = value })
-			return function()
-				set(previous)
-			end
+			return replace(registryFor(key), "mocks", key, value)
+		end,
+		global = function(name: string, value: any): () -> ()
+			return replace(scope or main, "globals", name, value)
 		end,
 		isolate = function()
-			scope = scope or { files = {}, mocks = {} }
+			scope = scope or { files = {}, mocks = {}, globals = {} }
 		end,
 		restore = function(file: string)
 			if scope then
@@ -360,7 +378,7 @@ function loader.new(options: Options): Loader
 		end,
 		loaded = function(): number
 			local count = 0
-			for _, registry in { main, scope or { files = {}, mocks = {} } } do
+			for _, registry in { main, scope or { files = {}, mocks = {}, globals = {} } } do
 				for _ in registry.files do
 					count += 1
 				end
