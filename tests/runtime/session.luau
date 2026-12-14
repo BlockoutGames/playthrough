@@ -22,10 +22,15 @@ local function folderIn(world: any): any
 	return folder
 end
 
+-- A server world with ReplicatedStorage.Playthrough and its Root, as the runner builds the place.
+function session.place(): (any, any)
+	local world = Playthrough.world()
+	return world, folderIn(world)
+end
+
 -- A server world and its session, before any client joins. `logs` collects what onLog hears.
 function session.server(specPath: { string }?): (any, any, { { any } })
-	local world = Playthrough.world()
-	local folder = folderIn(world)
+	local world, folder = session.place()
 	local Session = world:require(`{session.RUNTIME}/Server/Session.luau`)
 	local channel = world.Instance.new("RemoteEvent")
 	channel.Name = "Channel"
@@ -38,14 +43,19 @@ function session.server(specPath: { string }?): (any, any, { { any } })
 end
 
 -- Builds GUI in a client world: `ui(class, properties, children)`. Engine-owned values
--- (AbsolutePosition, AbsoluteSize, TextBounds...) are set as the engine would, through world:set;
--- every GuiObject gets a 200x50 rect at the origin unless the spec gives one.
+-- (AbsolutePosition, AbsoluteSize, TextBounds, TextFits) are set as the engine would, through
+-- world:set; every GuiObject gets a 200x50 rect at the origin, and text that fits, unless the spec
+-- says otherwise.
 function session.builder(world: any): (className: string, properties: { [string]: any }?, children: { any }?) -> any
 	return function(className: string, properties: { [string]: any }?, children: { any }?): any
 		local instance = world.Instance.new(className)
 		if instance:IsA("GuiObject") then
 			world:set(instance, "AbsolutePosition", Vector2.zero)
 			world:set(instance, "AbsoluteSize", Vector2.new(200, 50))
+			if instance:IsA("TextLabel") or instance:IsA("TextButton") or instance:IsA("TextBox") then
+				world:set(instance, "TextFits", true)
+				world:set(instance, "TextBounds", Vector2.new(100, 14))
+			end
 		elseif instance:IsA("ScreenGui") then
 			world:set(instance, "AbsolutePosition", Vector2.zero)
 			world:set(instance, "AbsoluteSize", Vector2.new(1280, 662))
@@ -83,13 +93,9 @@ local function objectsAt(gui: any, x: number, y: number): { any }
 	return found
 end
 
--- A client world joined to `server` with its harness started and ready, after the window and the
--- top bar are in place. Returns the world, its ReplicatedStorage.Playthrough, and what its
--- VirtualInput was sent, in order. `before(world, folder)` runs before the harness starts.
-function session.client(server: any, before: ((world: any, folder: any) -> ())?): (any, any, { Sent })
-	local world = Playthrough.world({ side = "client", server = server })
-	local folder = folderIn(world)
-	world.Instance.new("RemoteEvent", folder).Name = "Channel"
+-- Puts Studio's part of a client in `world`: the window, the top bar, VirtualInput and hit tests.
+-- Returns what VirtualInput is sent.
+local function prepare(world: any): { Sent }
 	world:set(world.game.Workspace.CurrentCamera, "ViewportSize", Vector2.new(1280, 720))
 	world:set(world.game:GetService("GuiService"), "TopbarInset", Rect.new(0, 0, 1280, session.INSET.Y))
 	world:stub("GuiService", "GetGuiInset", function()
@@ -109,6 +115,33 @@ function session.client(server: any, before: ((world: any, folder: any) -> ())?)
 	world:stub("UserInputService", "CreateVirtualInput", function()
 		return device
 	end)
+	return sent
+end
+
+-- A client world on its own, ready for input, with a builder for its screen (session.builder).
+function session.screen(): (any, (className: string, properties: { [string]: any }?, children: { any }?) -> any, { Sent })
+	local world = Playthrough.world({ side = "client" })
+	return world, session.builder(world), prepare(world)
+end
+
+-- A client world joined to `server`, its harness started, after the window and the top bar are
+-- in place. Its channel comes when the server's does, as replication would bring it. Returns the
+-- world, its ReplicatedStorage.Playthrough, and what its VirtualInput was sent, in order.
+-- `before(world, folder)` runs before the harness starts.
+function session.client(server: any, before: ((world: any, folder: any) -> ())?): (any, any, { Sent })
+	local world = Playthrough.world({ side = "client", server = server })
+	local folder = folderIn(world)
+	local there = server.game:GetService("ReplicatedStorage"):WaitForChild("Playthrough")
+	local function mirror(child: any)
+		if child.Name == "Channel" and not folder:FindFirstChild("Channel") then
+			world.Instance.new("RemoteEvent", folder).Name = "Channel"
+		end
+	end
+	there.ChildAdded:Connect(mirror)
+	for _, child in there:GetChildren() do
+		mirror(child)
+	end
+	local sent = prepare(world)
 	if before then
 		before(world, folder)
 	end
