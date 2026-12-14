@@ -17,6 +17,7 @@ local instances = require("./instances")
 local loader = require("./loader")
 local selection = require("../specs/selection")
 local snapshotFiles = require("../specs/snapshots")
+local world = require("./world")
 
 local unit = {}
 
@@ -55,6 +56,18 @@ type Environment = { modules: loader.Loader, runner: any, spec: any, jestGlobals
 -- One loader for the whole run, so modules load once, and the runtime's own Runner and Spec.
 local function environment(options: Options): Environment
 	local modules: loader.Loader
+	local globals = options.globals or {}
+	-- Playthrough.world: each world gets the run's sources (instrumented with --coverage) and _G.
+	globals[Protocol.WORLD_GLOBAL] = function(given: any, Mock: any): any
+		return world.new({
+			runtime = options.runtime,
+			runtimeFiles = options.runtimeFiles,
+			replace = options.replace,
+			globals = globals,
+			tree = options.tree,
+			treeProblem = options.treeProblem,
+		}, given, Mock)
+	end
 	local function fromRuntime(path: string, fallback: any): any
 		local found, value = pcall(modules.require, `{options.runtime}/{path}`)
 		return if found then value else fallback
@@ -63,7 +76,7 @@ local function environment(options: Options): Environment
 		runtime = options.runtime,
 		runtimeFiles = options.runtimeFiles,
 		replace = options.replace,
-		globals = options.globals,
+		globals = globals,
 		tree = options.tree,
 		treeProblem = options.treeProblem,
 		jest = function()

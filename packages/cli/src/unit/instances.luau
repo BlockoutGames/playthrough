@@ -10,6 +10,7 @@
 
 local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
 local paths = require("../util/paths")
 local place = require("../studio/place")
 
@@ -22,6 +23,8 @@ export type Tree = {
 	scriptOf: (file: string) -> any?, -- the instance a file became, or nil when it is not in the tree
 	fileOf: (instance: any) -> string?, -- the module file behind an instance, or nil
 	nameOf: (instance: any) -> string?, -- the instance's name, or nil for anything else
+	root: Node, -- the sourcemap it was built from, for worlds that build their own
+	signalBehavior: string?, -- the project's Workspace.SignalBehavior, when it sets one
 }
 
 -- Set on a game whose WaitForChild gives an empty child for one that is missing (for listing
@@ -66,7 +69,7 @@ local function make(node: Node, parent: any): any
 	return if made then instance else roblox.Instance.new("Folder")
 end
 
-function instances.new(root: Node, lenient: boolean?): Tree
+function instances.new(root: Node, lenient: boolean?, signalBehavior: string?): Tree
 	local game = roblox.Instance.new("DataModel")
 	game.Name = root.name
 	local byFile: { [string]: any } = {}
@@ -101,6 +104,8 @@ function instances.new(root: Node, lenient: boolean?): Tree
 		nameOf = function(instance: any): string?
 			return if typeof(instance) == "Instance" then instance.Name else nil
 		end,
+		root = root,
+		signalBehavior = signalBehavior,
 	}
 end
 
@@ -114,7 +119,15 @@ function instances.fromProject(project: string, builder: string, lenient: boolea
 	if not made then
 		return nil, tostring(map)
 	end
-	return instances.new(map, lenient), nil
+	local ok, config = pcall(serde.decode, "json" :: "json", fs.readFile(project))
+	local workspace = if ok
+			and type(config) == "table"
+			and type(config.tree) == "table"
+		then config.tree.Workspace
+		else nil
+	local properties = if type(workspace) == "table" then workspace["$properties"] else nil
+	local behavior = if type(properties) == "table" then properties.SignalBehavior else nil
+	return instances.new(map, lenient, if type(behavior) == "string" then behavior else nil), nil
 end
 
 return instances

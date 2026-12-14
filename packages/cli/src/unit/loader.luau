@@ -39,11 +39,15 @@ export type Options = {
 	jest: (() -> any)?, -- the JestGlobals stand-in
 	testEZ: (() -> any)?, -- the TestEZ stand-in
 	timers: (() -> any)?, -- the runtime's Timers, whose task and os stand in for the real ones
+	environment: { [string]: any }?, -- globals every module gets over the defaults: a world's engine
 }
 
 export type Loader = {
 	-- Loads a file by its path from the project root; `extra` adds globals for that file alone.
 	require: (path: string, extra: { [string]: any }?) -> any,
+	-- Makes every later require of a file (a path with or without its extension) return `value`.
+	mock: (path: string, value: any) -> (),
+	loaded: () -> number, -- modules loaded so far
 }
 
 local EXTENSIONS = { ".luau", ".lua" }
@@ -257,6 +261,9 @@ function loader.new(options: Options): Loader
 		for name, value in engine.globals do
 			environment[name] = value
 		end
+		for name, value in (options.environment or {}) :: { [string]: any } do
+			environment[name] = value
+		end
 		for name, value in (extra or {}) :: { [string]: any } do
 			environment[name] = value
 		end
@@ -281,14 +288,35 @@ function loader.new(options: Options): Loader
 		return source
 	end
 
+	-- The file a path from the project root names, with or without its extension.
+	local function resolve(path: string): (string, string)
+		local file = collapse(path)
+		local source = read(file)
+		if source then
+			return file, source
+		end
+		local found, foundSource = find(file)
+		if not found or not foundSource then
+			error(`no file at {file}`, 3)
+		end
+		return found, foundSource
+	end
+
 	return {
 		require = function(path: string, extra: { [string]: any }?): any
-			local file = collapse(path)
-			local source = read(file)
-			if not source then
-				error(`no file at {file}`, 2)
-			end
+			local file, source = resolve(path)
 			return load(file, source, extra)
+		end,
+		mock = function(path: string, value: any)
+			local file = resolve(path)
+			cache[file] = { value = value }
+		end,
+		loaded = function(): number
+			local count = 0
+			for _ in cache do
+				count += 1
+			end
+			return count
 		end,
 	}
 end

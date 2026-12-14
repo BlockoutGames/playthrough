@@ -1,0 +1,243 @@
+--!strict
+-- Playthrough.world(): a small Roblox engine for unit specs. One world is one side of one game
+-- (a server, or a client with its LocalPlayer): its own DataModel built from the project's
+-- sourcemap, its own module cache, clock and scheduler. Shapes come from Roblox's reflection
+-- (membrane.luau); behaviour is the short list in builtins/; any other engine method errors
+-- until the spec stubs it. Created through Protocol.WORLD_GLOBAL, which unit/run.luau sets.
+--
+--   local world = Playthrough.world({ side = "client" })
+--   world:mock("src/client/Controllers/SoundController.luau", { play = function() end })
+--   local Effects = world:require("src/client/Controllers/EffectsController.luau")
+--   world:advance(1)
+
+local roblox: any = require("@lune/roblox")
+local Engine = require("@self/engine")
+local datetime = require("@self/datetime")
+local instances = require("./instances")
+local loader = require("./loader")
+local reflection = require("@self/reflection")
+
+local world = {}
+
+export type Context = {
+	runtime: string,
+	runtimeFiles: { [string]: string }?,
+	replace: { [string]: string }?,
+	globals: { [any]: any }?,
+	tree: instances.Tree?,
+	treeProblem: string?,
+}
+
+export type Options = { side: Engine.Side?, signals: ("immediate" | "deferred")? }
+
+local OPTIONS = { side = true, signals = true }
+local EMPTY: instances.Node = { name = "Game", className = "DataModel", children = {} }
+
+local function noop() end
+
+-- A world for `context` (the unit run's), with the mocks of the runtime the spec loaded (`Mock`),
+-- so expect's call matchers know the stubs.
+function world.new(context: Context, given: Options?, Mock: any): any
+	local options: Options = given or {}
+	for key in options :: any do
+		if not OPTIONS[key] then
+			error(`world(): unknown option {key}`, 3)
+		end
+	end
+	local side: Engine.Side = options.side or "server"
+	assert(side == "server" or side == "client", `world(): side is "server" or "client", not {side}`)
+	local behavior = if options.signals == "immediate"
+		then "Immediate"
+		elseif options.signals == "deferred" then "Deferred"
+		else context.tree and context.tree.signalBehavior
+	local engine = Engine.new(if context.tree then context.tree.root else EMPTY, side, behavior)
+	local membrane, scheduler = engine.membrane, engine.scheduler
+
+	local api: { [string]: any } = {}
+	for _, install in
+		{
+			require("@self/builtins/DataModel"),
+			require("@self/builtins/RunService"),
+		} :: { (Engine.Engine) -> any }
+	do
+		for name, value in install(engine) or {} do
+			api[name] = value
+		end
+	end
+
+	local function worldTypeof(value: any): string
+		if membrane.real(value) then
+			return "Instance"
+		end
+		return engine.hub.kind(value) or typeof(value)
+	end
+
+	local Instance = table.freeze({
+		new = function(className: string, parent: any?): any
+			local made = membrane.wrap(roblox.Instance.new(className))
+			if parent ~= nil then
+				made.Parent = parent
+			end
+			return made
+		end,
+		fromExisting = function(instance: any): any
+			return membrane.wrap(assert(membrane.real(instance), "Instance.fromExisting takes an Instance"):Clone())
+		end,
+	})
+
+	local tree = engine.tree
+	local game = membrane.wrap(engine.game)
+	local modules = loader.new({
+		runtime = context.runtime,
+		runtimeFiles = context.runtimeFiles,
+		replace = context.replace,
+		globals = context.globals,
+		treeProblem = context.treeProblem,
+		tree = {
+			game = game,
+			scriptOf = function(file: string): any?
+				local found = tree.scriptOf(file)
+				return if found then membrane.wrap(found) else nil
+			end,
+			fileOf = function(instance: any): string?
+				local real = membrane.real(instance)
+				return if real then tree.fileOf(real) else nil
+			end,
+			nameOf = function(instance: any): string?
+				return if membrane.real(instance) then instance.Name else nil
+			end,
+			root = tree.root,
+		},
+		environment = {
+			Instance = Instance,
+			typeof = worldTypeof,
+			task = scheduler.task,
+			os = scheduler.os,
+			DateTime = datetime.new(scheduler.unixTime),
+			tick = scheduler.unixTime,
+			time = scheduler.now,
+			elapsedTime = scheduler.now,
+			shared = {},
+			debug = setmetatable({
+				profilebegin = noop,
+				profileend = noop,
+				setmemorycategory = noop,
+				resetmemorycategory = noop,
+			}, { __index = debug }),
+		},
+	})
+
+	-- The end of every world call that drives the engine: deferred work runs, and an error a world
+	-- thread raised meanwhile is raised here.
+	local function finish()
+		scheduler.flush()
+		scheduler.raise()
+	end
+
+	local function realOf(instance: any, call: string): any
+		local real = membrane.real(instance)
+		if real == nil then
+			error(`world:{call} takes an Instance of this world, got {worldTypeof(instance)}`, 3)
+		end
+		return real
+	end
+
+	local self = {}
+	self.game = game
+	self.Instance = Instance
+
+	-- Loads a project file with this world's engine, its own module cache, and the mocks given.
+	function self.require(_: any, path: string): any
+		local value = modules.require(path)
+		finish()
+		return value
+	end
+
+	-- Every later require of `path` in this world returns `value`.
+	function self.mock(_: any, path: string, value: any)
+		modules.mock(path, value)
+	end
+
+	-- Stands in for an engine method on one instance or on every instance of a class. Without
+	-- `implementation`, a spy that calls the built-in or Lune's own method, or does nothing.
+	function self.stub(_: any, target: any, member: string, implementation: ((...any) -> ...any)?): any
+		local key: any, class: string
+		if type(target) == "string" then
+			key, class = target, target
+			assert(#reflection.lineage(class) > 0, `world:stub: {class} is not a Roblox class`)
+		else
+			key = realOf(target, "stub")
+			class = key.ClassName
+		end
+		if reflection.kind(class, member) ~= "method" then
+			error(`world:stub: {member} is not a method of {class}`, 2)
+		end
+		local mock, fn = Mock.fn(implementation or function(instance: any, ...: any): ...any
+			local original = membrane.original(instance, member)
+			if original then
+				return original(instance, ...)
+			end
+			return
+		end)
+		local byMember = membrane.stubs[key] or {}
+		membrane.stubs[key] = byMember
+		byMember[member] = fn
+		return mock
+	end
+
+	-- Fires an engine event (Touched, Activated, OnServerEvent...) with `...`.
+	function self.fire(_: any, instance: any, event: string, ...: any)
+		membrane.fire(realOf(instance, "fire"), event, ...)
+		finish()
+	end
+
+	-- The function the code assigned to a callback (OnServerInvoke, ProcessReceipt...), or nil.
+	function self.callback(_: any, instance: any, name: string): ((...any) -> ...any)?
+		local real = realOf(instance, "callback")
+		if reflection.kind(real.ClassName, name) ~= "callback" then
+			error(`world:callback: {name} is not a callback of {real.ClassName}`, 2)
+		end
+		return membrane.callback(real, name)
+	end
+
+	-- Sets a value the engine owns (UserId, AbsoluteSize, Health...), firing its change events.
+	function self.set(_: any, instance: any, property: string, value: any)
+		membrane.write(realOf(instance, "set"), property, value, true)
+		finish()
+	end
+
+	-- Moves the clock on in 60 Hz frames: RunService's events, then the waits and delays due.
+	function self.advance(_: any, seconds: number)
+		scheduler.advance(seconds, function(dt: number)
+			for _, frame in engine.frames do
+				frame(dt)
+			end
+		end)
+		finish()
+	end
+
+	-- Shuts the world down as a server does: BindToClose runs.
+	function self.close(_: any)
+		for _, closing in engine.closing do
+			closing()
+		end
+		finish()
+	end
+
+	function self.stats(
+		_: any
+	): { connections: number, threads: number, timers: number, instances: number, requires: number }
+		local threads, timers = scheduler.stats()
+		return {
+			connections = engine.hub.live(),
+			threads = threads,
+			timers = timers,
+			instances = membrane.instances(),
+			requires = modules.loaded(),
+		}
+	end
+
+	return table.freeze(self)
+end
+
+return world

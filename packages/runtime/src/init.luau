@@ -97,6 +97,21 @@ function Playthrough.source(path: string): string
 	return read(path)
 end
 
+-- A small Roblox engine for unit specs: one side of the game (a server or a client) with its own DataModel from the project's sourcemap, module cache and clock.
+-- world:require loads project code in it; world:mock, world:stub, world:fire, world:set,
+-- world:callback and world:advance drive it (docs/guide/world.md).
+-- Unit specs only: at the integration and e2e levels the engine is real.
+function Playthrough.world(
+	options: { side: ("server" | "client")?, userId: number?, signals: ("immediate" | "deferred")? }?
+): any
+	-- selene: allow(global_usage) -- the unit runner puts the factory in the run's shared _G
+	local create = (_G :: any)[Protocol.WORLD_GLOBAL]
+	if create == nil then
+		error("world() is for unit specs; at the integration and e2e levels the engine is real", 2)
+	end
+	return create(options, Mock)
+end
+
 -- Jest-Lua's globals on Playthrough's runner. An integration test place puts a JestGlobals module
 -- returning this where Jest-Lua's would be, so Jest-Lua specs run unchanged.
 function Playthrough.jestGlobals()

@@ -24,6 +24,12 @@ local function isAsymmetric(value: any): boolean
 	return type(value) == "table" and getmetatable(value) == ASYMMETRIC
 end
 
+-- A table that hides its metatable (a unit-spec world's Instance) is a value of its own: compared
+-- by identity and printed with tostring, like the userdata it stands for.
+local function isOpaque(value: any): boolean
+	return type(value) == "table" and type(getmetatable(value)) == "string"
+end
+
 local function isArray(value: { [any]: any }): boolean
 	local count = 0
 	for _ in value do
@@ -36,7 +42,7 @@ end
 function Values.format(value: any, depth: number?): string
 	local level = depth or 0
 	local kind = typeof(value)
-	if isAsymmetric(value) then
+	if isAsymmetric(value) or isOpaque(value) then
 		return tostring(value)
 	elseif kind == "string" then
 		return string.format("%q", value)
@@ -81,7 +87,7 @@ function Values.diff(actual: any, expected: any, path: string?, partial: boolean
 			then nil
 			else `{if here == "" then "value" else here}: got {Values.format(actual)}, expected {expected.description}`
 	end
-	if type(actual) ~= "table" or type(expected) ~= "table" then
+	if type(actual) ~= "table" or type(expected) ~= "table" or isOpaque(actual) or isOpaque(expected) then
 		-- NaN is the one value not equal to itself; two NaNs count as equal here.
 		if actual ~= actual and expected ~= expected then
 			return nil

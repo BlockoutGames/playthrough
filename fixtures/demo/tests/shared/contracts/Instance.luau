@@ -1,0 +1,153 @@
+--!strict
+-- The Instance contract: what Roblox's instances do that a unit-spec world promises too (the
+-- membrane, packages/cli/src/unit/world/membrane.luau). Written against an engine adapter, so the
+-- same checks run on a world (tests/contracts) and on the real engine in Studio
+-- (tests/integration/contracts). Each check settles with advance, so it holds under deferred and
+-- immediate events alike.
+
+export type Engine = { game: any, Instance: any, advance: (seconds: number) -> () }
+
+local SETTLE = 1 / 30
+
+return function(test: any, expect: any, engine: () -> Engine)
+	-- A folder of the check's own in Workspace, destroyed after it.
+	local function scene(): (Engine, any)
+		local e = engine()
+		local folder = e.Instance.new("Folder")
+		folder.Name = "Contract"
+		folder.Parent = e.game:GetService("Workspace")
+		return e, folder
+	end
+
+	test("Instance: a write fires Changed and GetPropertyChangedSignal", function()
+		local e, folder = scene()
+		local part = e.Instance.new("Part")
+		local changed, named = {}, 0
+		part.Changed:Connect(function(property: string)
+			table.insert(changed, property)
+		end)
+		part:GetPropertyChangedSignal("Name"):Connect(function()
+			named += 1
+		end)
+		part.Name = "Lamp"
+		part.Name = "Lamp" -- the same value: no event
+		e.advance(SETTLE)
+		expect(table.find(changed, "Name")).never.toBeNil()
+		expect(named).toBe(1)
+		folder:Destroy()
+	end)
+
+	test("Instance: reparenting fires the tree's events on both sides", function()
+		local e, folder = scene()
+		local from, to = e.Instance.new("Folder", folder), e.Instance.new("Folder", folder)
+		local part = e.Instance.new("Part", from)
+		e.advance(SETTLE)
+		local heard = {}
+		local function note(label: string)
+			return function(...: any)
+				table.insert(heard, { label, ... })
+			end
+		end
+		from.ChildRemoved:Connect(note("ChildRemoved"))
+		folder.DescendantRemoving:Connect(note("DescendantRemoving"))
+		to.ChildAdded:Connect(note("ChildAdded"))
+		folder.DescendantAdded:Connect(note("DescendantAdded"))
+		part.AncestryChanged:Connect(note("AncestryChanged"))
+		part.Parent = to
+		e.advance(SETTLE)
+		local seen = {}
+		for _, entry in heard do
+			seen[entry[1]] = entry
+		end
+		expect(seen.ChildRemoved[2]).toBe(part)
+		expect(seen.DescendantRemoving[2]).toBe(part)
+		expect(seen.ChildAdded[2]).toBe(part)
+		expect(seen.DescendantAdded[2]).toBe(part)
+		expect(seen.AncestryChanged[2]).toBe(part)
+		expect(seen.AncestryChanged[3]).toBe(to)
+		folder:Destroy()
+	end)
+
+	test("Instance: an attribute write fires AttributeChanged and GetAttributeChangedSignal", function()
+		local e, folder = scene()
+		local names, heard = {}, 0
+		folder.AttributeChanged:Connect(function(name: string)
+			table.insert(names, name)
+		end)
+		folder:GetAttributeChangedSignal("Coins"):Connect(function()
+			heard += 1
+		end)
+		folder:SetAttribute("Coins", 5)
+		folder:SetAttribute("Coins", 5)
+		e.advance(SETTLE)
+		expect(names).toEqual({ "Coins" })
+		expect(heard).toBe(1)
+		folder:Destroy()
+	end)
+
+	test("Instance: Destroy leaves it readable, its Parent nil and locked, its connections gone", function()
+		local e, folder = scene()
+		local part = e.Instance.new("Part", folder)
+		part.Name = "Gone"
+		local connection = part.Changed:Connect(function() end)
+		folder:Destroy()
+		e.advance(SETTLE)
+		expect(part.Name).toBe("Gone")
+		expect(part.Parent).toBeNil()
+		expect(folder.Parent).toBeNil()
+		expect(connection.Connected).toBe(false)
+		expect(function()
+			folder.Parent = e.game:GetService("Workspace")
+		end).toThrow("The Parent property of Contract is locked")
+	end)
+
+	test("Instance: a Once handler runs once and a disconnected one never", function()
+		local e, folder = scene()
+		local once, dropped = 0, 0
+		folder.Changed:Once(function()
+			once += 1
+		end)
+		folder.Changed
+			:Connect(function()
+				dropped += 1
+			end)
+			:Disconnect()
+		folder.Name = "A"
+		folder.Name = "B"
+		e.advance(SETTLE)
+		expect(once).toBe(1)
+		expect(dropped).toBe(0)
+		folder:Destroy()
+	end)
+
+	test("Instance: values convert as Roblox converts them", function()
+		local e, folder = scene()
+		local label = e.Instance.new("TextLabel")
+		label.Text = 5 :: any
+		expect(label.Text).toBe("5")
+		local part = e.Instance.new("Part", folder)
+		part.Material = "Neon" :: any
+		expect(part.Material).toBe(Enum.Material.Neon)
+		part.CFrame = CFrame.new(1, 2, 3)
+		expect(part.Position).toBe(Vector3.new(1, 2, 3))
+		part.Position = Vector3.new(4, 5, 6)
+		expect(part.CFrame.Position).toBe(Vector3.new(4, 5, 6))
+		folder:Destroy()
+	end)
+
+	test("Instance: refuses what Roblox refuses", function()
+		local e, folder = scene()
+		local frame = e.Instance.new("Frame", folder)
+		expect(function()
+			frame.AbsoluteSize = Vector2.one :: any
+		end).toThrow("Unable to assign property AbsoluteSize. Property is read only")
+		expect(function()
+			return (frame :: any).Nope
+		end).toThrow("Nope is not a valid member of Frame")
+		local remote = e.Instance.new("RemoteFunction", folder)
+		expect(function()
+			return (remote :: any).OnServerInvoke
+		end).toThrow("OnServerInvoke is a callback member of RemoteFunction")
+		folder:Destroy()
+	end)
+end
