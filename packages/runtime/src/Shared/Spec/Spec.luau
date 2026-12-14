@@ -7,6 +7,7 @@
 
 local Budgets = require("../Assertions/Budgets")
 local Conditions = require("./Conditions")
+local Each = require("./Each")
 
 local Spec = {}
 
@@ -76,6 +77,9 @@ type Registering<Context, Extended> =
 		beforeEach: (fn: (context: Context) -> ()) -> (),
 		afterEach: (fn: (context: Context) -> ()) -> (),
 		describe: Describe,
+		-- One test per row: `test.each({ { 1, "a" }, { 2, "b" } })("maps %s to %s", function(n, s) end)`.
+		-- An array row is spread into the arguments; a table row fills `$key` in the name.
+		each: (rows: { any }) -> (name: string, fn: (...any) -> ()) -> (),
 		-- A test whose tests also get these fixtures, set up before each test.
 		extend: (fixtures: Fixtures) -> Extended,
 	}
@@ -326,6 +330,17 @@ local function testFunction(fixtures: FixtureList?): TestFunction
 	end
 	function made.only(name: string, fn: (context: any) -> ())
 		register(name, { only = true }, fn, fixtures)
+	end
+	function made.each(rows: { any })
+		assert(type(rows) == "table", "test.each(rows): rows must be a table")
+		return function(template: string, fn: (...any) -> ())
+			for index, row in rows do
+				local args = Each.argumentsOf(row)
+				register(Each.title(template, row, index), { numberDuplicates = true }, function()
+					fn(table.unpack(args))
+				end, fixtures)
+			end
+		end
 	end
 	made.beforeAll = hook("beforeAll")
 	made.afterAll = hook("afterAll")

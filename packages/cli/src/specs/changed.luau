@@ -1,7 +1,8 @@
 --!strict
 -- --only-changed: the spec files a change touches, from git. A spec file runs when it changed
--- itself, or when one of its require calls names a module that changed
--- (`require(script.Parent.Shop)`, `require("../src/Shop")` both name Shop).
+-- itself, when one of its require calls names a module that changed
+-- (`require(script.Parent.Shop)`, `require("../src/Shop")` both name Shop), or when it holds the
+-- changed file's path (`load("src/server/Shop.luau")`, for specs that load sources themselves).
 --
 -- shortcut: only modules a spec names directly count, not modules those modules require; follow
 -- requires through the sourcemap if specs that test through layers are missed.
@@ -69,8 +70,12 @@ end
 function changed.select(specs: { discover.SpecFile }, files: { string }): { discover.SpecFile }
 	local set: { [string]: boolean } = {}
 	local modules: { string } = {}
+	local sources: { string } = {}
 	for _, file in files do
 		set[file] = true
+		if string.match(file, "%.luau?$") and not discover.isSpec(file) then
+			table.insert(sources, file)
+		end
 		local name = changed.moduleName(file)
 		if name and not discover.isSpec(file, "e2e") and not discover.isSpec(file, "unit") then
 			table.insert(modules, name)
@@ -79,7 +84,7 @@ function changed.select(specs: { discover.SpecFile }, files: { string }): { disc
 	local kept = {}
 	for _, spec in specs do
 		local keep = set[spec.file] == true
-		if not keep and #modules > 0 then
+		if not keep and #modules + #sources > 0 then
 			local ok, text = pcall(fs.readFile, spec.file)
 			if ok then
 				for _, name in modules do
@@ -87,6 +92,9 @@ function changed.select(specs: { discover.SpecFile }, files: { string }): { disc
 						keep = true
 						break
 					end
+				end
+				for _, source in sources do
+					keep = keep or string.find(text, source, 1, true) ~= nil
 				end
 			end
 		end

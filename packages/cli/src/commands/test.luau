@@ -135,6 +135,7 @@ return {
 		"integration",
 		"e2e",
 		"grep",
+		"grep-invert",
 		"test",
 		"last-failed",
 		"only-changed",

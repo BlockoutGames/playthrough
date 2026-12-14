@@ -15,6 +15,7 @@ return {
 	summary = "Run the end-to-end specs (*.e2e.luau) in Roblox Studio",
 	options = {
 		"grep",
+		"grep-invert",
 		"test",
 		"last-failed",
 		"only-changed",

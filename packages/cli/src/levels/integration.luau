@@ -171,6 +171,7 @@ function level.run(parsed: args.Parsed, settings: config.Config, picked: common.
 			boot.session({
 				files = files,
 				grep = args.text(parsed, "grep"),
+				grepInvert = args.text(parsed, "grep-invert"),
 				coverage = measuring,
 				retries = retries,
 				maxFailures = budget,

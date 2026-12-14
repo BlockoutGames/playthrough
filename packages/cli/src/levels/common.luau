@@ -155,7 +155,14 @@ function common.finish(
 		print(snapshotLine)
 	end
 	if measured then
-		local met = coverageReport.write(measured.prepared, measured.hits, settings.coverage, reportFolder, level.kind)
+		local met = coverageReport.write(
+			measured.prepared,
+			measured.hits,
+			settings.coverage,
+			reportFolder,
+			level.kind,
+			parsed.flags.shard ~= nil
+		)
 		if not met and code == 0 then
 			code = 1
 		end
@@ -172,8 +179,12 @@ function common.finish(
 		for key, value in (facts or {}) :: { [string]: any } do
 			(doc.environment :: any)[key] = value
 		end
-		doc.environment.filter =
-			environment.filter(parsed.positional, args.text(parsed, "grep"), args.text(parsed, "test"))
+		doc.environment.filter = environment.filter(
+			parsed.positional,
+			args.text(parsed, "grep"),
+			args.text(parsed, "test"),
+			args.text(parsed, "grep-invert")
+		)
 	end
 	return code, site.write(reportFolder, doc)
 end

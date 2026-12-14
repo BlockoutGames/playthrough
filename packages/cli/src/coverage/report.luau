@@ -217,13 +217,15 @@ function report.missed(result: summary.Summary, settings: Settings): { string }
 	return problems
 end
 
--- Reports a run's coverage of `kind` and returns whether every minimum was met.
+-- Reports a run's coverage of `kind` and returns whether every minimum was met. A shard is one part
+-- of a run, so its minimums are left to merge-reports, which sees the whole run.
 function report.write(
 	prepared: prepare.Prepared,
 	hits: Protocol.Coverage,
 	settings: Settings,
 	reportFolder: string,
-	kind: string
+	kind: string,
+	shard: boolean?
 ): boolean
 	local result = summary.build(prepare.lines(prepared), hits, prepare.functions(prepared), prepare.branches(prepared))
 	print("\nCoverage")
@@ -232,6 +234,10 @@ function report.write(
 	local folder = report.files(result, settings, reportFolder, os.time(), previous)
 	if folder then
 		print(`\n  Coverage files: {folder}`)
+	end
+	if shard then
+		print("  Minimums are checked when the shards' reports are merged (playthrough merge-reports).")
+		return true
 	end
 	local problems = report.missed(result, settings)
 	for _, problem in problems do

@@ -24,6 +24,7 @@ export type Options = {
 	runtime: string,
 	runtimeFiles: { [string]: string }?,
 	grep: string?,
+	grepInvert: string?,
 	names: { [string]: { string } }?, -- file -> the only tests to run in it
 	replace: { [string]: string }?, -- instrumented sources, with --coverage
 	globals: { [any]: any }?, -- the shared `_G`, where coverage counters land
@@ -140,6 +141,7 @@ function unit.run(
 				context = nil,
 				timeout = timeout,
 				grep = options.grep,
+				grepInvert = options.grepInvert,
 				names = if options.names then options.names[file.file] else nil,
 				chunkName = file.file,
 				snapshots = { saved = saved, update = options.updateSnapshots, ci = options.ci },

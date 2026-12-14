@@ -19,12 +19,15 @@ local scheduler: Runner.Scheduler = {
 }
 
 -- Collects a body with its own Spec and runs it, returning the results by test name.
-local function run(body: () -> (), options: { grep: string?, timeout: number?, names: { string }? }?): { [string]: any }
+type RunOptions = { grep: string?, grepInvert: string?, timeout: number?, names: { string }? }
+
+local function run(body: () -> (), options: RunOptions?): { [string]: any }
 	local collected = Spec.collect(Spec.define(body))
 	local results = Runner.run(collected, {
 		scheduler = scheduler,
 		context = "context",
 		grep = options and options.grep,
+		grepInvert = options and options.grepInvert,
 		names = options and options.names,
 		timeout = options and options.timeout,
 	})
@@ -152,6 +155,33 @@ return Playthrough.spec(function()
 			end, { grep = "shop › B" })
 			expect(results["Shop › buys"].status).toBe("passed")
 			expect(results["sells"].status).toBe("skipped")
+		end)
+
+		test("grepInvert leaves out the tests whose full name contains it, case ignored", function()
+			local results = run(function()
+				Spec.test("buys @slow", function() end)
+				Spec.test("sells", function() end)
+				Spec.test("counts @perf", function() end)
+			end, { grepInvert = "@SLOW|@perf" })
+			expect(results["buys @slow"].status).toBe("skipped")
+			expect(results["counts @perf"].status).toBe("skipped")
+			expect(results["sells"].status).toBe("passed")
+		end)
+
+		test("each registers one test per row, spreading array rows and naming from them", function()
+			local seen: { any } = {}
+			local results = run(function()
+				Spec.test.each({ { 1, "a" } :: { any }, { 2, "b" } :: { any } })("maps %s to %s", function(n, letter)
+					table.insert(seen, `{n}{letter}`)
+				end)
+				Spec.test.each({ { coins = 5 } })("pays $coins", function(row)
+					table.insert(seen, row.coins)
+				end)
+			end)
+			expect(results["maps 1 to a"].status).toBe("passed")
+			expect(results["maps 2 to b"].status).toBe("passed")
+			expect(results["pays 5"].status).toBe("passed")
+			expect(seen).toEqual({ "1a", "2b", 5 } :: { any })
 		end)
 
 		test("names run exactly those tests, beside an only, but not a skipped one", function()

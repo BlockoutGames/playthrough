@@ -41,6 +41,16 @@ return Playthrough.spec(function()
 			expect(#changed.select(all, { "docs/notes.md" })).toBe(0)
 		end)
 
+		test("keeps a spec that holds a changed source's path", function()
+			local loads = spec("Loads.spec.luau", 'local Shop = runtime.load("src/server/Shop.luau")')
+			local other = spec("Other.spec.luau", 'runtime.load("src/server/ShopKeeper.luau")')
+			local kept = changed.select({ loads, other }, { "src/server/Shop.luau" })
+			expect(#kept).toBe(1) -- ShopKeeper's path does not hold Shop's
+			expect(kept[1].file).toBe(loads.file)
+			kept = changed.select({ loads }, { "src/server/Bank.luau" })
+			expect(#kept).toBe(0)
+		end)
+
 		test("a changed spec does not count as a module other specs name", function()
 			local a = spec("A.spec.luau", "-- mentions B.spec")
 			local b = spec("B.spec.luau", "")

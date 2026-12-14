@@ -12,7 +12,7 @@ playthrough mcp                          Serve Playthrough's tools to AI agents 
 playthrough show-report [folder]         Open the HTML report of the last runs in the browser
 playthrough merge-reports <paths...>     Join the reports of several runs (CI shards) into one
 playthrough serve [--port n]             Let the Studio plugin run the specs in an open Studio
-playthrough init                         Add playthrough.toml and an example spec
+playthrough init [--runtime]             Add playthrough.toml and an example spec; --runtime: only the runtime copy
 playthrough doctor                       Check that everything a run needs is here
 playthrough config                       Show every setting and where it came from
 playthrough hooks install|uninstall      Add git hooks that run the unit specs before commits and pushes
@@ -43,9 +43,10 @@ playthrough run --junit results.xml --json results.json
 | Option             | Default                       | Meaning                                                     |
 | ------------------ | ----------------------------- | ----------------------------------------------------------- |
 | `--grep <text>`    |                               | Only tests whose name contains the text.                   |
+| `--grep-invert <text>` |                           | Leave out tests whose name contains the text: `--grep-invert "@slow\|@perf"` skips tests named with either. `\|` separates alternatives in `--grep` too. |
 | `--test <name>`    |                               | Only the test with this exact full name, describe blocks first (`"shop › buys a sword"`). |
 | `--last-failed`    |                               | Only the tests that failed in the last run of the same kind, read from the report folder. A file that did not load runs whole. With no failures, nothing runs and the exit code is 0. |
-| `--only-changed[=<ref>]` |                         | Only the spec files changed since `HEAD` (or since where the branch left `<ref>`), and those with a `require` that names a changed module ([Git](../tools/git.md#only-what-changed)). |
+| `--only-changed[=<ref>]` |                         | Only the spec files changed since `HEAD` (or since where the branch left `<ref>`), those with a `require` that names a changed module, and those that hold a changed file's path ([Git](../tools/git.md#only-what-changed)). |
 | `--watch`          |                               | Run, then keep watching: each save runs again the spec files it touches (changed specs, and specs whose `require` names a changed module). Ctrl+C stops. `test` only. |
 | `--workers <n>`    | `[studio] workers`, or 1     | Studio instances run side by side, 1 to 8.                  |
 | `--timeout <s>`    | `[run] timeout`, or 300       | Seconds per spec file, Studio's start included.          |
@@ -179,7 +180,8 @@ the other levels, so `only`, `skip`, `--grep` and timeouts behave the same; a te
 session.
 
 A unit spec requires the code under test by relative path, as Roblox's require-by-string does
-(`./`, `../`, `@self/` in an `init.luau`; `@lune/` for Lune's libraries). Requiring the runtime's
+(`./`, `../`, `@self/` in an `init.luau`; `@lune/` for Lune's libraries), or by an alias from
+the nearest `.luaurc` above the spec (`{ "aliases": { "src": "../src" } }` makes `@src/Shop` work). Requiring the runtime's
 path (`../DevPackages/Playthrough`) gives the runtime built into the executable, because a
 copy there may hold Roblox-only files.
 
@@ -376,8 +378,10 @@ or the folder you name (`playthrough show-report shards/merged`). The page needs
 Joins the reports of several runs, such as the shards of a CI job, into one: their results side
 by side and their coverage added up. Each path is a report folder, a folder holding report
 folders, or a `data/*.json` file. The result goes to `.playthrough/`, or to `--report <folder>`
-. It exits 0 even when a merged run failed, because each shard's own job reports its
-failures. See [Merging reports](../tools/report.md#shards-merging-reports).
+. Failed tests do not change its exit code, because each shard's own job reports them. Coverage
+does: a shard run with `--shard` measures only part of the run and leaves the `[coverage]`
+minimums alone, and `merge-reports` checks them on the merged coverage, exiting 1 when one is not
+met. See [Merging reports](../tools/report.md#shards-merging-reports).
 
 ```bash
 playthrough merge-reports shard-1 shard-2 shard-3 --report merged

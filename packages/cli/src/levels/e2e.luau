@@ -34,6 +34,7 @@ function level.run(parsed: args.Parsed, settings: config.Config, picked: common.
 	local timeout = args.integer(parsed, "timeout", settings.run.timeout, 10, 86400)
 	local retries = args.integer(parsed, "retries", settings.run.retries, 0, 5)
 	local grep = args.text(parsed, "grep")
+	local grepInvert = args.text(parsed, "grep-invert")
 	local executable = studio.find(args.text(parsed, "studio") or settings.studio.path)
 	local keepLogs = parsed.flags.keep == true or settings.studio.keepLogs
 	studio.headed = parsed.flags.headed == true or settings.studio.headed
@@ -97,6 +98,7 @@ function level.run(parsed: args.Parsed, settings: config.Config, picked: common.
 			file = spec.file,
 			path = spec.path,
 			grep = grep,
+			grepInvert = grepInvert,
 			names = if picked.names then picked.names[spec.file] else nil,
 			coverage = measuring,
 			trace = parsed.flags.trace == true or settings.run.trace == "on-failure",
