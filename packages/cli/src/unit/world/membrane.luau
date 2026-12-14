@@ -307,13 +307,21 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end
 	end
 
+	-- Remove, as Roblox does it: the instance and each of its descendants are unparented.
+	local function remove(real: any)
+		setParent(real, nil)
+		for _, child in real:GetChildren() do
+			remove(child)
+		end
+	end
+
 	-- Instance members the membrane itself stands in for: those that fire events or wait.
 	local instanceMethods: { [string]: Method } = {
 		Destroy = function(proxy)
 			destroy(proxy)
 		end,
 		Remove = function(proxy)
-			setParent(realOf(proxy), nil)
+			remove(realOf(proxy))
 		end,
 		ClearAllChildren = function(proxy)
 			for _, child in realOf(proxy):GetChildren() do

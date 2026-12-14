@@ -34,6 +34,29 @@ return function(test: any, expect: any, engine: () -> Engine)
 		e.advance(SETTLE)
 		expect(table.find(changed, "Name")).never.toBeNil()
 		expect(named).toBe(1)
+		local parented = 0
+		part.Parent = folder
+		e.advance(SETTLE)
+		part.AncestryChanged:Connect(function()
+			parented += 1
+		end)
+		part.Parent = folder -- the same parent: no event
+		e.advance(SETTLE)
+		expect(parented).toBe(0)
+		folder:Destroy()
+	end)
+
+	test("Instance: a value object's Changed fires with its new value, for Value only", function()
+		local e, folder = scene()
+		local value = e.Instance.new("IntValue", folder)
+		local heard = {}
+		value.Changed:Connect(function(new: any)
+			table.insert(heard, new)
+		end)
+		value.Value = 3
+		value.Name = "Count"
+		e.advance(SETTLE)
+		expect(heard).toEqual({ 3 })
 		folder:Destroy()
 	end)
 
@@ -104,6 +127,57 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(function()
 			folder.Parent = e.game:GetService("Workspace")
 		end).toThrow("The Parent property of Contract is locked")
+		folder:Destroy() -- again: nothing more happens
+	end)
+
+	test("Instance: Remove unparents it and its descendants, ClearAllChildren destroys the children", function()
+		local e, folder = scene()
+		local part = e.Instance.new("Part", folder)
+		local attachment = e.Instance.new("Attachment", part)
+		part:Remove()
+		expect(part.Parent).toBeNil()
+		expect(attachment.Parent).toBeNil()
+		part.Parent = folder -- not locked, as after Destroy
+		attachment.Parent = part
+		folder:ClearAllChildren()
+		expect(#folder:GetChildren()).toBe(0)
+		expect(function()
+			part.Parent = folder
+		end).toThrow("is locked")
+		folder:Destroy()
+	end)
+
+	test("Instance: fromExisting copies the instance alone", function()
+		local e, folder = scene()
+		local part = e.Instance.new("Part", folder)
+		part.Name = "Original"
+		e.Instance.new("Attachment", part)
+		local copy = e.Instance.fromExisting(part)
+		expect(copy.ClassName).toBe("Part")
+		expect(copy.Name).toBe("Original")
+		expect(copy.Parent).toBeNil()
+		expect(#copy:GetChildren()).toBe(0)
+		folder:Destroy()
+	end)
+
+	test("Instance: WaitForChild returns a child at once, waits for one, or gives nil after its timeout", function()
+		local e, folder = scene()
+		local event = e.Instance.new("BindableEvent", folder)
+		expect(folder:WaitForChild(event.Name)).toBe(event)
+		local found: { [string]: any } = { Late = "waiting", Never = "waiting" }
+		event.Event:Connect(function(name: string, timeout: number)
+			found[name] = folder:WaitForChild(name, timeout) or "none"
+		end)
+		event:Fire("Late", 5)
+		event:Fire("Never", 0.1)
+		e.advance(SETTLE)
+		expect(found.Late).toBe("waiting")
+		local late = e.Instance.new("Part")
+		late.Name = "Late"
+		late.Parent = folder
+		e.advance(0.3)
+		expect(found).toEqual({ Late = late, Never = "none" })
+		folder:Destroy()
 	end)
 
 	test("Instance: a Once handler runs once and a disconnected one never", function()
@@ -133,6 +207,8 @@ return function(test: any, expect: any, engine: () -> Engine)
 		local part = e.Instance.new("Part", folder)
 		part.Material = "Neon" :: any
 		expect(part.Material).toBe(Enum.Material.Neon)
+		part.Material = Enum.Material.Wood.Value :: any
+		expect(part.Material).toBe(Enum.Material.Wood)
 		part.CFrame = CFrame.new(1, 2, 3)
 		expect(part.Position).toBe(Vector3.new(1, 2, 3))
 		part.Position = Vector3.new(4, 5, 6)
@@ -153,6 +229,18 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(function()
 			return (remote :: any).OnServerInvoke
 		end).toThrow("OnServerInvoke is a callback member of RemoteFunction")
+		expect(function()
+			(frame :: any).MouseEnter = print
+		end).toThrow("MouseEnter is not a valid member of Frame")
+		expect(function()
+			frame:GetPropertyChangedSignal("Nope")
+		end).toThrow("Nope is not a valid property name.")
+		expect(function()
+			(frame :: any).Clone()
+		end).toThrow("Expected ':' not '.' calling member function Clone")
+		expect(function()
+			folder.Parent = frame
+		end).toThrow("would result in circular reference")
 		folder:Destroy()
 	end)
 end

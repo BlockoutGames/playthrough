@@ -111,8 +111,11 @@ function world.new(context: Context, given: Options?, Mock: any): any
 			end
 			return made
 		end,
+		-- A copy of the instance alone: Roblox copies no children.
 		fromExisting = function(instance: any): any
-			return membrane.wrap(assert(membrane.real(instance), "Instance.fromExisting takes an Instance"):Clone())
+			local copy = assert(membrane.real(instance), "Instance.fromExisting takes an Instance"):Clone()
+			copy:ClearAllChildren()
+			return membrane.wrap(copy)
 		end,
 	})
 
