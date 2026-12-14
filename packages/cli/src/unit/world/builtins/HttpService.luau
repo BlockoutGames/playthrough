@@ -1,6 +1,7 @@
 --!strict
--- HttpService in a world. Keeps: JSONEncode and JSONDecode (through @lune/serde; a table with
--- both array and string keys, or a value JSON cannot hold, errors as on Roblox) and GenerateGUID
+-- HttpService in a world. Keeps: JSONEncode and JSONDecode (through @lune/serde; a table with a
+-- first item is an array of its items up to the first nil, other keys dropped, as on Roblox; a
+-- value JSON cannot hold errors) and GenerateGUID
 -- (random, braces by default). Does not claim requests (RequestAsync, GetAsync, PostAsync error
 -- until stubbed), UrlEncode or Roblox's exact number formatting.
 
@@ -9,29 +10,32 @@ local Engine = require("../engine")
 
 local JSON_TYPES = { ["nil"] = true, boolean = true, number = true, string = true, table = true }
 
--- Errors where Roblox's encoder would: mixed tables, functions, Instances, datatypes.
-local function check(value: any, path: string)
+-- The value Roblox's encoder writes: a table with a first item is the array of its items up to
+-- the first nil (other keys dropped); functions, Instances and datatypes error.
+local function encodable(value: any, path: string): any
 	local kind = typeof(value)
 	if not JSON_TYPES[kind] then
 		error(`Can't convert to JSON: {path} is a {kind}`, 0)
-	elseif kind == "table" then
-		local strings, numbers = false, false
-		for key, item in value do
-			strings = strings or type(key) == "string"
-			numbers = numbers or type(key) == "number"
-			check(item, `{path}.{key}`)
+	elseif kind ~= "table" then
+		return value
+	end
+	local out = {}
+	if value[1] ~= nil then
+		for index, item in ipairs(value) do
+			out[index] = encodable(item, `{path}[{index}]`)
 		end
-		if strings and numbers then
-			error(`Can't convert to JSON: {path} has both array and string keys`, 0)
+	else
+		for key, item in value do
+			out[key] = encodable(item, `{path}.{key}`)
 		end
 	end
+	return out
 end
 
 return function(engine: Engine.Engine)
 	engine.builtin("HttpService", {
 		JSONEncode = function(_, value: any): string
-			check(value, "value")
-			return serde.encode("json", value)
+			return serde.encode("json", encodable(value, "value"))
 		end,
 		JSONDecode = function(_, text: string): any
 			local ok, value = pcall(serde.decode, "json" :: "json", text)

@@ -207,8 +207,13 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		local moved = real:GetDescendants()
 		table.insert(moved, 1, real)
 		local wasInGame = inGame(real)
+		-- An ancestor of both the old and the new parent keeps the instance: Roblox tells only the
+		-- ancestors it leaves and the ones it joins.
+		local function holds(ancestor: any, other: any): boolean
+			return other ~= nil and (ancestor == other or other:IsDescendantOf(ancestor))
+		end
 		local ancestor = old
-		while ancestor do
+		while ancestor and not holds(ancestor, parent) do
 			for _, item in moved do
 				fireIn(events, ancestor, "DescendantRemoving", item)
 			end
@@ -219,14 +224,14 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			fireIn(events, old, "ChildRemoved", real)
 		end
 		if parent then
-			fireIn(events, parent, "ChildAdded", real)
 			ancestor = parent
-			while ancestor do
+			while ancestor and not holds(ancestor, old) do
 				for _, item in moved do
 					fireIn(events, ancestor, "DescendantAdded", item)
 				end
 				ancestor = ancestor.Parent
 			end
+			fireIn(events, parent, "ChildAdded", real)
 		end
 		for _, item in moved do
 			fireIn(events, item, "AncestryChanged", real, parent)

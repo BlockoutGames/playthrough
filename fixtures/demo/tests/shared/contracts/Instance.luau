@@ -51,6 +51,8 @@ return function(test: any, expect: any, engine: () -> Engine)
 		from.ChildRemoved:Connect(note("ChildRemoved"))
 		folder.DescendantRemoving:Connect(note("DescendantRemoving"))
 		to.ChildAdded:Connect(note("ChildAdded"))
+		from.DescendantRemoving:Connect(note("FromDescendantRemoving"))
+		to.DescendantAdded:Connect(note("ToDescendantAdded"))
 		folder.DescendantAdded:Connect(note("DescendantAdded"))
 		part.AncestryChanged:Connect(note("AncestryChanged"))
 		part.Parent = to
@@ -60,9 +62,12 @@ return function(test: any, expect: any, engine: () -> Engine)
 			seen[entry[1]] = entry
 		end
 		expect(seen.ChildRemoved[2]).toBe(part)
-		expect(seen.DescendantRemoving[2]).toBe(part)
+		expect(seen.FromDescendantRemoving[2]).toBe(part)
 		expect(seen.ChildAdded[2]).toBe(part)
-		expect(seen.DescendantAdded[2]).toBe(part)
+		expect(seen.ToDescendantAdded[2]).toBe(part)
+		-- The folder holding both sides keeps the part: it hears neither.
+		expect(seen.DescendantRemoving).toBeNil()
+		expect(seen.DescendantAdded).toBeNil()
 		expect(seen.AncestryChanged[2]).toBe(part)
 		expect(seen.AncestryChanged[3]).toBe(to)
 		folder:Destroy()

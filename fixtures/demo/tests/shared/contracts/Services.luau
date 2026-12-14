@@ -51,10 +51,10 @@ return function(test: any, expect: any, engine: () -> Engine)
 		local http = e.game:GetService("HttpService")
 		local value = { name = "Ada", scores = { 3, 1, 2 } }
 		expect(http:JSONDecode(http:JSONEncode(value))).toEqual(value)
+		-- An array stops at its first nil, and keys beside it are dropped.
 		-- selene: allow(mixed_table) -- the point of the check
-		expect(function()
-			http:JSONEncode({ 1, key = 2 })
-		end).toThrow()
+		expect(http:JSONEncode({ 1, key = 2 })).toBe("[1]")
+		expect(http:JSONEncode({ [1] = 1, [3] = 3 })).toBe("[1]")
 		local hex = "%x%x%x%x"
 		expect(string.match(http:GenerateGUID(false), `^{hex}{hex}%-{hex}%-{hex}%-{hex}%-{hex}{hex}{hex}$`)).never.toBeNil()
 		expect(string.match(http:GenerateGUID(), "^{.+}$")).never.toBeNil()
