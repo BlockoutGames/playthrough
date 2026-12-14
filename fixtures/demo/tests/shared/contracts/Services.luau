@@ -1,9 +1,10 @@
 --!strict
 -- The services contract: what the built-in stand-ins of a unit-spec world promise about Roblox's
 -- services (packages/cli/src/unit/world/builtins): bindables, remotes fired from the server,
--- HttpService's JSON and GUIDs, CollectionService's tags and TweenService's end values. Written
--- against an engine adapter, so the same checks run on a world (tests/contracts) and on the real
--- engine (tests/integration/contracts). Each check settles with advance.
+-- HttpService's JSON and GUIDs, CollectionService's tags, TweenService's end values and
+-- RunService's answers on a server. Written against an engine adapter, so the same checks run on a
+-- world (tests/contracts) and on the real engine (tests/integration/contracts). Each check settles
+-- with advance.
 
 export type Engine = { game: any, Instance: any, advance: (seconds: number) -> () }
 
@@ -55,6 +56,12 @@ return function(test: any, expect: any, engine: () -> Engine)
 		-- selene: allow(mixed_table) -- the point of the check
 		expect(http:JSONEncode({ 1, key = 2 })).toBe("[1]")
 		expect(http:JSONEncode({ [1] = 1, [3] = 3 })).toBe("[1]")
+		-- What JSON cannot hold (functions, Instances, datatypes) is written as null.
+		expect(http:JSONEncode({ f = print })).toBe('{"f":null}')
+		expect(http:JSONEncode({ e.game, Vector3.one })).toBe("[null,null]")
+		expect(function()
+			http:JSONDecode("{")
+		end).toThrow("Can't parse JSON")
 		local hex = "%x%x%x%x"
 		expect(string.match(http:GenerateGUID(false), `^{hex}{hex}%-{hex}%-{hex}%-{hex}%-{hex}{hex}{hex}$`)).never.toBeNil()
 		expect(string.match(http:GenerateGUID(), "^{.+}$")).never.toBeNil()
@@ -79,6 +86,8 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(tags:GetTagged(tag)).toEqual({ tagged })
 		expect(added).toEqual({ tagged })
 		expect(tags:HasTag(tagged, tag)).toBe(true)
+		expect(tags:GetTags(tagged)).toEqual({ tag })
+		expect(table.find(tags:GetAllTags(), tag)).never.toBeNil()
 		outside.Parent = folder
 		tags:RemoveTag(tagged, tag)
 		e.advance(SETTLE)
@@ -87,6 +96,13 @@ return function(test: any, expect: any, engine: () -> Engine)
 		folder:Destroy()
 		e.advance(SETTLE)
 		expect(removed).toEqual({ tagged, outside })
+	end)
+
+	test("RunService: a server is the server, not a client, and running", function()
+		local run = engine().game:GetService("RunService")
+		expect(run:IsServer()).toBe(true)
+		expect(run:IsClient()).toBe(false)
+		expect(run:IsRunning()).toBe(true)
 	end)
 
 	test("TweenService: a played tween ends at its goals and fires Completed", function()

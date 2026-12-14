@@ -1,41 +1,46 @@
 --!strict
 -- HttpService in a world. Keeps: JSONEncode and JSONDecode (through @lune/serde; a table with a
--- first item is an array of its items up to the first nil, other keys dropped, as on Roblox; a
--- value JSON cannot hold errors) and GenerateGUID
--- (random, braces by default). Does not claim requests (RequestAsync, GetAsync, PostAsync error
--- until stubbed), UrlEncode or Roblox's exact number formatting.
+-- first item is an array of its items up to the first nil, other keys dropped, and a value JSON
+-- cannot hold, such as a function, an Instance or a Vector3, is null, as on Roblox) and
+-- GenerateGUID (random, braces by default). Does not claim requests (RequestAsync, GetAsync,
+-- PostAsync error until stubbed), UrlEncode or Roblox's exact number formatting.
 
 local serde = require("@lune/serde")
 local Engine = require("../engine")
 
 local JSON_TYPES = { ["nil"] = true, boolean = true, number = true, string = true, table = true }
+-- Stands for null, which serde cannot write from a table, until the text is written.
+local NULL = "<playthrough json null>"
 
 -- The value Roblox's encoder writes: a table with a first item is the array of its items up to
--- the first nil (other keys dropped); functions, Instances and datatypes error.
-local function encodable(value: any, path: string): any
+-- the first nil (other keys dropped); functions, Instances (`isInstance`) and datatypes are null.
+local function encodable(value: any, isInstance: (any) -> boolean): any
 	local kind = typeof(value)
-	if not JSON_TYPES[kind] then
-		error(`Can't convert to JSON: {path} is a {kind}`, 0)
+	if not JSON_TYPES[kind] or isInstance(value) then
+		return NULL
 	elseif kind ~= "table" then
 		return value
 	end
 	local out = {}
 	if value[1] ~= nil then
 		for index, item in ipairs(value) do
-			out[index] = encodable(item, `{path}[{index}]`)
+			out[index] = encodable(item, isInstance)
 		end
 	else
 		for key, item in value do
-			out[key] = encodable(item, `{path}.{key}`)
+			out[key] = encodable(item, isInstance)
 		end
 	end
 	return out
 end
 
 return function(engine: Engine.Engine)
+	local function isInstance(value: any): boolean
+		return engine.membrane.real(value) ~= nil
+	end
 	engine.builtin("HttpService", {
 		JSONEncode = function(_, value: any): string
-			return serde.encode("json", encodable(value, "value"))
+			return (string.gsub(serde.encode("json", encodable(value, isInstance)), `"{NULL}"`, "null"))
 		end,
 		JSONDecode = function(_, text: string): any
 			local ok, value = pcall(serde.decode, "json" :: "json", text)
