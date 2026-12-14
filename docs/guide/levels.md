@@ -55,6 +55,17 @@ is an error that names both levels: move the file, give it a level suffix, or na
 Hidden folders, `node_modules`, Wally's `Packages`, `DevPackages` and `ServerPackages`, and
 folders with their own `playthrough.toml` (another project) are not searched.
 
+Two other kinds of file live in the level folders:
+
+- **Helpers.** Any other `.luau` file (`tests/unit/shop/fixture.luau`) is never run as a spec:
+  put a fixture beside the specs that use it and require it by its relative path.
+- **Swap files.** `Features.swap.luau` in the integration or end-to-end folder stands in for
+  the game file at the same path under `src/` in the Studio test place, for both Studio levels:
+  `tests/integration/Config/Features.swap.luau` replaces `src/Config/Features.luau`, to turn a
+  system on for the tests only. Unit runs never see it, and the replaced file is left out of
+  coverage. (`src/` is the first `[coverage] include` folder that has the file; `[studio]
+  swap` names a game file whose path does not mirror.)
+
 ### Why a folder per level
 
 - **Each level runs in a different place.** Unit specs run in Lune and must not touch the

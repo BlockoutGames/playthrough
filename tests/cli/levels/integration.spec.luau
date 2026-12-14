@@ -118,6 +118,32 @@ return Playthrough.spec(function()
 		end).toThrow("missing.luau is not a file")
 	end)
 
+	test("a .swap.luau file in a Studio level's folder stands in for the game file it mirrors", function()
+		local folder = ".playthrough/work/test-swap"
+		if fs.isDir(folder) then
+			fs.removeDir(folder)
+		end
+		fs.writeDir(`{folder}/src/Config`)
+		fs.writeDir(`{folder}/tests/integration/Config`)
+		fs.writeFile(`{folder}/src/Config/Features.luau`, "return { on = false }")
+		fs.writeFile(`{folder}/tests/integration/Config/Features.swap.luau`, "return { on = true }")
+		local settings = config.defaults()
+		settings.integration.specs = `{folder}/tests/integration`
+		settings.run.specs = `{folder}/tests/e2e`
+		settings.coverage.include = { `{folder}/src` }
+		local game = `{folder}/src/Config/Features.luau`
+		expect(common.swapFiles(settings)).toEqual({ `{game}={folder}/tests/integration/Config/Features.swap.luau` })
+		local prepared: any = { [game] = { source = "instrumented" } }
+		local sources = common.studioSources(settings, prepared) :: any
+		expect(sources[game]).toBe("return { on = true }")
+		expect(prepared[game]).toBeNil()
+		fs.writeFile(`{folder}/tests/integration/Missing.swap.luau`, "return nil")
+		expect(function()
+			common.swapFiles(settings)
+		end).toThrow("no game file Missing.luau")
+		fs.removeDir(folder)
+	end)
+
 	test("a spec claimed by two levels is an error naming both", function()
 		local settings = config.defaults()
 		settings.unit.specs = "tests"

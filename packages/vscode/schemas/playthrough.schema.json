@@ -322,7 +322,7 @@
 				},
 				"swap": {
 					"default": [],
-					"description": "Game files the integration and end-to-end test place builds from a test file instead, as \"game file=test file\": [\"src/shared/Config/Features.luau=tests/studio/Features.luau\"] turns systems on for the Studio levels only. A swapped file is left out of their coverage.",
+					"description": "Game files the integration and end-to-end test place builds from a test file instead, as \"game file=test file\": [\"src/shared/Config/Features.luau=tests/studio/Features.luau\"] turns systems on for the Studio levels only. A swapped file is left out of their coverage. A `.swap.luau` file in the integration or end-to-end folder does the same with no setting: `tests/integration/Config/Features.swap.luau` stands in for `src/Config/Features.luau`.",
 					"items": {
 						"type": "string"
 					},
