@@ -46,7 +46,7 @@ export type Host = {
 	slots: { [number]: Slot },
 	executable: string,
 	keepLogs: boolean,
-	runs: number,
+	runs: number, -- numbers each run's files; starts at the clock, so no two runs share a boot file
 }
 
 -- studio.Run, plus the result the loop posted (nil when none came; then read the log).
@@ -80,8 +80,16 @@ end
 
 -- Starts the HTTP side on the first free port, unless `reuse` is off.
 function host.new(executable: string, keepLogs: boolean, reuse: boolean): Host
-	local self: Host =
-		{ url = "", stopServer = function() end, slots = {}, executable = executable, keepLogs = keepLogs, runs = 0 }
+	-- Studio's session log is found by the boot file's path, and a log from a run a few seconds
+	-- earlier still counts as recent, so each run's names differ from the last run's.
+	local self: Host = {
+		url = "",
+		stopServer = function() end,
+		slots = {},
+		executable = executable,
+		keepLogs = keepLogs,
+		runs = datetime.now().unixTimestampMillis,
+	}
 	if not reuse then
 		return self
 	end
