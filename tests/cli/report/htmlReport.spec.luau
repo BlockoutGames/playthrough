@@ -78,6 +78,12 @@ return Playthrough.spec(function()
 			expect(summary.functionsCovered).toBe(1)
 		end)
 
+		test("combine adds up the coverage of runs of different kinds", function()
+			local combined = document.combine({ shard("unit", {}, "1:1"), shard("end-to-end", {}, "3:1") })
+			expect(combined.kind).toBe("combined")
+			expect((document.summary(combined) :: any).covered).toBe(2)
+		end)
+
 		test("merge refuses runs of different kinds", function()
 			expect(function()
 				document.merge({ shard("unit", {}), shard("end-to-end", {}) })

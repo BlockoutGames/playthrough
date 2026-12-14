@@ -52,6 +52,7 @@ export type Coverage = {
 	functions: number,
 	branches: number,
 	perFile: number,
+	combine: boolean,
 	expressions: boolean,
 	formats: { string },
 	folder: string?,

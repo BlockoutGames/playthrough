@@ -315,6 +315,12 @@ options.SECTIONS = {
 				description = "The run fails when any one file's lines are below this percentage.",
 			},
 			{
+				key = "combine",
+				kind = "boolean",
+				default = false,
+				description = "Hold the minimums to every level's coverage added together: `playthrough merge-reports` checks them on the unit, integration and e2e reports combined, and a single run does not.",
+			},
+			{
 				key = "expressions",
 				kind = "boolean",
 				default = true,

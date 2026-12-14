@@ -377,11 +377,12 @@ or the folder you name (`playthrough show-report shards/merged`). The page needs
 
 Joins the reports of several runs, such as the shards of a CI job, into one: their results side
 by side and their coverage added up. Each path is a report folder, a folder holding report
-folders, or a `data/*.json` file. The result goes to `.playthrough/`, or to `--report <folder>`
-. Failed tests do not change its exit code, because each shard's own job reports them. Coverage
+folders, or a `data/*.json` file. The result goes to `.playthrough/`, or to `--report <folder>`.
+Failed tests do not change its exit code, because each shard's own job reports them. Coverage
 does: a shard run with `--shard` measures only part of the run and leaves the `[coverage]`
 minimums alone, and `merge-reports` checks them on the merged coverage, exiting 1 when one is not
-met. See [Merging reports](../tools/report.md#shards-merging-reports).
+met. With `[coverage] combine = true`, the minimums apply to the coverage of every level given
+added together (unit, integration and e2e), and no single run checks them. See [Merging reports](../tools/report.md#shards-merging-reports).
 
 ```bash
 playthrough merge-reports shard-1 shard-2 shard-3 --report merged

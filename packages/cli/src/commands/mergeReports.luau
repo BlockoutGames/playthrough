@@ -56,8 +56,10 @@ return {
 					history.lastCoverage(site.history(folder)[kind])
 				)
 				-- The merged run is the whole run, so its minimums are checked here, not in each part.
-				for _, problem in coverageReport.missed(result, settings.coverage) do
-					table.insert(missed, `{kind}: {problem}`)
+				if not settings.coverage.combine then
+					for _, problem in coverageReport.missed(result, settings.coverage) do
+						table.insert(missed, `{kind}: {problem}`)
+					end
 				end
 			end
 			index = site.write(folder, merged)
@@ -68,6 +70,23 @@ return {
 						then `, {entry.broken} spec file{if entry.broken == 1 then "" else "s"} did not run`
 						else ""
 			)
+		end
+		-- [coverage] combine: the minimums hold for every level's coverage added together, whose
+		-- files (lcov.info and the rest) replace the last kind's.
+		if settings.coverage.combine then
+			local all = {}
+			for _, kind in kinds do
+				table.move(byKind[kind], 1, #byKind[kind], #all + 1, all)
+			end
+			local combined = document.combine(all)
+			local result = document.summary(combined)
+			if result then
+				coverageReport.files(result, settings.coverage, folder, combined.startedAt, nil)
+				print(`all levels: {string.format("%.2f", result.percent)}% of lines`)
+				for _, problem in coverageReport.missed(result, settings.coverage) do
+					table.insert(missed, `all levels: {problem}`)
+				end
+			end
 		end
 		print(`\n  Wrote {index}; open it with playthrough show-report {folder}`)
 		for _, problem in missed do

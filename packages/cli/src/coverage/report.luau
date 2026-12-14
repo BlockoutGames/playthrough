@@ -235,7 +235,10 @@ function report.write(
 	if folder then
 		print(`\n  Coverage files: {folder}`)
 	end
-	if shard then
+	if settings.combine then
+		print("  Minimums are checked on every level's coverage together (playthrough merge-reports).")
+		return true
+	elseif shard then
 		print("  Minimums are checked when the shards' reports are merged (playthrough merge-reports).")
 		return true
 	end

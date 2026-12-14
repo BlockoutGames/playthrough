@@ -43,6 +43,11 @@
 					"minimum": 0,
 					"type": "number"
 				},
+				"combine": {
+					"default": false,
+					"description": "Hold the minimums to every level's coverage added together: `playthrough merge-reports` checks them on the unit, integration and e2e reports combined, and a single run does not.",
+					"type": "boolean"
+				},
 				"enabled": {
 					"default": false,
 					"description": "Measure coverage on every run, as if --coverage were given; --no-coverage skips it once.",
