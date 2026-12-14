@@ -54,6 +54,27 @@ return Playthrough.spec(function()
 		expect(fixture():output()).toEqual({})
 	end)
 
+	test("a world nothing holds is freed, even with a stub that refers back to it", function()
+		local freed: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+		do
+			local w = fixture()
+			local holder = { world = w }
+			w:stub("HttpService", "GetSecret", function()
+				return holder
+			end)
+			freed[w] = true
+		end
+		for _ = 1, 50 do
+			if next(freed) == nil then
+				break
+			end
+			for _ = 1, 2000 do
+				local _garbage = table.create(64)
+			end
+		end
+		expect(next(freed)).toBeNil()
+	end)
+
 	describe("events", function()
 		test("fires engine events with world:fire, and the place's SignalBehavior runs handlers at once", function()
 			local w = fixture()

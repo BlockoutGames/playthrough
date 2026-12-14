@@ -278,15 +278,17 @@ function loader.new(options: Options): Loader
 	end
 
 	-- Playthrough.source: for a spec that loads source itself (its own stand-ins for the engine),
-	-- so that source is counted too when coverage is measured.
-	shared[Protocol.SOURCE_GLOBAL] = function(path: string): string
-		local file = collapse(path)
-		local source = (options.replace and options.replace[file]) or read(file)
-		if not source then
-			error(`no file at {file}`, 2)
+	-- so that source is counted too when coverage is measured. The run's loader sets it; a world's
+	-- loader shares that _G and must not replace it, or the run would keep the latest world alive.
+	shared[Protocol.SOURCE_GLOBAL] = shared[Protocol.SOURCE_GLOBAL]
+		or function(path: string): string
+			local file = collapse(path)
+			local source = (options.replace and options.replace[file]) or read(file)
+			if not source then
+				error(`no file at {file}`, 2)
+			end
+			return source
 		end
-		return source
-	end
 
 	-- The file a path from the project root names, with or without its extension.
 	local function resolve(path: string): (string, string)

@@ -40,8 +40,10 @@ export type Options = {
 }
 
 local OPTIONS = { side = true, userId = true, signals = true, cloud = true, server = true }
--- Each world's engine and its Players, for a client world joining a server one.
-local internals: { [any]: { engine: Engine.Engine, api: { [string]: any } } } = setmetatable({}, { __mode = "k" }) :: any
+-- The key a world keeps its engine and Players under, for a client world joining a server one.
+-- On the world itself, not in a weak table here: a stub that refers to its world would make such
+-- a table's value refer to its key, and weak keys alone would then keep every world for the run.
+local INTERNALS = table.freeze({})
 local EMPTY: instances.Node = { name = "Game", className = "DataModel", children = {} }
 
 local function noop() end
@@ -59,7 +61,7 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	assert(side == "server" or side == "client", `world(): side is "server" or "client", not {side}`)
 	assert(options.userId == nil or side == "client", 'world(): userId is for side = "client"')
 	assert(options.cloud == nil or Cloud.is(options.cloud), "world(): cloud is a Playthrough.cloud()")
-	local host = if options.server ~= nil then internals[options.server] else nil
+	local host = if type(options.server) == "table" then options.server[INTERNALS] else nil
 	if options.server ~= nil then
 		assert(host and host.engine.side == "server", "world(): server is a server world")
 		assert(side == "client", 'world(): server is for side = "client"')
@@ -346,7 +348,7 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		end
 		finish()
 	end
-	internals[self] = { engine = engine, api = api }
+	self[INTERNALS] = { engine = engine, api = api }
 	return table.freeze(self)
 end
 
