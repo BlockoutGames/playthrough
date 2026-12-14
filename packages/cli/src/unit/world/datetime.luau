@@ -35,11 +35,18 @@ function datetime.new(now: () -> number): any
 		return table.freeze({
 			UnixTimestamp = millis // 1000,
 			UnixTimestampMillis = millis,
+			-- Whole seconds, as Roblox writes it.
 			ToIsoDate = function(): string
 				local t = inner:toUniversalTime()
-				local stamp =
-					string.format("%04d-%02d-%02dT%02d:%02d:%02d", t.year, t.month, t.day, t.hour, t.minute, t.second)
-				return if t.millisecond > 0 then `{stamp}.{string.format("%03d", t.millisecond)}Z` else `{stamp}Z`
+				return string.format(
+					"%04d-%02d-%02dT%02d:%02d:%02dZ",
+					t.year,
+					t.month,
+					t.day,
+					t.hour,
+					t.minute,
+					t.second
+				)
 			end,
 			ToUniversalTime = function()
 				return fields(inner:toUniversalTime())

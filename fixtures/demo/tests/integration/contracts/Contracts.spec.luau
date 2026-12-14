@@ -9,6 +9,7 @@ return Playthrough.spec(function()
 		return {
 			game = game,
 			Instance = Instance,
+			DateTime = DateTime,
 			dataStores = Playthrough.dataStores(),
 			advance = function(seconds: number)
 				task.wait(seconds)
@@ -20,6 +21,7 @@ return Playthrough.spec(function()
 			require("../../shared/contracts/Instance"),
 			require("../../shared/contracts/Services"),
 			require("../../shared/contracts/Saves"),
+			require("../../shared/contracts/DateTime"),
 		} :: { any }
 	do
 		contract(Playthrough.test, Playthrough.expect, engine)

@@ -7,6 +7,7 @@
 local Mock = require("../../packages/runtime/src/Shared/Doubles/Mock")
 local Playthrough = require("../../packages/runtime/src")
 local world = require("../../packages/cli/src/unit/world")
+local datetime = require("../../packages/cli/src/unit/world/datetime")
 
 return Playthrough.spec(function()
 	local function engine()
@@ -14,6 +15,7 @@ return Playthrough.spec(function()
 		return {
 			game = w.game,
 			Instance = w.Instance,
+			DateTime = datetime.new(os.time), -- a world's, on Lune's clock: the checks convert, never read now
 			dataStores = w:dataStores(),
 			advance = function(seconds: number)
 				w:advance(seconds)
@@ -35,6 +37,7 @@ return Playthrough.spec(function()
 			require("../../fixtures/demo/tests/shared/contracts/Services"),
 			require("../../fixtures/demo/tests/shared/contracts/Players"),
 			require("../../fixtures/demo/tests/shared/contracts/Saves"),
+			require("../../fixtures/demo/tests/shared/contracts/DateTime"),
 		} :: { any }
 	do
 		contract(Playthrough.test, Playthrough.expect, engine)
