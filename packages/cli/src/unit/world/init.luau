@@ -1,7 +1,8 @@
 --!strict
 -- Playthrough.world(): a small Roblox engine for unit specs. One world is one side of one game
 -- (a server, or a client with its LocalPlayer): its own DataModel built from the project's
--- sourcemap, its own module cache, clock and scheduler. Shapes come from Roblox's reflection
+-- sourcemap and its own module cache, on a cloud (cloud.luau) whose clock, scheduler and stores
+-- it may share with other worlds. Shapes come from Roblox's reflection
 -- (membrane.luau); behaviour is the short list in builtins/; any other engine method errors
 -- until the spec stubs it. Created through Protocol.WORLD_GLOBAL, which unit/run.luau sets.
 --
@@ -11,6 +12,7 @@
 --   world:advance(1)
 
 local roblox: any = require("@lune/roblox")
+local Cloud = require("@self/cloud")
 local Engine = require("@self/engine")
 local datatypes = require("./engine")
 local datetime = require("@self/datetime")
@@ -29,9 +31,14 @@ export type Context = {
 	treeProblem: string?,
 }
 
-export type Options = { side: Engine.Side?, userId: number?, signals: ("immediate" | "deferred")? }
+export type Options = {
+	side: Engine.Side?,
+	userId: number?,
+	signals: ("immediate" | "deferred")?,
+	cloud: Cloud.Cloud?,
+}
 
-local OPTIONS = { side = true, userId = true, signals = true }
+local OPTIONS = { side = true, userId = true, signals = true, cloud = true }
 local EMPTY: instances.Node = { name = "Game", className = "DataModel", children = {} }
 
 local function noop() end
@@ -48,11 +55,13 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	local side: Engine.Side = options.side or "server"
 	assert(side == "server" or side == "client", `world(): side is "server" or "client", not {side}`)
 	assert(options.userId == nil or side == "client", 'world(): userId is for side = "client"')
+	assert(options.cloud == nil or Cloud.is(options.cloud), "world(): cloud is a Playthrough.cloud()")
+	local cloud = options.cloud or Cloud.new()
 	local behavior = if options.signals == "immediate"
 		then "Immediate"
 		elseif options.signals == "deferred" then "Deferred"
 		else context.tree and context.tree.signalBehavior
-	local engine = Engine.new(if context.tree then context.tree.root else EMPTY, side, behavior)
+	local engine = Engine.new(if context.tree then context.tree.root else EMPTY, side, behavior, cloud)
 	local membrane, scheduler = engine.membrane, engine.scheduler
 
 	local api: { [string]: any } = {}
@@ -66,6 +75,8 @@ function world.new(context: Context, given: Options?, Mock: any): any
 			require("@self/builtins/CollectionService"),
 			require("@self/builtins/TweenService"),
 			require("@self/builtins/DataStoreService"),
+			require("@self/builtins/MessagingService"),
+			require("@self/builtins/MemoryStoreService"),
 		} :: { (Engine.Engine) -> any }
 	do
 		for name, value in install(engine) or {} do
@@ -231,17 +242,15 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		return character
 	end
 
-	-- Moves the clock on in 60 Hz frames: RunService's events, then the waits and delays due.
+	-- Moves the cloud's clock on in 60 Hz frames: every world's RunService events, then the waits
+	-- and delays due.
 	function self.advance(_: any, seconds: number)
-		scheduler.advance(seconds, function(dt: number)
-			for _, frame in engine.frames do
-				frame(dt)
-			end
-		end)
+		scheduler.advance(seconds)
 		finish()
 	end
 
-	-- Shuts the world down as a server does: every player leaves, then BindToClose runs.
+	-- Shuts the world down as a server does: every player leaves, BindToClose runs, and its frames
+	-- stop.
 	function self.close(_: any)
 		for _, player in game:GetService("Players"):GetPlayers() do
 			api.leave(player)
@@ -250,7 +259,13 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		for _, closing in engine.closing do
 			closing()
 		end
+		table.remove(cloud.frames, table.find(cloud.frames, engine.frames))
 		finish()
+	end
+
+	-- The cloud's DataStores, with their levers (fail, budget, requests).
+	function self.dataStores(_: any): any
+		return cloud.dataStores
 	end
 
 	function self.stats(
@@ -272,5 +287,8 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	end
 	return table.freeze(self)
 end
+
+-- A cloud for several worlds to share (cloud.luau).
+world.cloud = Cloud.new
 
 return world

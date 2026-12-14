@@ -114,7 +114,7 @@ export type FileResult = {
 Protocol.COVERAGE_GLOBAL = "__PT_COV"
 -- A unit run's source reader: _G[SOURCE_GLOBAL](path) is the file's text, instrumented when measured.
 Protocol.SOURCE_GLOBAL = "__PT_SOURCE"
--- A unit run's world factory: _G[WORLD_GLOBAL](options, Mock) is a new Playthrough.world.
+-- A unit run's world factories: _G[WORLD_GLOBAL].world(options, Mock) and .cloud().
 Protocol.WORLD_GLOBAL = "__PT_WORLD"
 
 export type Hits = { [number]: number } -- line -> times run; -k -> calls of function k

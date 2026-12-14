@@ -58,16 +58,19 @@ local function environment(options: Options): Environment
 	local modules: loader.Loader
 	local globals = options.globals or {}
 	-- Playthrough.world: each world gets the run's sources (instrumented with --coverage) and _G.
-	globals[Protocol.WORLD_GLOBAL] = function(given: any, Mock: any): any
-		return world.new({
-			runtime = options.runtime,
-			runtimeFiles = options.runtimeFiles,
-			replace = options.replace,
-			globals = globals,
-			tree = options.tree,
-			treeProblem = options.treeProblem,
-		}, given, Mock)
-	end
+	globals[Protocol.WORLD_GLOBAL] = table.freeze({
+		cloud = world.cloud,
+		world = function(given: any, Mock: any): any
+			return world.new({
+				runtime = options.runtime,
+				runtimeFiles = options.runtimeFiles,
+				replace = options.replace,
+				globals = globals,
+				tree = options.tree,
+				treeProblem = options.treeProblem,
+			}, given, Mock)
+		end,
+	})
 	local function fromRuntime(path: string, fallback: any): any
 		local found, value = pcall(modules.require, `{options.runtime}/{path}`)
 		return if found then value else fallback

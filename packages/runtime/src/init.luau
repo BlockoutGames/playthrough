@@ -102,15 +102,28 @@ end
 -- world:require loads project code in it; world:mock, world:stub, world:fire, world:set,
 -- world:callback, world:join/leave/spawn and world:advance drive it (docs/guide/world.md).
 -- Unit specs only: at the integration and e2e levels the engine is real.
-function Playthrough.world(
-	options: { side: ("server" | "client")?, userId: number?, signals: ("immediate" | "deferred")? }?
-): any
-	-- selene: allow(global_usage) -- the unit runner puts the factory in the run's shared _G
-	local create = (_G :: any)[Protocol.WORLD_GLOBAL]
-	if create == nil then
-		error("world() is for unit specs; at the integration and e2e levels the engine is real", 2)
+local function worlds(): any
+	-- selene: allow(global_usage) -- the unit runner puts the factories in the run's shared _G
+	local factories = (_G :: any)[Protocol.WORLD_GLOBAL]
+	if factories == nil then
+		error("world() is for unit specs; at the integration and e2e levels the engine is real", 3)
 	end
-	return create(options, Mock)
+	return factories
+end
+
+function Playthrough.world(options: {
+	side: ("server" | "client")?,
+	userId: number?,
+	signals: ("immediate" | "deferred")?,
+	cloud: any,
+}?): any
+	return worlds().world(options, Mock)
+end
+
+-- What several worlds share as servers of one game do: the clock, DataStores, MessagingService
+-- and MemoryStoreService. Pass it as world({ cloud = cloud }).
+function Playthrough.cloud(): any
+	return worlds().cloud()
 end
 
 -- Jest-Lua's globals on Playthrough's runner. An integration test place puts a JestGlobals module

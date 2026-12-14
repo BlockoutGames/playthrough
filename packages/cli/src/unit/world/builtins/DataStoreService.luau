@@ -1,14 +1,16 @@
 --!strict
 -- DataStoreService in a world: the runtime's in-memory stores (packages/runtime/src/Server/DataStores.luau),
--- the ones integration specs get, one set per world. Keeps what that module keeps: GetDataStore
--- and GetOrderedDataStore with GetAsync, SetAsync, UpdateAsync, RemoveAsync, IncrementAsync and
--- GetSortedAsync. Server only. Does not claim failures, versions, budgets or key listing.
+-- the ones integration specs get, one set per cloud; world:dataStores() gives them with their
+-- levers. Keeps what that module keeps (versions, key info and metadata, listing, budgets,
+-- failures), plus DataStoreSetOptions' and DataStoreIncrementOptions' SetMetadata and
+-- GetMetadata and DataStoreOptions:SetExperimentalFeatures (accepted, changes nothing). Server
+-- only. A store is a table, not an Instance: make its calls fail with world:dataStores().fail.
 
-local DataStores = require("../../../../../runtime/src/Server/DataStores")
 local Engine = require("../engine")
 
 return function(engine: Engine.Engine)
-	local stores = DataStores.new()
+	local stores = engine.cloud.dataStores
+	local metadata: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
 	local function serverOnly()
 		if engine.side ~= "server" then
 			error("DataStoreService can't be used from the client", 3)
@@ -23,5 +25,26 @@ return function(engine: Engine.Engine)
 			serverOnly()
 			return stores:GetOrderedDataStore(name, scope)
 		end,
+		GetRequestBudgetForRequestType = function(_, requestType: any): number
+			serverOnly()
+			return stores:GetRequestBudgetForRequestType(requestType)
+		end,
+		ListDataStoresAsync = function(_, prefix: string?, pageSize: number?): any
+			serverOnly()
+			return stores:ListDataStoresAsync(prefix, pageSize)
+		end,
+	})
+	local options = {
+		SetMetadata = function(self: any, value: { [string]: any })
+			metadata[engine.membrane.real(self)] = table.clone(value)
+		end,
+		GetMetadata = function(self: any): { [string]: any }
+			return table.clone(metadata[engine.membrane.real(self)] or {})
+		end,
+	}
+	engine.builtin("DataStoreSetOptions", options)
+	engine.builtin("DataStoreIncrementOptions", options)
+	engine.builtin("DataStoreOptions", {
+		SetExperimentalFeatures = function() end,
 	})
 end

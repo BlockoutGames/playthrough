@@ -1,6 +1,7 @@
 --!strict
--- A world's clock and task scheduler. Time moves only with advance: 60 Hz frames, each running
--- the world's frame events, then the waits and delays due, then deferred work. `task` and the
+-- The clock and task scheduler of a cloud's worlds. Time moves only with advance: 60 Hz frames,
+-- each running `frame` (every world's frame events), then the waits and delays due, then
+-- deferred work. `task` and the
 -- clocks (os.clock, os.time, os.date, tick, time, elapsedTime) read this clock.
 --
 -- Keeps: task.spawn, defer, delay, wait, cancel (synchronize and desynchronize do nothing),
@@ -27,13 +28,13 @@ export type Scheduler = {
 	resume: (thread: thread, ...any) -> (),
 	owns: (thread: thread) -> boolean,
 	suspend: (what: string) -> ...any, -- yields a world thread until something resumes it
-	advance: (seconds: number, frame: (dt: number) -> ()) -> (),
+	advance: (seconds: number) -> (),
 	flush: () -> (),
 	raise: () -> (),
 	stats: () -> (number, number), -- threads waiting, timers pending
 }
 
-function scheduler.new(): Scheduler
+function scheduler.new(frame: (dt: number) -> ()): Scheduler
 	local now = 0
 	local epoch = os.time()
 	local timers: { Timer } = {}
@@ -131,7 +132,7 @@ function scheduler.new(): Scheduler
 		local running = coroutine.running()
 		if not owned[running] then
 			local started = now
-			self.advance(wanted, function() end)
+			self.advance(wanted)
 			return now - started
 		end
 		schedule(wanted, running, { n = 0 }, now)
@@ -194,7 +195,7 @@ function scheduler.new(): Scheduler
 			suspended[running] = what
 			return coroutine.yield()
 		end,
-		advance = function(seconds: number, frame: (dt: number) -> ())
+		advance = function(seconds: number)
 			assert(type(seconds) == "number" and seconds >= 0, "advance(seconds): seconds must be 0 or more")
 			local start = now
 			local frames = math.floor(seconds / FRAME + 1e-9)
