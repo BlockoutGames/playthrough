@@ -200,7 +200,14 @@ function world.new(context: Context, given: Options?, Mock: any): any
 
 	-- Stands in for an engine method on one instance or on every instance of a class. Without
 	-- `implementation`, a spy that calls the built-in or Lune's own method, or does nothing.
-	function self.stub(_: any, target: any, member: string, implementation: ((...any) -> ...any)?): any
+	-- Returns the mock, and that built-in as `(instance, ...)`, for an implementation that acts
+	-- and then lets the engine answer.
+	function self.stub(
+		_: any,
+		target: any,
+		member: string,
+		implementation: ((...any) -> ...any)?
+	): (any, (...any) -> ...any)
 		local key: any, class: string
 		if type(target) == "string" then
 			key, class = target, target
@@ -212,17 +219,18 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		if reflection.kind(class, member) ~= "method" then
 			error(`world:stub: {member} is not a method of {class}`, 2)
 		end
-		local mock, fn = Mock.fn(implementation or function(instance: any, ...: any): ...any
+		local function builtin(instance: any, ...: any): ...any
 			local original = membrane.original(instance, member)
 			if original then
 				return original(instance, ...)
 			end
 			return
-		end)
+		end
+		local mock, fn = Mock.fn(implementation or builtin)
 		local byMember = membrane.stubs[key] or {}
 		membrane.stubs[key] = byMember
 		byMember[member] = fn
-		return mock
+		return mock, builtin
 	end
 
 	-- Fires an engine event (Touched, Activated, OnServerEvent...) with `...`.

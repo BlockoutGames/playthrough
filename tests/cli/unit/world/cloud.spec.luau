@@ -158,6 +158,22 @@ return Playthrough.spec(function()
 			expect((queue:ReadAsync(5))).toEqual({ "low2" })
 		end)
 
+		test("lets a stub act before the built-in answers", function()
+			local w = server()
+			local map = w.game:GetService("MemoryStoreService"):GetHashMap("Cache")
+			local builtin: any
+			builtin = select(
+				2,
+				w:stub("MemoryStoreHashMap", "UpdateAsync", function(self, ...)
+					map:SetAsync("k", 10, 60) -- another server, while this request is out
+					return builtin(self, ...)
+				end)
+			)
+			expect(map:UpdateAsync("k", function(value: number)
+				return value + 1
+			end, 60)).toBe(11)
+		end)
+
 		test("lets a stub make a structure's calls fail", function()
 			local w = server()
 			w:stub("MemoryStoreHashMap", "UpdateAsync", function()
