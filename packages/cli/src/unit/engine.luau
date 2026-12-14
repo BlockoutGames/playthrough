@@ -1,7 +1,7 @@
 --!strict
 -- Roblox's datatypes for the modules unit specs load in Lune: Lune's own (@lune/roblox), so
 -- Vector3, Vector2, CFrame, Color3, UDim, UDim2, Enum, Instance.new and the rest behave and print
--- as Roblox's do. `typeof` already knows them.
+-- as Roblox's do (`typeof` already knows them), and TweenInfo, which Lune lacks.
 
 local roblox: any = require("@lune/roblox") -- its typedefs leave the datatypes out
 
@@ -30,6 +30,35 @@ local CFrame = setmetatable({
 	end,
 }, { __index = roblox.CFrame })
 
+-- Roblox's TweenInfo, which Lune lacks: its fields, frozen, with Roblox's defaults.
+local tweenInfos: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local TweenInfo = table.freeze({
+	new = function(
+		time: number?,
+		easingStyle: any?,
+		easingDirection: any?,
+		repeatCount: number?,
+		reverses: boolean?,
+		delayTime: number?
+	): any
+		local info = table.freeze({
+			Time = time or 1,
+			EasingStyle = easingStyle or roblox.Enum.EasingStyle.Quad,
+			EasingDirection = easingDirection or roblox.Enum.EasingDirection.Out,
+			RepeatCount = repeatCount or 0,
+			Reverses = reverses == true,
+			DelayTime = delayTime or 0,
+		})
+		tweenInfos[info] = true
+		return info
+	end,
+})
+
+-- The datatype name of a value Lune's typeof does not know ("TweenInfo"), or nil.
+function engine.typeof(value: any): string?
+	return if tweenInfos[value] then "TweenInfo" else nil
+end
+
 -- Every datatype and Enum, by its global name.
 engine.globals = {} :: { [string]: any }
 for name, value in roblox do
@@ -38,5 +67,6 @@ for name, value in roblox do
 	end
 end
 engine.globals.CFrame = CFrame
+engine.globals.TweenInfo = TweenInfo
 
 return engine

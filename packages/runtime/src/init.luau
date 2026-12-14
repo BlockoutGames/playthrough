@@ -97,9 +97,10 @@ function Playthrough.source(path: string): string
 	return read(path)
 end
 
--- A small Roblox engine for unit specs: one side of the game (a server or a client) with its own DataModel from the project's sourcemap, module cache and clock.
+-- A small Roblox engine for unit specs: one side of the game (a server, or a client with its
+-- LocalPlayer) with its own DataModel from the project's sourcemap, module cache and clock.
 -- world:require loads project code in it; world:mock, world:stub, world:fire, world:set,
--- world:callback and world:advance drive it (docs/guide/world.md).
+-- world:callback, world:join/leave/spawn and world:advance drive it (docs/guide/world.md).
 -- Unit specs only: at the integration and e2e levels the engine is real.
 function Playthrough.world(
 	options: { side: ("server" | "client")?, userId: number?, signals: ("immediate" | "deferred")? }?

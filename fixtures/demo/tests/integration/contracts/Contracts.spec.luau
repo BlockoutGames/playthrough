@@ -16,7 +16,8 @@ return Playthrough.spec(function()
 	for _, contract in
 		{
 			require("../../shared/contracts/Instance"),
-		}
+			require("../../shared/contracts/Services"),
+		} :: { any }
 	do
 		contract(Playthrough.test, Playthrough.expect, engine)
 	end

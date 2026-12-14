@@ -12,6 +12,7 @@
 
 local roblox: any = require("@lune/roblox")
 local Engine = require("@self/engine")
+local datatypes = require("./engine")
 local datetime = require("@self/datetime")
 local instances = require("./instances")
 local loader = require("./loader")
@@ -28,9 +29,9 @@ export type Context = {
 	treeProblem: string?,
 }
 
-export type Options = { side: Engine.Side?, signals: ("immediate" | "deferred")? }
+export type Options = { side: Engine.Side?, userId: number?, signals: ("immediate" | "deferred")? }
 
-local OPTIONS = { side = true, signals = true }
+local OPTIONS = { side = true, userId = true, signals = true }
 local EMPTY: instances.Node = { name = "Game", className = "DataModel", children = {} }
 
 local function noop() end
@@ -46,6 +47,7 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	end
 	local side: Engine.Side = options.side or "server"
 	assert(side == "server" or side == "client", `world(): side is "server" or "client", not {side}`)
+	assert(options.userId == nil or side == "client", 'world(): userId is for side = "client"')
 	local behavior = if options.signals == "immediate"
 		then "Immediate"
 		elseif options.signals == "deferred" then "Deferred"
@@ -57,7 +59,13 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	for _, install in
 		{
 			require("@self/builtins/DataModel"),
+			require("@self/builtins/Players"),
 			require("@self/builtins/RunService"),
+			require("@self/builtins/Remotes"),
+			require("@self/builtins/HttpService"),
+			require("@self/builtins/CollectionService"),
+			require("@self/builtins/TweenService"),
+			require("@self/builtins/DataStoreService"),
 		} :: { (Engine.Engine) -> any }
 	do
 		for name, value in install(engine) or {} do
@@ -69,7 +77,7 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		if membrane.real(value) then
 			return "Instance"
 		end
-		return engine.hub.kind(value) or typeof(value)
+		return engine.hub.kind(value) or datatypes.typeof(value) or typeof(value)
 	end
 
 	local Instance = table.freeze({
@@ -206,6 +214,23 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		finish()
 	end
 
+	function self.join(_: any, userId: number?): any
+		local player = api.join(userId)
+		finish()
+		return player
+	end
+
+	function self.leave(_: any, player: any)
+		api.leave(player)
+		finish()
+	end
+
+	function self.spawn(_: any, player: any): any
+		local character = api.spawn(player)
+		finish()
+		return character
+	end
+
 	-- Moves the clock on in 60 Hz frames: RunService's events, then the waits and delays due.
 	function self.advance(_: any, seconds: number)
 		scheduler.advance(seconds, function(dt: number)
@@ -216,8 +241,12 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		finish()
 	end
 
-	-- Shuts the world down as a server does: BindToClose runs.
+	-- Shuts the world down as a server does: every player leaves, then BindToClose runs.
 	function self.close(_: any)
+		for _, player in game:GetService("Players"):GetPlayers() do
+			api.leave(player)
+		end
+		scheduler.flush()
 		for _, closing in engine.closing do
 			closing()
 		end
@@ -237,6 +266,10 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		}
 	end
 
+	if side == "client" then
+		self.player = api.join(options.userId)
+		finish()
+	end
 	return table.freeze(self)
 end
 

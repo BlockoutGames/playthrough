@@ -1,0 +1,66 @@
+--!strict
+-- The Players contract: joining, spawning and leaving as a unit-spec world promises them
+-- (packages/cli/src/unit/world/builtins/Players.luau). It needs an engine that can add players,
+-- so only worlds run it for now (tests/contracts); an end-to-end run can hold Studio to it later.
+
+export type Engine = {
+	game: any,
+	advance: (seconds: number) -> (),
+	join: (userId: number?) -> any,
+	leave: (player: any) -> (),
+	spawn: (player: any) -> any,
+}
+
+local SETTLE = 1 / 30
+
+return function(test: any, expect: any, engine: () -> Engine)
+	test("Players: a join fires PlayerAdded and the player is found", function()
+		local e = engine()
+		local players = e.game:GetService("Players")
+		local added = {}
+		players.PlayerAdded:Connect(function(player: any)
+			table.insert(added, player)
+		end)
+		local player = e.join(7)
+		e.advance(SETTLE)
+		expect(added).toEqual({ player })
+		expect(player.UserId).toBe(7)
+		expect(players:GetPlayers()).toEqual({ player })
+		expect(players:GetPlayerByUserId(7)).toBe(player)
+		expect(player:FindFirstChildOfClass("PlayerGui")).never.toBeNil()
+		expect(player:FindFirstChildOfClass("Backpack")).never.toBeNil()
+	end)
+
+	test("Players: a spawn gives a character at full health in Workspace and fires CharacterAdded", function()
+		local e = engine()
+		local player = e.join()
+		local characters = {}
+		player.CharacterAdded:Connect(function(character: any)
+			table.insert(characters, character)
+		end)
+		local character = e.spawn(player)
+		e.advance(SETTLE)
+		expect(characters).toEqual({ character })
+		expect(player.Character).toBe(character)
+		expect(character.Parent).toBe(e.game:GetService("Workspace"))
+		expect(character:FindFirstChildOfClass("Humanoid").Health).toBe(100)
+		expect(character.PrimaryPart).toBe(character:FindFirstChild("HumanoidRootPart"))
+		expect(e.game:GetService("Players"):GetPlayerFromCharacter(character)).toBe(player)
+	end)
+
+	test("Players: a leave fires PlayerRemoving while the player is still in Players", function()
+		local e = engine()
+		local players = e.game:GetService("Players")
+		local player = e.join()
+		local character = e.spawn(player)
+		local parentWhenRemoving = nil
+		players.PlayerRemoving:Connect(function(leaving: any)
+			parentWhenRemoving = leaving.Parent
+		end)
+		e.leave(player)
+		e.advance(SETTLE)
+		expect(parentWhenRemoving).toBe(players)
+		expect(player.Parent).toBeNil()
+		expect(character.Parent).toBeNil()
+	end)
+end
