@@ -11,6 +11,10 @@ Declaring a spec and its tests: options, `test`, `describe`, fixtures, fake time
 | `Playthrough.describe`                   | Groups tests ([below](#describe)). The same function as `test.describe`. |
 | `Playthrough.expect`                     | Assertions (below).                                                   |
 | `Playthrough.jest`                       | `fn`, `spyOn` and the other mock helpers ([Mocks](expect.md#mocks)); Jest-Lua specs get it as the global `jest`. |
+| `Playthrough.mock(target, value?)`, `Playthrough.spy(target)` | A table, or (unit specs) a module path or `"@lune/<name>"`, with every function a mock that returns nil, or that calls the real one; with `value`, the module's requires get it ([Mocking](../../guide/mocking.md)). |
+| `Playthrough.when(fn, ...)`              | Stubs a mock function for these arguments: `.returns(...)`, `.returnsOnce(...)`, `.errors(problem)`, `.calls(fn)` ([Mocking](../../guide/mocking.md#stubbing-by-arguments)). |
+| `Playthrough.strict(mock)`               | Refuses calls no stub matches; fails a test that leaves a stub unused ([Mocking](../../guide/mocking.md#strict-mocks)). |
+| `Playthrough.mocked(fn)`                 | The mock object behind a mock function, with `mock.calls` and Jest's methods. |
 | `Playthrough.timers`                     | Fake timers for unit specs ([Fake timers](#fake-timers)).             |
 | `Playthrough.source(path)`               | A file's text for a unit spec that loads it itself with its own stand-ins; with `--coverage` it is the instrumented copy, counted when the chunk's environment has the spec's `_G`. Unit specs only. |
 | `Playthrough.world(options?)`            | A small Roblox engine that runs your game's modules in a unit spec ([Unit specs with a world](../../guide/world.md#the-api)). Unit specs only. |

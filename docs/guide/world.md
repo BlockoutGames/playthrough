@@ -68,7 +68,7 @@ it at the integration level.
 | `world.game`, `world.Instance` | The world's `game` and `Instance.new`. |
 | `world.player` | The client's own player (client side only). |
 | `world:require(path)` | A project file run in this world, with `script` and `game` from its tree; instrumented with `--coverage`. |
-| `world:mock(path, value)` | Every later require of that file in this world gets `value`. |
+| `world:mock(path, value?)`, `world:spy(path)` | Every later require of that file, or of `"@lune/<name>"`, in this world gets `value`, or a copy of the real module whose functions are mocks returning nil (`spy`: calling the real ones). Returns what requires get ([Mocking](mocking.md)). |
 | `world:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance, and the built-in as `(instance, ...)` for an `fn` that acts and then lets the engine answer. Without `fn`, a spy on the built-in. |
 | `world:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... |
 | `world:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
