@@ -129,11 +129,9 @@ return Playthrough.spec(function()
 			)
 		end)
 
-		test("a folder two levels claim, or a glob, gets the level's suffix", function()
+		test("a level folder inside another needs no suffix; a glob gets the level's", function()
 			local nested = { unit = "tests", integration = "tests/integration", e2e = "tests/e2e" }
-			expect(spec.location("src/Prices.luau", "integration", nested)).toBe(
-				"tests/integration/Prices.integration.luau"
-			)
+			expect(spec.location("src/Prices.luau", "integration", nested)).toBe("tests/integration/Prices.spec.luau")
 			local globbed = { unit = "src/**/*.spec.luau", integration = "tests/integration", e2e = "e2e" }
 			expect(spec.location("src/shop/Prices.luau", "unit", globbed)).toBe("src/shop/Prices.unit.luau")
 		end)
