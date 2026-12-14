@@ -5,6 +5,7 @@
 
 export type Engine = {
 	game: any,
+	Instance: any,
 	advance: (seconds: number) -> (),
 	join: (userId: number?) -> any,
 	leave: (player: any) -> (),
@@ -62,5 +63,28 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(parentWhenRemoving).toBe(players)
 		expect(player.Parent).toBeNil()
 		expect(character.Parent).toBeNil()
+		expect(players:GetPlayerByUserId(player.UserId)).toBeNil()
+		expect(players:GetPlayerFromCharacter(character)).toBeNil()
+	end)
+
+	test("Players: LoadCharacter copies the StarterGui's screens that reset, and keeps the rest", function()
+		local e = engine()
+		local starterGui = e.game:GetService("StarterGui")
+		local kept = e.Instance.new("ScreenGui")
+		kept.Name = "Kept"
+		kept.ResetOnSpawn = false
+		kept.Parent = starterGui
+		local reset = e.Instance.new("ScreenGui")
+		reset.Name = "Reset"
+		reset.Parent = starterGui
+		local player = e.join()
+		local gui = player:FindFirstChildOfClass("PlayerGui")
+		local before = { kept = gui:FindFirstChild("Kept"), reset = gui:FindFirstChild("Reset") }
+		player:LoadCharacter()
+		e.advance(SETTLE)
+		expect(player.Character).never.toBeNil()
+		expect(gui:FindFirstChild("Kept")).toBe(before.kept)
+		expect(gui:FindFirstChild("Reset")).never.toBe(before.reset)
+		expect(gui:FindFirstChild("Reset")).never.toBeNil()
 	end)
 end

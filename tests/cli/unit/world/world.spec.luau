@@ -9,6 +9,7 @@ local world = require("../../../../packages/cli/src/unit/world")
 local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough.describe
 
 local LAMP = "fixtures/world/src/server/Lamp.luau"
+local GLOBALS = "fixtures/world/src/shared/Globals.luau"
 
 local function fixture(options: any?): any
 	local tree = assert(instances.fromProject("fixtures/world/default.project.json", "rojo"))
@@ -102,6 +103,54 @@ return Playthrough.spec(function()
 			expect(names).toEqual({ "Name" })
 		end)
 
+		test("a handler disconnected by an earlier one in the same firing does not run", function()
+			local w = fixture()
+			local event = w.Instance.new("BindableEvent")
+			local ran = false
+			local second
+			event.Event:Connect(function()
+				second:Disconnect()
+			end)
+			second = event.Event:Connect(function()
+				ran = true
+			end)
+			event:Fire()
+			expect(ran).toBe(false)
+		end)
+
+		test("Wait on a world thread resumes with the event's values, and refuses the spec's thread", function()
+			local w = fixture()
+			local task = w:require(GLOBALS).task
+			local event = w.Instance.new("BindableEvent")
+			local got
+			task.spawn(function()
+				got = { event.Event:Wait() }
+			end)
+			event:Fire("coins", 5)
+			expect(got).toEqual({ "coins", 5 } :: { any })
+			expect(function()
+				event.Event:Wait()
+			end).toThrow("BindableEvent.Event:Wait() would wait forever on the spec's own thread")
+			expect(function()
+				w.game:GetService("Workspace"):WaitForChild("Nope")
+			end).toThrow("nothing can add it while the spec's own thread waits")
+		end)
+
+		test("code's typeof and tostring know instances, signals, connections and TweenInfo", function()
+			local w = fixture()
+			local typeof = w:require(GLOBALS).typeof
+			local part = w.Instance.new("Part")
+			local connection = part.Changed:Connect(function() end)
+			expect(typeof(part)).toBe("Instance")
+			expect(typeof(part.Changed)).toBe("RBXScriptSignal")
+			expect(typeof(connection)).toBe("RBXScriptConnection")
+			expect(typeof(TweenInfo.new())).toBe("TweenInfo")
+			expect(typeof(Vector3.one)).toBe("Vector3")
+			expect(tostring(connection)).toBe("Connection")
+			expect(tostring(part.Changed)).toBe("Signal Part.Changed")
+			expect(tostring(world.cloud())).toBe("Cloud")
+		end)
+
 		test("an error in a world thread is raised by the world call that ran it", function()
 			local w = fixture()
 			local event = w.Instance.new("BindableEvent")
@@ -161,6 +210,33 @@ return Playthrough.spec(function()
 			expect(label.AbsoluteSize).toBe(Vector2.new(100, 20))
 		end)
 
+		test("keeps an engine value newer than Lune's database, set with world:set", function()
+			local w = fixture()
+			expect(function()
+				return w.game.ServerRegion
+			end).toThrow("ServerRegion is not a valid member of DataModel")
+			local heard = {}
+			w.game:GetPropertyChangedSignal("ServerRegion"):Connect(function()
+				table.insert(heard, w.game.ServerRegion)
+			end)
+			w:set(w.game, "ServerRegion", "us-east")
+			w:set(w.game, "ServerRegion", "eu-west")
+			expect(heard).toEqual({ "us-east", "eu-west" })
+		end)
+
+		test("world calls refuse what is not one of the world's instances or callbacks", function()
+			local w = fixture()
+			expect(function()
+				w:fire({}, "Touched")
+			end).toThrow("world:fire takes an Instance of this world, got table")
+			expect(function()
+				w:callback(w.Instance.new("RemoteFunction"), "Name")
+			end).toThrow("Name is not a callback of RemoteFunction")
+			expect(function()
+				fixture({ sid = "client" } :: any)
+			end).toThrow("world(): unknown option sid")
+		end)
+
 		test("keeps the callbacks code assigns, for world:callback", function()
 			local w = fixture()
 			local remote = w.Instance.new("RemoteFunction")
@@ -202,6 +278,52 @@ return Playthrough.spec(function()
 			expect(log).toEqual({ { slept = 2, clock = 1002, unix = 0 } })
 			expect(w:stats().threads).toBe(0)
 			expect(Clock.nap(3)).toBe(1005)
+		end)
+
+		test("a thread cancelled or resumed early is not resumed again", function()
+			local w = fixture()
+			local task = w:require(GLOBALS).task
+			local runs = 0
+			task.cancel(task.defer(function()
+				runs += 1
+			end))
+			local folder = w.Instance.new("Folder")
+			task.cancel(task.spawn(function()
+				folder:WaitForChild("Late")
+				runs += 1
+			end))
+			local delayed = task.delay(1, function()
+				runs += 10
+			end)
+			task.spawn(delayed)
+			w.Instance.new("Part", folder).Name = "Late"
+			w:advance(2)
+			expect(runs).toBe(10)
+		end)
+
+		test("refuses deferred work that defers itself forever", function()
+			local w = fixture()
+			local task = w:require(GLOBALS).task
+			local function again()
+				task.defer(again)
+			end
+			task.defer(again)
+			expect(function()
+				w:advance(0)
+			end).toThrow("does deferred work defer itself forever?")
+		end)
+
+		test("os.date and DateTime.now read the world's clock", function()
+			local w = fixture()
+			local globals = w:require(GLOBALS)
+			local hour = globals.os.date("!*t").hour
+			local start = globals.DateTime.now().UnixTimestampMillis
+			w:advance(3600)
+			expect(globals.os.date("!*t").hour).toBe((hour + 1) % 24)
+			expect(globals.DateTime.now().UnixTimestampMillis - start).toBe(3600000)
+			expect(function()
+				globals.DateTime.now():FormatUniversalTime("LL", "en-us")
+			end).toThrow("DateTime:FormatUniversalTime has no stand-in in unit specs")
 		end)
 	end)
 
