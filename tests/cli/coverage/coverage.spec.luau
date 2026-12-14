@@ -118,6 +118,24 @@ return Playthrough.spec(function()
 	end)
 
 	describe("instrument", function()
+		test("an ignore comment leaves its line, the next line or a block out of the lines", function()
+			local _, lines = run(table.concat({
+				"local x = 1", -- 1
+				"if x > 5 then", -- 2
+				"\tx = 0 -- playthrough: ignore -- never above 5", -- 3
+				"end", -- 4
+				"-- playthrough: ignore -- the guard below never trips", -- 5
+				"", -- 6
+				"x += 1", -- 7
+				"-- playthrough: ignore start", -- 8
+				"x += 2", -- 9
+				"x += 3", -- 10
+				"-- playthrough: ignore end", -- 11
+				"return x", -- 12
+			}, "\n"))
+			expect(lines).toEqual({ 1, 2, 12 })
+		end)
+
 		test("counts each line as often as it runs, and keeps every line number", function()
 			local hits, lines = run(table.concat({
 				"local total = 0", -- 1
