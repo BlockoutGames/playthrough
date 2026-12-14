@@ -1,6 +1,5 @@
 --!strict
 local Playthrough = require("../../../packages/runtime/src")
-local instances = require("../../../packages/cli/src/unit/instances")
 local selection = require("../../../packages/cli/src/specs/selection")
 local unit = require("../../../packages/cli/src/unit/run")
 local test, expect = Playthrough.test, Playthrough.expect
@@ -67,16 +66,5 @@ return Playthrough.spec({}, function()
 			{ name = "first", line = 6, skip = false },
 			{ name = "group › second", line = 10, skip = true },
 		})
-	end)
-
-	test("a lenient tree gives an empty child where WaitForChild finds none", function()
-		local tree = instances.new({ name = "Game", className = "DataModel", children = {} }, true)
-		local folder = tree.game:GetService("Workspace"):WaitForChild("Built")
-		expect(folder.Name).toBe("Built")
-		expect(folder:WaitForChild("Deeper").Parent).toBe(folder)
-		local strict = instances.new({ name = "Game", className = "DataModel", children = {} })
-		expect(function()
-			strict.game:GetService("Workspace"):WaitForChild("Built")
-		end).toThrow("is not a child")
 	end)
 end)

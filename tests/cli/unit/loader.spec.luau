@@ -26,6 +26,15 @@ local FILES: { [string]: string } = {
 	["tests/deep/.luaurc"] = '{ "aliases": { "src": "../../src/Shop" } }',
 	["tests/Alias.spec.luau"] = 'return { require("@src/Other").name, require("@runtime").marker }',
 	["tests/deep/Near.spec.luau"] = 'return require("@src/Price").price',
+	-- tests/up has no .luaurc: its aliases come from tests/.
+	["tests/up/First.spec.luau"] = 'return require("@src/Other").name',
+	["tests/up/Second.spec.luau"] = 'return require("@src/Other").name',
+	["bad/.luaurc"] = "{ not json",
+	["bad/Uses.luau"] = 'return require("@src/Other")',
+	["src/Bare.luau"] = 'return require("Other")',
+	["src/Gone.luau"] = 'return require("./Nowhere")',
+	["src/ByInstance.luau"] = 'return require(Instance.new("ModuleScript"))',
+	["src/Frameworks.luau"] = 'return { require("../Packages/JestGlobals"), require("../Packages/TestEZ") }',
 }
 
 local function make(): any
@@ -48,6 +57,12 @@ local function make(): any
 		globals = {},
 		timers = function()
 			return { task = "fake task", os = "fake os" }
+		end,
+		jest = function()
+			return "jest"
+		end,
+		testEZ = function()
+			return "testez"
 		end,
 	})
 end
@@ -90,6 +105,28 @@ return Playthrough.spec(function()
 		expect(function()
 			modules.require(`{ROOT}/src/Missing.luau`)
 		end).toThrow("no file at")
+		expect(function()
+			modules.require(`{ROOT}/src/Gone.luau`)
+		end).toThrow(`no module at {ROOT}/src/Nowhere`)
+		expect(function()
+			modules.require(`{ROOT}/src/Bare.luau`)
+		end).toThrow('cannot require "Other"; use a relative path or an alias')
+		expect(function()
+			modules.require(`{ROOT}/src/ByInstance.luau`)
+		end).toThrow("cannot require ModuleScript: no module file behind it in the sourcemap")
+		expect(function()
+			modules.require(`{ROOT}/bad/Uses.luau`)
+		end).toThrow(`{ROOT}/bad/.luaurc is not valid JSON`)
+	end)
+
+	test("an alias reaches up past folders with no .luaurc, for every file in them", function()
+		local modules = make()
+		expect(modules.require(`{ROOT}/tests/up/First.spec.luau`)).toBe("other")
+		expect(modules.require(`{ROOT}/tests/up/Second.spec.luau`)).toBe("other")
+	end)
+
+	test("a path to JestGlobals or TestEZ loads the runtime's own", function()
+		expect(make().require(`{ROOT}/src/Frameworks.luau`)).toEqual({ "jest", "testez" })
 	end)
 
 	test("modules get Roblox's datatypes and the timers' task and os; the runtime keeps the real ones", function()

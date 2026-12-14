@@ -32,8 +32,8 @@ export type Tree = {
 local LENIENT = "PlaythroughLenient"
 
 -- Lune's instances have no WaitForChild. Nothing appears later in Lune: a child that is not there
--- now never will be. Registered once per process: a spec may load this module again.
-pcall(roblox.implementMethod, "Instance", "WaitForChild", function(self: any, name: string): any
+-- now never will be.
+function instances.waitForChild(self: any, name: string): any
 	local child = self:FindFirstChild(name)
 	if child then
 		return child
@@ -45,7 +45,9 @@ pcall(roblox.implementMethod, "Instance", "WaitForChild", function(self: any, na
 		return made
 	end
 	error(`WaitForChild: {name} is not a child of {self:GetFullName()}`, 2)
-end)
+end
+-- Registered once per process: a spec may load this module again, and the first copy's stays.
+pcall(roblox.implementMethod, "Instance", "WaitForChild", instances.waitForChild)
 
 local function sourceFile(node: Node): string?
 	for _, file in (node.filePaths or {}) :: { string } do

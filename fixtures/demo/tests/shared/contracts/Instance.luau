@@ -223,6 +223,9 @@ return function(test: any, expect: any, engine: () -> Engine)
 			frame.AbsoluteSize = Vector2.one :: any
 		end).toThrow("Unable to assign property AbsoluteSize. Property is read only")
 		expect(function()
+			frame.Size = "big" :: any -- the wrong type; the engines word it differently
+		end).toThrow()
+		expect(function()
 			return (frame :: any).Nope
 		end).toThrow("Nope is not a valid member of Frame")
 		local remote = e.Instance.new("RemoteFunction", folder)
