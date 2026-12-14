@@ -3,6 +3,7 @@
 -- (filters, --test, --last-failed, --only-changed, --shard, order) and ending a run (summary,
 -- snapshots, coverage and the level's kind in the one report).
 
+local fs = require("@lune/fs")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 local args = require("../util/args")
 local changed = require("../specs/changed")
@@ -13,6 +14,7 @@ local document = require("../report/document")
 local environment = require("../report/environment")
 local options = require("../config/options")
 local outputs = require("../output/outputs")
+local paths = require("../util/paths")
 local prepare = require("../coverage/prepare")
 local selection = require("../specs/selection")
 local site = require("../report/site")
@@ -74,6 +76,33 @@ end
 -- Whether the level has spec files at all.
 function common.present(settings: config.Config, level: Level): boolean
 	return #common.specs(settings, level) > 0
+end
+
+-- The sources the Studio test place uses in place of the game's files: [studio] swap's test
+-- files, and coverage's instrumented copies of the rest (a swapped file is not measured).
+function common.studioSources(settings: config.Config, prepared: prepare.Prepared): { [string]: string }?
+	local sources: { [string]: string } = {}
+	local any = false
+	for file, result in prepared do
+		sources[file] = result.source
+		any = true
+	end
+	for _, entry in settings.studio.swap do
+		local target, replacement = string.match(entry, "^(.-)=(.+)$")
+		if not target or target == "" then
+			error(`[studio] swap: "{entry}" is not "game file=test file"`, 0)
+		end
+		local game, test = paths.normalize(target), paths.normalize(replacement :: string)
+		if not fs.isFile(game) then
+			error(`[studio] swap: {game} is not a file`, 0)
+		elseif not fs.isFile(test) then
+			error(`[studio] swap: {test} is not a file`, 0)
+		end
+		sources[game] = fs.readFile(test)
+		prepared[game] = nil
+		any = true
+	end
+	return if any then sources else nil
 end
 
 function common.measuring(parsed: args.Parsed, settings: config.Config): boolean

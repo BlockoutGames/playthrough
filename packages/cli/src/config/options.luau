@@ -263,6 +263,12 @@ options.SECTIONS = {
 				default = false,
 				description = "Show the windows of Studio and its test players (as --headed). false: on Windows they run on a desktop of their own, out of sight and never taking focus; macOS always shows them.",
 			},
+			{
+				key = "swap",
+				kind = "list",
+				default = {},
+				description = 'Game files the integration and end-to-end test place builds from a test file instead, as "game file=test file": ["src/shared/Config/Features.luau=tests/studio/Features.luau"] turns systems on for the Studio levels only. A swapped file is left out of their coverage.',
+			},
 		},
 	},
 	{

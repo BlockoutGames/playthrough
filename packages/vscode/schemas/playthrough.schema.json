@@ -325,6 +325,14 @@
 					"description": "Keep each worker's Studio open from one end-to-end spec file to the next (each file still gets a fresh test session). false: launch Studio for every file.",
 					"type": "boolean"
 				},
+				"swap": {
+					"default": [],
+					"description": "Game files the integration and end-to-end test place builds from a test file instead, as \"game file=test file\": [\"src/shared/Config/Features.luau=tests/studio/Features.luau\"] turns systems on for the Studio levels only. A swapped file is left out of their coverage.",
+					"items": {
+						"type": "string"
+					},
+					"type": "array"
+				},
 				"workers": {
 					"default": 1,
 					"description": "Studio instances run side by side for integration sessions. End-to-end files run one at a time on a machine: Studio ends every Studio's multiplayer test when one ends.",

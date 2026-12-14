@@ -42,7 +42,14 @@ export type Integration = {
 	isolate: boolean,
 }
 
-export type Studio = { path: string?, workers: number, keepLogs: boolean, reuse: boolean, headed: boolean }
+export type Studio = {
+	path: string?,
+	workers: number,
+	keepLogs: boolean,
+	reuse: boolean,
+	headed: boolean,
+	swap: { string },
+}
 
 export type Coverage = {
 	enabled: boolean,
