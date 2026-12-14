@@ -9,7 +9,7 @@
 --
 -- Code written for Roblox requires instances instead: with the project's sourcemap (`tree`),
 -- each module gets `script` and `game`, and `require(script.Parent.Module)` loads the file the
--- instance was built from. A require of JestGlobals, by instance or by path, gets `jest()`:
+-- instance was built from (in a world, a ModuleScript the code made runs its Source). A require of JestGlobals, by instance or by path, gets `jest()`:
 -- Jest-Lua's globals on Playthrough's runner; one of TestEZ gets `testEZ()`. Every module also gets Roblox's datatypes
 -- (engine.luau), and `task` and `os` from the runtime's Timers, so a spec's fake timers reach
 -- the code it requires; the runtime's own modules keep the real ones.
@@ -82,8 +82,10 @@ end
 function loader.new(options: Options): Loader
 	local runtimeRoot = collapse(options.runtime)
 	local cache: { [string]: { value: any } } = {}
-	-- Held strongly: the instance stays the same value for as long as the loader lives.
+	-- Mocked modules and modules made at run time, by instance. Held strongly: the instance stays
+	-- the same value for as long as the loader lives.
 	local instanceMocks: { [any]: { value: any } } = {}
+	local madeCount = 0 -- modules made at run time, each loaded under a name of its own
 	local loading: { [string]: boolean } = {}
 	local shared = options.globals or {}
 	local timers: any = nil -- the Timers module, once a module outside the runtime needs it
@@ -195,10 +197,21 @@ function loader.new(options: Options): Loader
 				end
 				local target = if tree then tree.fileOf(path) else nil
 				local source = if target then read(target) else nil
-				if not target or not source then
+				if target and source then
+					return load(target, source)
+				end
+				-- A module the code made at run time runs its Source, once, with itself as `script`.
+				local name, made = nil, nil
+				if tree and tree.sourceOf then
+					name, made = tree.sourceOf(path)
+				end
+				if not name or not made then
 					error(`{file}: cannot require {tostring(path)}: no module file behind it in the sourcemap`, 2)
 				end
-				return load(target, source)
+				madeCount += 1
+				local value = load(`{name}#{madeCount}`, made, { script = path })
+				instanceMocks[path] = { value = value }
+				return value
 			end
 			local segments = string.split(path, "/")
 			if segments[#segments] == "JestGlobals" and options.jest then

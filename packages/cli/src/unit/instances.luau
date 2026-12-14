@@ -25,6 +25,8 @@ export type Tree = {
 	nameOf: (instance: any) -> string?, -- the instance's name, or nil for anything else
 	root: Node, -- the sourcemap it was built from, for worlds that build their own
 	signalBehavior: string?, -- the project's Workspace.SignalBehavior, when it sets one
+	-- A ModuleScript the code made at run time: its full name and Source, or nil (worlds only).
+	sourceOf: ((instance: any) -> (string?, string?))?,
 }
 
 -- Set on a game whose WaitForChild gives an empty child for one that is missing (for listing

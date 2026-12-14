@@ -26,8 +26,10 @@ expect(player:GetAttribute("Coins")).toBe(90)
 - **Roblox's rules where Lune is looser or stricter.** `Destroy` leaves an instance readable with
   its `Parent` locked and its connections gone; read-only properties refuse writes; a callback
   (`OnServerInvoke`) cannot be read back; `Text = 5` becomes `"5"`; `Material = "Neon"` becomes
-  the Enum item; a part's `Position` moves its `CFrame`; a label's `ContentText` is its `Text`
-  as a player reads it (rich text tags out); the game `IsLoaded`, and
+  the Enum item; a part's `Position` moves its `CFrame`; a reference (`Adornee`) goes back to
+  `nil`; each EnumItem is one value, so a table keyed by one finds it; `GetDescendants` is in
+  tree order; a label's `ContentText` is its `Text` as a player reads it (rich text tags out); a
+  ModuleScript the code made at run time runs its `Source` when required; the game `IsLoaded`, and
   `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` has Roblox's
   defaults (unit specs have no physics: stub the `Raycast`).
 - **Time that moves only when you say.** `world:advance(seconds)` runs 60 Hz frames:

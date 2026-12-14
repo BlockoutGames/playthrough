@@ -9,13 +9,15 @@
 --   properties refused; Destroy as Roblox does it (Parent nil and locked, connections gone, the
 --   instance still readable); WaitForChild that waits on a world thread (on the spec's own, the
 --   clock moves until the child comes); Roblox's conversions
---   where Lune is stricter (a number for a string, an Enum item's name or value for an Enum); a
+--   where Lune is stricter (a number for a string, an Enum item's name or value for an Enum, a
+--   reference set to nil); a
 --   BasePart's Position read and written through its CFrame; a text object's ContentText read
 --   from its Text (RichText tags out, line breaks and the five escapes in); a method with no
 --   stand-in errors and names world:stub.
 -- Does not claim physics, rendering, replication or Roblox's thread-safety and security checks.
 
 local roblox: any = require("@lune/roblox")
+local datatypes = require("../engine")
 local Scheduler = require("./scheduler")
 local Signal = require("./signal")
 local reflection = require("./reflection")
@@ -51,6 +53,9 @@ local function noStandIn(class: string, member: string): Method
 		error(`{class}:{member} has no stand-in in unit specs: world:stub it, or test this at the integration level`, 2)
 	end
 end
+
+-- What `owned` holds for a reference set to nil, which Lune cannot do.
+local NONE = table.freeze({})
 
 local ESCAPES = { lt = "<", gt = ">", amp = "&", quot = '"', apos = "'" }
 
@@ -110,6 +115,8 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				reals[proxy] = value
 			end
 			return proxy
+		elseif typeof(value) == "EnumItem" then
+			return datatypes.enumItem(value)
 		elseif type(value) == "table" and reals[value] == nil then
 			local out = {}
 			for key, item in value do
@@ -176,7 +183,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 	local function read(real: any, key: string): (boolean, any)
 		local over = owned[real]
 		if over and over[key] ~= nil then
-			return true, over[key]
+			return true, if over[key] == NONE then nil else over[key]
 		elseif key == "Position" and real:IsA("BasePart") then
 			return true, real.CFrame.Position
 		elseif key == "ContentText" and (real:IsA("TextLabel") or real:IsA("TextButton") or real:IsA("TextBox")) then
@@ -196,6 +203,17 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			fireIn(events, real, "Changed", key)
 		end
 		fireIn(propertySignals, real, key)
+	end
+
+	-- `real`'s descendants in tree order, each child before what is inside it, as Roblox lists
+	-- them (Lune lists them level by level).
+	local function descendants(real: any, into: { any }?): { any }
+		local out = into or {}
+		for _, child in real:GetChildren() do
+			table.insert(out, child)
+			descendants(child, out)
+		end
+		return out
 	end
 
 	local function inGame(real: any): boolean
@@ -221,8 +239,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				3
 			)
 		end
-		local moved = real:GetDescendants()
-		table.insert(moved, 1, real)
+		local moved = descendants(real, { real })
 		local wasInGame = inGame(real)
 		-- An ancestor of both the old and the new parent keeps the instance: Roblox tells only the
 		-- ancestors it leaves and the ones it joins.
@@ -284,16 +301,17 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				end
 			end
 			local over = owned[real]
+			local datatype = reflection.datatype(real.ClassName, key)
 			if ok then
 				if over then
 					over[key] = nil
 				end
-			elseif engine then
+			elseif engine or (raw == nil and datatype == "Ref") then
 				if over == nil then
 					over = {}
 					owned[real] = over
 				end
-				over[key] = raw
+				over[key] = if raw == nil then NONE else raw
 			else
 				error(problem, 3)
 			end
@@ -331,6 +349,9 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end,
 		Remove = function(proxy)
 			setParent(realOf(proxy), nil)
+		end,
+		GetDescendants = function(proxy): { any }
+			return wrap(descendants(realOf(proxy)))
 		end,
 		ClearAllChildren = function(proxy)
 			for _, child in realOf(proxy):GetChildren() do
@@ -461,7 +482,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 	local function index(real: any, key: string): any
 		local over = owned[real]
 		if over and over[key] ~= nil then
-			return wrap(over[key])
+			return if over[key] == NONE then nil else wrap(over[key])
 		end
 		local method = stubbed(real, key) or original(real, key)
 		if method then

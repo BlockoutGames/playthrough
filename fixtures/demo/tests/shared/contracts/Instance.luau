@@ -156,6 +156,42 @@ return function(test: any, expect: any, engine: () -> Engine)
 		folder:Destroy()
 	end)
 
+	test("Instance: GetDescendants lists the tree in order, each child before what is inside it", function()
+		local e, folder = scene()
+		for _, name in { "A", "B" } do
+			local child = e.Instance.new("Folder")
+			child.Name = name
+			e.Instance.new("Folder", child).Name = `{name}1`
+			child.Parent = folder
+		end
+		local names = {}
+		for _, item in folder:GetDescendants() do
+			table.insert(names, item.Name)
+		end
+		expect(names).toEqual({ "A", "A1", "B", "B1" })
+		folder:Destroy()
+	end)
+
+	test("Instance: a reference goes back to nil, and an EnumItem read is the one Enum names", function()
+		local e, folder = scene()
+		local part = e.Instance.new("Part", folder)
+		local sign = e.Instance.new("SurfaceGui", folder)
+		sign.Adornee = part
+		sign.Adornee = nil
+		expect(sign.Adornee).toBeNil()
+		sign.Face = Enum.NormalId.Top
+		local faces = { [Enum.NormalId.Top] = "top" }
+		expect(faces[sign.Face]).toBe("top")
+		local listed = nil
+		for _, item in Enum.NormalId:GetEnumItems() do
+			if item.Name == "Top" then
+				listed = item
+			end
+		end
+		expect(faces[listed :: any]).toBe("top")
+		folder:Destroy()
+	end)
+
 	test("Instance: ContentText is the Text a player reads", function()
 		local e = engine()
 		local label = e.Instance.new("TextLabel")

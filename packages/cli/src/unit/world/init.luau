@@ -146,6 +146,13 @@ function world.new(context: Context, given: Options?, Mock: any): any
 			nameOf = function(instance: any): string?
 				return if membrane.real(instance) then instance.Name else nil
 			end,
+			sourceOf = function(instance: any): (string?, string?)
+				local real = membrane.real(instance)
+				if real and real:IsA("ModuleScript") and real.Source ~= "" then
+					return real:GetFullName(), real.Source
+				end
+				return nil, nil
+			end,
 			root = tree.root,
 		},
 		environment = {
