@@ -13,6 +13,7 @@
 local scheduler = {}
 
 local FRAME = 1 / 60
+local UPTIME = 1000
 -- Deferred work run by one flush before it gives up: work that defers itself forever.
 local LIMIT = 100000
 
@@ -163,8 +164,9 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 	end
 
 	local clock = setmetatable({
+		-- A server that has run a while: code such as ProfileStore throttles on os.clock() > n.
 		clock = function(): number
-			return now
+			return UPTIME + now
 		end,
 		time = function(date: any?): number
 			return if date == nil then math.floor(unixTime()) else os.time(date)

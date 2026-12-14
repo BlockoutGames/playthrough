@@ -14,6 +14,8 @@ local engine = {}
 
 export type Side = "server" | "client"
 
+export type Peer = { engine: Engine, player: any }
+
 export type Engine = {
 	side: Side,
 	game: any, -- the DataModel, a Lune instance
@@ -23,6 +25,9 @@ export type Engine = {
 	scheduler: Scheduler.Scheduler,
 	hub: Signal.Hub,
 	frames: { (dt: number) -> () }, -- run each frame, in order
+	-- The worlds this one's remotes reach: a client's server, a server's clients, each with the
+	-- client's Player in the server world.
+	link: { server: Peer?, clients: { Peer } },
 	closing: { () -> () }, -- run by world:close
 	service: (name: string) -> any, -- a service's proxy
 	builtin: (class: string, methods: { [string]: Membrane.Method }) -> (),
@@ -53,6 +58,7 @@ function engine.new(root: instances.Node, side: Side, behavior: string?, cloud: 
 		scheduler = scheduler,
 		hub = hub,
 		frames = {},
+		link = { clients = {} },
 		closing = {},
 		service = function(name: string): any
 			return membrane.wrap(game:GetService(name))

@@ -116,6 +116,7 @@ function Playthrough.world(options: {
 	userId: number?,
 	signals: ("immediate" | "deferred")?,
 	cloud: any,
+	server: any,
 }?): any
 	return worlds().world(options, Mock)
 end

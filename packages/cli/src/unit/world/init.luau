@@ -36,9 +36,12 @@ export type Options = {
 	userId: number?,
 	signals: ("immediate" | "deferred")?,
 	cloud: Cloud.Cloud?,
+	server: any, -- a server world, for a client world whose remotes reach it
 }
 
-local OPTIONS = { side = true, userId = true, signals = true, cloud = true }
+local OPTIONS = { side = true, userId = true, signals = true, cloud = true, server = true }
+-- Each world's engine and its Players, for a client world joining a server one.
+local internals: { [any]: { engine: Engine.Engine, api: { [string]: any } } } = setmetatable({}, { __mode = "k" }) :: any
 local EMPTY: instances.Node = { name = "Game", className = "DataModel", children = {} }
 
 local function noop() end
@@ -56,7 +59,13 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	assert(side == "server" or side == "client", `world(): side is "server" or "client", not {side}`)
 	assert(options.userId == nil or side == "client", 'world(): userId is for side = "client"')
 	assert(options.cloud == nil or Cloud.is(options.cloud), "world(): cloud is a Playthrough.cloud()")
-	local cloud = options.cloud or Cloud.new()
+	local host = if options.server ~= nil then internals[options.server] else nil
+	if options.server ~= nil then
+		assert(host and host.engine.side == "server", "world(): server is a server world")
+		assert(side == "client", 'world(): server is for side = "client"')
+		assert(options.cloud == nil, "world(): a client world is on its server's cloud")
+	end
+	local cloud = if host then host.engine.cloud else options.cloud or Cloud.new()
 	local behavior = if options.signals == "immediate"
 		then "Immediate"
 		elseif options.signals == "deferred" then "Deferred"
@@ -260,6 +269,16 @@ function world.new(context: Context, given: Options?, Mock: any): any
 			closing()
 		end
 		table.remove(cloud.frames, table.find(cloud.frames, engine.frames))
+		-- A client world closing is its player leaving the server.
+		if host then
+			local clients = host.engine.link.clients
+			for index, peer in clients do
+				if peer.engine == engine then
+					table.remove(clients, index)
+					host.api.leave(peer.player)
+				end
+			end
+		end
 		finish()
 	end
 
@@ -282,9 +301,16 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	end
 
 	if side == "client" then
-		self.player = api.join(options.userId)
+		-- On a server, the player joins there first, so it takes an id no other player has.
+		local there = if host then host.api.join(options.userId) else nil
+		self.player = api.join(if there then there.UserId else options.userId)
+		if host then
+			engine.link.server = { engine = host.engine, player = there }
+			table.insert(host.engine.link.clients, { engine = engine, player = there })
+		end
 		finish()
 	end
+	internals[self] = { engine = engine, api = api }
 	return table.freeze(self)
 end
 

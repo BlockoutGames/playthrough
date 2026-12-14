@@ -171,4 +171,111 @@ return Playthrough.spec(function()
 			end).toThrow("throttled")
 		end)
 	end)
+
+	describe("remotes across worlds", function()
+		local function remote(w: any, class: string): any
+			local made = w.Instance.new(class)
+			made.Name = "Remote"
+			made.Parent = w.game:GetService("ReplicatedStorage")
+			return made
+		end
+
+		test("a client world joins its server's cloud as a player, and leaves when it closes", function()
+			local host = server()
+			local joined, left = {}, {}
+			local players = host.game:GetService("Players")
+			players.PlayerAdded:Connect(function(player)
+				table.insert(joined, player.UserId)
+			end)
+			players.PlayerRemoving:Connect(function(player)
+				table.insert(left, player.UserId)
+			end)
+			local client = server(nil, { side = "client", userId = 5, server = host })
+			expect(joined).toEqual({ 5 })
+			expect(client.player.UserId).toBe(5)
+			client:close()
+			expect(left).toEqual({ 5 })
+			expect(function()
+				server(nil, { side = "client", server = client })
+			end).toThrow("server is a server world")
+		end)
+
+		test("fires to the server and to clients at the next advance, copying what crosses", function()
+			local host = server()
+			local a = server(nil, { side = "client", server = host })
+			local b = server(nil, { side = "client", server = host })
+			local onServer, onA, onB = remote(host, "RemoteEvent"), remote(a, "RemoteEvent"), remote(b, "RemoteEvent")
+			local got: { any } = {}
+			onServer.OnServerEvent:Connect(function(player, data, part)
+				table.insert(got, { from = player.UserId, data = data, part = part })
+			end)
+			local part = a.Instance.new("Part")
+			part.Parent = a.game:GetService("ReplicatedStorage")
+			local data = { n = 1, f = print }
+			onA:FireServer(data, part)
+			data.n = 2
+			expect(#got).toBe(0)
+			host:advance(0)
+			expect(got).toEqual({ { from = a.player.UserId, data = { n = 1 }, part = nil } })
+			local heard = {}
+			onA.OnClientEvent:Connect(function(text)
+				table.insert(heard, `a {text}`)
+			end)
+			onB.OnClientEvent:Connect(function(text)
+				table.insert(heard, `b {text}`)
+			end)
+			onServer:FireClient(host.game:GetService("Players"):GetPlayerByUserId(b.player.UserId), "one")
+			onServer:FireAllClients("all")
+			host:advance(0)
+			table.sort(heard)
+			expect(heard).toEqual({ "a all", "b all", "b one" })
+		end)
+
+		test("an unreliable remote fires as a reliable one does", function()
+			local host = server()
+			local client = server(nil, { side = "client", server = host })
+			local count = 0
+			remote(host, "UnreliableRemoteEvent").OnServerEvent:Connect(function()
+				count += 1
+			end)
+			remote(client, "UnreliableRemoteEvent"):FireServer()
+			client:advance(0)
+			expect(count).toBe(1)
+		end)
+
+		test("InvokeServer answers the spec's own thread and a world thread, and passes errors back", function()
+			local host = server()
+			local client = server(nil, { side = "client", server = host })
+			local function_ = remote(host, "RemoteFunction")
+			function_.OnServerInvoke = function(player, n)
+				if n < 0 then
+					error("negative", 0)
+				end
+				return player.UserId, n * 2
+			end
+			local asked = remote(client, "RemoteFunction")
+			local id, doubled = asked:InvokeServer(4)
+			expect({ id, doubled }).toEqual({ client.player.UserId, 8 })
+			expect(function()
+				asked:InvokeServer(-1)
+			end).toThrow("negative")
+			local event = remote(client, "BindableEvent")
+			local answered
+			event.Event:Connect(function()
+				answered = select(2, asked:InvokeServer(5))
+			end)
+			client:fire(event, "Event")
+			expect(answered).toBeNil()
+			client:advance(0)
+			expect(answered).toBe(10)
+		end)
+
+		test("refuses a remote the other world does not have", function()
+			local host = server()
+			local client = server(nil, { side = "client", server = host })
+			expect(function()
+				remote(client, "RemoteEvent"):FireServer()
+			end).toThrow("a world does not replicate")
+		end)
+	end)
 end)
