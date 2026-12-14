@@ -69,6 +69,51 @@ Playthrough.jest = {
 	restoreAllMocks = Mock.restoreAllMocks,
 }
 
+-- Mocking (docs/guide/mocking.md). A table: a copy whose functions are mocks returning nil (mock)
+-- or calling the real ones (spy), other fields kept. A path (unit specs only): every later
+-- require of that file, or of "@lune/<name>", by the modules this spec file loads gets that copy
+-- of the real module, or `value` when given. Made in a test, it lasts until the test ends.
+local function moduleMocks(call: string): any
+	-- selene: allow(global_usage) -- the unit runner puts the loader's mocks in the run's shared _G
+	local found = (_G :: any)[Protocol.MOCK_GLOBAL]
+	if found == nil then
+		error(
+			`Playthrough.{call}(path) is for unit specs; at the integration and e2e levels the game's modules are real (give it a table to mock that table)`,
+			3
+		)
+	end
+	return found
+end
+
+local function nameOf(path: string): string
+	return (string.gsub(string.match(path, "([^/]+)$") or path, "%.luau?$", ""))
+end
+
+local function double(call: string, spy: boolean, target: any, ...: any): any
+	if type(target) ~= "string" then
+		return Mock.of(target, spy)
+	end
+	local modules = moduleMocks(call)
+	local value = if select("#", ...) > 0 then ... else Mock.of(modules.require(target), spy, nameOf(target))
+	Mock.afterTest(modules.mock(target, value))
+	return value
+end
+
+function Playthrough.mock(target: string | { [any]: any }, ...: any): any
+	return double("mock", false, target, ...)
+end
+
+function Playthrough.spy(target: string | { [any]: any }): any
+	return double("spy", true, target)
+end
+
+-- when(mockFn, ...args).returns(...) / .returnsOnce(...) / .errors(problem) / .calls(fn).
+Playthrough.when = Mock.when
+-- strict(mock or table of mocks): calls no stub matches error; stubs a test never used fail it.
+Playthrough.strict = Mock.strict
+-- The mock object behind a mock function, for its jest methods and its .mock.calls.
+Playthrough.mocked = Mock.lookup
+
 -- Property-based tests: check(gens, fn, { runs?, seed? }) runs fn on generated inputs and shrinks a
 -- failing one to the smallest that still fails. gen: integer, number, boolean, string, oneOf,
 -- array, record.

@@ -92,6 +92,17 @@ local function environment(options: Options): Environment
 			return fromRuntime("Shared/Doubles/Timers.luau", nil)
 		end,
 	})
+	-- Playthrough.mock(path): the first mock in a spec file gives the file modules of its own.
+	globals[Protocol.MOCK_GLOBAL] = table.freeze({
+		require = function(path: string): any
+			modules.isolate()
+			return modules.require(path)
+		end,
+		mock = function(path: string, value: any): () -> ()
+			modules.isolate()
+			return modules.mock(path, value)
+		end,
+	})
 	-- The Runner of the runtime the specs load, not the CLI's own copy: they must share one
 	-- Expect, whose soft failures the Runner collects. The CLI's copy is the fallback for a runtime
 	-- path with no Shared/Spec/Runner (the specs then fail to load on their own).
@@ -164,6 +175,7 @@ function unit.run(
 			})
 		end
 		result.seconds = os.clock() - started
+		env.modules.restore(file.file)
 		return result
 	end
 	local retries = options.retries or 0
@@ -200,6 +212,7 @@ function unit.list(
 	local out = {}
 	for _, file in specs do
 		local tests, _, problem = collect(env, file)
+		env.modules.restore(file.file)
 		local listed: { Listed } = {}
 		for _, case in (if problem then {} else tests.tests) :: { Spec.TestCase } do
 			local skipped = case.options.skip == true

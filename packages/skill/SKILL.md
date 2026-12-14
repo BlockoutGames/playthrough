@@ -114,7 +114,9 @@ test by relative path (`require("../src/shared/Price")`), or by instance
 (`require(script.Parent.Price)`, from the project's sourcemap). Roblox's datatypes
 (`Vector3`, `CFrame`, `Color3`, `UDim2`, `Enum`) and `Instance.new` trees with attributes work;
 signals, physics and services' methods do not. `Playthrough.timers.useFake()` makes code that
-waits run at once. Stand in for collaborators with `Playthrough.jest.fn()` and check them with
+waits run at once. Stand in for collaborators with `Playthrough.jest.fn()`, or mock a whole
+module with `Playthrough.mock("src/X.luau")` (or `"@lune/process"`) before requiring the code
+under test, stub with `Playthrough.when(fn, args).returns(value)`, and check with
 `toHaveBeenCalledWith`. A project that already has Jest-Lua specs keeps them: `playthrough test`
 runs them unchanged; add new tests in the style the project already uses.
 

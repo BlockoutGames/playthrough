@@ -45,8 +45,14 @@ export type Options = {
 export type Loader = {
 	-- Loads a file by its path from the project root; `extra` adds globals for that file alone.
 	require: (path: string, extra: { [string]: any }?) -> any,
-	-- Makes every later require of a file (a path with or without its extension) return `value`.
-	mock: (path: string, value: any) -> (),
+	-- Makes every later require of a file (a path with or without its extension) or of an
+	-- "@lune/" library return `value`; returns what puts the previous one back.
+	mock: (path: string, value: any) -> () -> (),
+	-- From now until restore, files outside the runtime load afresh, into a cache of their own that
+	-- each mock empties, so mocks reach the modules required after them: Playthrough.mock.
+	isolate: () -> (),
+	-- Ends isolate, and forgets `file` (the spec) so a retry loads it, and its mocks, again.
+	restore: (file: string) -> (),
 	loaded: () -> number, -- modules loaded so far
 }
 
@@ -80,7 +86,10 @@ end
 
 function loader.new(options: Options): Loader
 	local runtimeRoot = collapse(options.runtime)
-	local cache: { [string]: { value: any } } = {}
+	-- The modules loaded and the mocks, each by file or "@lune/" name; `scope` while isolated.
+	type Registry = { files: { [string]: { value: any } }, mocks: { [string]: { value: any } } }
+	local main: Registry = { files = {}, mocks = {} }
+	local scope: Registry? = nil
 	local loading: { [string]: boolean } = {}
 	local shared = options.globals or {}
 	local timers: any = nil -- the Timers module, once a module outside the runtime needs it
@@ -132,6 +141,18 @@ function loader.new(options: Options): Loader
 
 	local function inRuntime(file: string): boolean
 		return string.sub(file, 1, #runtimeRoot + 1) == runtimeRoot .. "/"
+	end
+
+	local function registryFor(file: string): Registry
+		return if scope and not inRuntime(file) then scope else main
+	end
+
+	local function lune(from: string, name: string): any
+		local mocked = registryFor(from).mocks[name]
+		if mocked then
+			return mocked.value
+		end
+		return require(name) :: any
 	end
 
 	-- The source of a file, from the built-in runtime when it lies under the runtime's path.
@@ -202,7 +223,7 @@ function loader.new(options: Options): Loader
 				return options.testEZ()
 			end
 			if string.sub(path, 1, 6) == "@lune/" then
-				return require(path) :: any
+				return lune(file, path)
 			end
 			local base
 			if string.sub(path, 1, 6) == "@self/" then
@@ -233,7 +254,8 @@ function loader.new(options: Options): Loader
 	end
 
 	function load(file: string, source: string, extra: { [string]: any }?): any
-		local cached = cache[file]
+		local registry = registryFor(file)
+		local cached = registry.mocks[file] or registry.files[file]
 		if cached then
 			return cached.value
 		end
@@ -273,7 +295,7 @@ function loader.new(options: Options): Loader
 		if not ok then
 			error(value, 0)
 		end
-		cache[file] = { value = value }
+		registry.files[file] = { value = value }
 		return value
 	end
 
@@ -306,17 +328,42 @@ function loader.new(options: Options): Loader
 
 	return {
 		require = function(path: string, extra: { [string]: any }?): any
+			if string.sub(path, 1, 6) == "@lune/" then
+				return lune("", path)
+			end
 			local file, source = resolve(path)
 			return load(file, source, extra)
 		end,
-		mock = function(path: string, value: any)
-			local file = resolve(path)
-			cache[file] = { value = value }
+		mock = function(path: string, value: any): () -> ()
+			local key = if string.sub(path, 1, 6) == "@lune/" then path else (resolve(path))
+			local registry = registryFor(key)
+			local previous = registry.mocks[key]
+			local function set(entry: { value: any }?)
+				registry.mocks[key] = entry :: any
+				if registry == scope then
+					table.clear(registry.files)
+				end
+			end
+			set({ value = value })
+			return function()
+				set(previous)
+			end
+		end,
+		isolate = function()
+			scope = scope or { files = {}, mocks = {} }
+		end,
+		restore = function(file: string)
+			if scope then
+				scope = nil
+				main.files[file] = nil
+			end
 		end,
 		loaded = function(): number
 			local count = 0
-			for _ in cache do
-				count += 1
+			for _, registry in { main, scope or { files = {}, mocks = {} } } do
+				for _ in registry.files do
+					count += 1
+				end
 			end
 			return count
 		end,

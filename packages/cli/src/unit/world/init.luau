@@ -195,9 +195,27 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		return value
 	end
 
-	-- Every later require of `path` in this world returns `value`.
-	function self.mock(_: any, path: string, value: any)
-		modules.mock(path, value)
+	-- Every later require of `path` (a file or "@lune/<name>") in this world returns `value`, or
+	-- without one a copy of the real module whose functions are mocks returning nil; spy's call
+	-- the real ones. Made in a test, it lasts until the test ends. Returns what requires get.
+	local function double(path: string, spy: boolean, ...: any): any
+		local value = if select("#", ...) > 0
+			then ...
+			else Mock.of(
+				modules.require(path),
+				spy,
+				(string.gsub(string.match(path, "([^/]+)$") or path, "%.luau?$", ""))
+			)
+		Mock.afterTest(modules.mock(path, value))
+		return value
+	end
+
+	function self.mock(_: any, path: string, ...: any): any
+		return double(path, false, ...)
+	end
+
+	function self.spy(_: any, path: string): any
+		return double(path, true)
 	end
 
 	-- Stands in for an engine method on one instance or on every instance of a class. Without
