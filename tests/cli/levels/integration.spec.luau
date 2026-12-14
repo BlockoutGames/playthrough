@@ -1,6 +1,7 @@
 --!strict
 local Playthrough = require("../../../packages/runtime/src")
 local boot = require("../../../packages/cli/src/studio/boot")
+local fs = require("@lune/fs")
 local common = require("../../../packages/cli/src/levels/common")
 local config = require("../../../packages/cli/src/config/config")
 local discover = require("../../../packages/cli/src/specs/discover")
@@ -93,6 +94,28 @@ return Playthrough.spec(function()
 		local overlapping = { unit = "tests", integration = "tests/integration", e2e = "**/*.flow.spec.luau" }
 		expect(discover.claims("tests/integration/A.spec.luau", overlapping)).toEqual({ "unit", "integration" })
 		expect(discover.claims("src/Buy.flow.spec.luau", overlapping)).toEqual({ "e2e" })
+	end)
+
+	test("[studio] swap builds a game file from a test file, and leaves it out of coverage", function()
+		local settings = config.defaults()
+		settings.studio.swap = { "README.md=selene.toml" }
+		local prepared: any = {
+			["README.md"] = { source = "instrumented" },
+			["src/A.luau"] = { source = "a" },
+		}
+		local sources = common.studioSources(settings, prepared) :: any
+		expect(sources["README.md"]).toBe(fs.readFile("selene.toml"))
+		expect(sources["src/A.luau"]).toBe("a")
+		expect(prepared["README.md"]).toBeNil()
+		expect(common.studioSources(config.defaults(), {})).toBeNil()
+		settings.studio.swap = { "README.md" }
+		expect(function()
+			common.studioSources(settings, {})
+		end).toThrow('"README.md" is not "game file=test file"')
+		settings.studio.swap = { "README.md=missing.luau" }
+		expect(function()
+			common.studioSources(settings, {})
+		end).toThrow("missing.luau is not a file")
 	end)
 
 	test("a spec claimed by two levels is an error naming both", function()

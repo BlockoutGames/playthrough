@@ -111,14 +111,7 @@ function level.run(parsed: args.Parsed, settings: config.Config, picked: common.
 	local prepared: prepare.Prepared = if measuring
 		then prepare.files(settings.coverage.include, settings.coverage.exclude, settings.coverage.expressions)
 		else {}
-	local replace: { [string]: string }? = nil
-	if measuring then
-		local sources = {}
-		for file, result in prepared do
-			sources[file] = result.source
-		end
-		replace = sources
-	end
+	local replace = common.studioSources(settings, prepared)
 	local buildStarted = os.clock()
 	local built = place.build(settings.project, settings.builder, picked.specs, settings.runtime, replace, true)
 	local placeBuild = os.clock() - buildStarted
