@@ -30,8 +30,9 @@ local CFrame = setmetatable({
 	end,
 }, { __index = roblox.CFrame })
 
--- Roblox's TweenInfo, which Lune lacks: its fields, frozen, with Roblox's defaults.
-local tweenInfos: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+-- Roblox's TweenInfo, which Lune lacks: its fields, frozen, with Roblox's defaults. Its metatable
+-- names the type, so a second loaded copy of this module knows it too (Playthrough's own specs).
+local TWEEN_INFO = table.freeze({ __type = "TweenInfo" })
 local TweenInfo = table.freeze({
 	new = function(
 		time: number?,
@@ -41,22 +42,21 @@ local TweenInfo = table.freeze({
 		reverses: boolean?,
 		delayTime: number?
 	): any
-		local info = table.freeze({
+		return table.freeze(setmetatable({
 			Time = time or 1,
 			EasingStyle = easingStyle or roblox.Enum.EasingStyle.Quad,
 			EasingDirection = easingDirection or roblox.Enum.EasingDirection.Out,
 			RepeatCount = repeatCount or 0,
 			Reverses = reverses == true,
 			DelayTime = delayTime or 0,
-		})
-		tweenInfos[info] = true
-		return info
+		}, TWEEN_INFO))
 	end,
 })
 
 -- The datatype name of a value Lune's typeof does not know ("TweenInfo"), or nil.
 function engine.typeof(value: any): string?
-	return if tweenInfos[value] then "TweenInfo" else nil
+	local meta = if type(value) == "table" then getmetatable(value) else nil
+	return if type(meta) == "table" and meta.__type == "TweenInfo" then "TweenInfo" else nil
 end
 
 -- Every datatype and Enum, by its global name.

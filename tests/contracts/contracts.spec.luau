@@ -2,27 +2,30 @@
 -- The stand-ins' contracts on a unit-spec world. The contracts themselves are in
 -- fixtures/demo/tests/shared/contracts, where the demo's integration specs run the same checks
 -- on the real engine in Studio (fixtures/demo/tests/integration/contracts), all but Players, which
--- needs an engine that adds players.
+-- needs an engine that adds players. The worlds come from the CLI's source, so the run measures
+-- the stand-ins these checks reach.
+local Mock = require("../../packages/runtime/src/Shared/Doubles/Mock")
 local Playthrough = require("../../packages/runtime/src")
+local world = require("../../packages/cli/src/unit/world")
 
 return Playthrough.spec(function()
 	local function engine()
-		local world = Playthrough.world()
+		local w = world.new({ runtime = "packages/runtime/src" }, nil, Mock)
 		return {
-			game = world.game,
-			Instance = world.Instance,
-			dataStores = world:dataStores(),
+			game = w.game,
+			Instance = w.Instance,
+			dataStores = w:dataStores(),
 			advance = function(seconds: number)
-				world:advance(seconds)
+				w:advance(seconds)
 			end,
 			join = function(userId: number?): any
-				return world:join(userId)
+				return w:join(userId)
 			end,
 			leave = function(player: any)
-				world:leave(player)
+				w:leave(player)
 			end,
 			spawn = function(player: any): any
-				return world:spawn(player)
+				return w:spawn(player)
 			end,
 		}
 	end
