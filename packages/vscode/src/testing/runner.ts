@@ -12,7 +12,7 @@ import { readCoverage, fileCoverage, loadDetailedCoverage } from "../coverage/de
 import type { FileCoverage } from "../coverage/lcov";
 import { isSpec } from "../generate/engine";
 import { coalesce } from "./continuous";
-import type { Tests } from "./controller";
+import { ROOT, type Tests } from "./controller";
 import { mapResults, missingResults, type Results } from "./results";
 
 export class Runner {
@@ -46,7 +46,7 @@ export class Runner {
 	private async run(request: vscode.TestRunRequest, token: vscode.CancellationToken, mode: Mode) {
 		if (!request.continuous) return this.runOnce(request, token, mode);
 		// The tree is listed again after a save, so each run takes the chosen tests' new items.
-		const fresh = (items: readonly vscode.TestItem[] | undefined) => items?.flatMap((item) => this.tests.get(item.id)?.item ?? []);
+		const fresh = (items: readonly vscode.TestItem[] | undefined) => items?.flatMap((item) => this.tests.item(item.id) ?? []);
 		// shortcut: reruns every test the request chose, not only those a change touches; pick them as `playthrough test --watch` does if runs grow slow.
 		const rerun = coalesce(async () => {
 			if (token.isCancellationRequested) return;
@@ -83,8 +83,10 @@ export class Runner {
 		const output = (text: string) => run.appendOutput(text.replace(/\r?\n/g, "\r\n"));
 		const excluded = new Set(request.exclude ?? []);
 		const chosen: vscode.TestItem[] = [];
-		if (request.include) chosen.push(...request.include);
-		else controller.items.forEach((item) => chosen.push(item));
+		// The project's item stands for its levels, which each run on their own.
+		const add = (item: vscode.TestItem) => (item.id === ROOT ? item.children.forEach(add) : chosen.push(item));
+		if (request.include) request.include.forEach(add);
+		else controller.items.forEach(add);
 
 		const collectLeaves = (item: vscode.TestItem, into: Map<string, vscode.TestItem>) => {
 			if (excluded.has(item)) return;

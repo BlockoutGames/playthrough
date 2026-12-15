@@ -67,7 +67,7 @@ Integration and end-to-end specs also need Roblox Studio, installed and signed i
 <summary><b>The Testing view</b></summary>
 <br>
 
-Spec files are grouped under **Unit**, **Integration** and **End-to-end**, each with its
+Spec files are grouped under your project, then **Unit**, **Integration** and **End-to-end**, each with its
 `describe` blocks and tests. The tree refreshes when you save a spec or `playthrough.toml`.
 
 <img src="images/test-explorer.png" width="900" alt="The Testing view listing spec files, describe blocks and tests">
