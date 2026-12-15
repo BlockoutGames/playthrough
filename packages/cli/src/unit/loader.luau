@@ -73,10 +73,11 @@ local function collapse(path: string): string
 	return table.concat(out, "/")
 end
 
+-- init.luau, and Rojo's init.server.luau and init.client.luau: each stands for its folder.
 local function isInit(file: string): boolean
 	local name = paths.segments(file)
-	local last = name[#name]
-	return last == "init.luau" or last == "init.lua"
+	local stem = string.match(name[#name], "^(.-)%.luau?$")
+	return stem == "init" or stem == "init.server" or stem == "init.client"
 end
 
 function loader.new(options: Options): Loader
