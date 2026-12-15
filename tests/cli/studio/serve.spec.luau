@@ -192,6 +192,7 @@ return Playthrough.spec(function()
 		-- Without the hooks, the routes say so rather than fail.
 		expect((call(handle, "GET", "/api/changes"))).toBe(404)
 		expect((call(handle, "POST", "/api/open", serde.encode("json", { file = "a.luau" })))).toBe(404)
+		expect((call(handle, "POST", "/api/show-report", "{}"))).toBe(404)
 	end)
 
 	test("the watcher numbers each change and hands back what changed since", function()

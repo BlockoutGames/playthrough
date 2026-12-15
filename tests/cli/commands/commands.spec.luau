@@ -509,11 +509,13 @@ return Playthrough.spec(function()
 			expect(out).toContain("tests/unit/Example.spec.luau already exists; left as it is")
 			expect(out).toContain("AI agents: copy packages/skill/SKILL.md")
 			expect(fs.readFile(".gitignore")).toBe("node_modules\n/.playthrough/\n")
-			-- A runtime the project installed itself is its own.
-			fs.writeFile("playthrough.toml", 'runtime = "Packages/Playthrough"\n')
+			-- A runtime the project installed itself is its own; specs found by a glob get the
+			-- example in the level's default folder.
+			fs.writeFile("playthrough.toml", 'runtime = "Packages/Playthrough"\n[unit]\nspecs = "**/*.unit.luau"\n')
 			fs.writeDir("Packages/Playthrough")
-			code, out = playthrough("initialize", "--runtime")
-			expect(out).toBe("Packages/Playthrough is the project's own runtime (a Wally install); left as it is")
+			code, out = playthrough("initialize")
+			expect(out).toContain("Packages/Playthrough is the project's own runtime (a Wally install); left as it is")
+			expect(out).toMatch("wrote tests/unit/Example%.%a+%.luau")
 		end)
 
 		test("a bundled playthrough writes its runtime, skill and hooks, and keeps them up to date", function()
@@ -536,6 +538,8 @@ return Playthrough.spec(function()
 			local runtime = string.match(out, "wrote (%S+) %(the runtime") :: string
 			initialize.run(args.parse({ "init", "--runtime" }))
 			expect(machine.output()).toBe(`{runtime} is up to date`)
+			initialize.run(args.parse({ "init" }))
+			expect(machine.output()).toContain(".agents/skills/playthrough/SKILL.md already exists; left as it is")
 			doctor.run(args.parse({ "doctor" }))
 			expect(machine.output()).toContain(
 				`ok    runtime built into playthrough 9.9.9 (editor types from {runtime})`
@@ -623,6 +627,66 @@ return Playthrough.spec(function()
 			machine.output()
 			expect(ok).toBe(false)
 			expect(problem).toBe("[studio] swap: src/Nope.luau is not a file")
+		end)
+	end)
+
+	describe("the test place", function()
+		local function problem(call: (...any) -> ...any, ...: any): string
+			local ok, message = pcall(call, ...)
+			expect(ok).toBe(false)
+			return tostring(message)
+		end
+
+		test("says what stops a build: no project, no builder, a failed build, overlapping mounts", function()
+			machine.project()
+			local root = machine.root
+			expect(problem(place.build, `{root}/none.project.json`, "rojo", {}, "packages/runtime/src")).toBe(
+				`the project {root}/none.project.json does not exist (set project in playthrough.toml)`
+			)
+			expect(problem(place.build, `{root}/default.project.json`, "argon", {}, "packages/runtime/src")).toBe(
+				"could not run argon (program not found); install it with Rokit and run playthrough from the project folder"
+			)
+			local rojo = machine.programs.rojo
+			machine.programs.rojo = function()
+				return system.result(false, "", "bad project")
+			end
+			local failed = problem(place.build, `{root}/default.project.json`, "rojo", {}, "packages/runtime/src")
+			machine.programs.rojo = rojo
+			expect(failed).toBe(
+				`rojo build {root}/default.project.json --output {place.WORK}/game.rbxl failed:\nbad project`
+			)
+			pcall(fs.removeDir, place.WORK)
+			expect(problem(place.harness, "rojo", { "tests/e2e", "tests/e2e" }, "packages/runtime/src")).toBe(
+				"tests/e2e is mounted twice; keep specs and runtime apart"
+			)
+			expect(problem(place.harness, "rojo", { "tests", "tests/e2e" }, "packages/runtime/src")).toBe(
+				"tests/e2e sits inside another mount; keep specs and runtime apart"
+			)
+		end)
+
+		test("the runtime comes from the project, or the copy built in, or nowhere", function()
+			machine.chdir(machine.root)
+			fs.writeFile("Playthrough.luau", "return {}\n")
+			local mount, from = place.runtimeMount("Playthrough")
+			expect(mount).toEqual({ segments = { "Playthrough" }, source = "Playthrough" })
+			expect(from).toBe("project")
+			fs.removeFile("Playthrough.luau")
+			expect(problem(place.runtimeMount, "Nowhere/Playthrough")).toBe(
+				"no runtime at Nowhere/Playthrough and none built in; run from a bundled build (lune run bundle)"
+			)
+			Playthrough.mock(
+				"packages/cli/src/embedded.luau",
+				{ version = "9.9.9", runtime = { ["init.luau"] = "return {}\n" } }
+			)
+			local bundled = require("../../../packages/cli/src/studio/place")
+			bundled.WORK = place.WORK
+			mount, from = bundled.runtimeMount("Nowhere/Playthrough")
+			expect(from).toBe("built-in")
+			expect(mount).toEqual({
+				segments = { "Nowhere", "Playthrough" },
+				source = `{place.WORK}/runtime/Playthrough`,
+			})
+			expect(fs.readFile(`{place.WORK}/runtime/Playthrough/init.luau`)).toBe("return {}\n")
 		end)
 	end)
 end)
