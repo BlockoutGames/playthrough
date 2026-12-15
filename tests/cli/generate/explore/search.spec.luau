@@ -23,16 +23,21 @@ return Playthrough.spec(function()
 		end
 	)
 
-	test("constants keep the first sixteen of each", function()
+	test("constants keep the first twenty-four numbers and sixteen strings", function()
 		local parts = {}
 		for index = 1, 30 do
 			table.insert(parts, `"s{index}", {index * 10}`)
 		end
 		local found = search.constants(`return \{ {table.concat(parts, ", ")} \}`)
-		expect(#found.numbers).toBe(16)
+		expect(#found.numbers).toBe(24)
 		expect(found.numbers[1]).toBe(9)
 		expect(#found.strings).toBe(16)
 		expect(found.strings[16]).toBe("s16")
+	end)
+
+	test("constants put first the numbers the source compares against", function()
+		local found = search.constants("local half = value * 0.5 if half < 1000 then return 2 end")
+		expect(found.numbers).toEqual({ 999, 1000, 1001, -0.5, 0.5, 1, 1.5, 2, 3 })
 	end)
 
 	test("constants put first the strings the source's patterns match and miss", function()

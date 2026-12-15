@@ -19,7 +19,7 @@ export type Constants = {
 	sizes: { number }?, -- the lengths the source compares with `#`: `#list > 5`, `#name <= MAX`
 }
 
-local MAX_NUMBERS, MAX_STRINGS, MAX_ALIASES = 16, 16, 10
+local MAX_NUMBERS, MAX_STRINGS, MAX_ALIASES = 24, 16, 10
 local MAX_KEYS, MAX_BORROWED = 6, 8 -- keys of one required table, strings from required modules
 local MAX_SIZES, LONGEST = 4, 200 -- lengths compared with `#`, and the longest of them tried
 local COMPARISONS = { ["<"] = true, ["<="] = true, [">"] = true, [">="] = true, ["=="] = true, ["~="] = true }
@@ -191,20 +191,26 @@ end
 -- values it reads from the modules it requires), and the lengths it compares with `#`.
 function search.constants(source: string, borrowed: { any }?): Constants
 	local numbers, strings, exact, sizes = {}, {}, {}, {}
-	local seenNumbers, seenStrings = {}, {}
+	local seenNumbers, seenStrings, compared = {}, {}, {}
 	local matched, calls = {}, {} -- calls: for each open bracket, the name it follows (`match`)
-	local function addNumber(value: number)
-		if value == value and math.abs(value) < 1e9 and not seenNumbers[value] then
-			seenNumbers[value] = true
-			table.insert(numbers, value)
+	local function addNumber(value: number, against: boolean?)
+		if value == value and math.abs(value) < 1e9 then
+			compared[value] = compared[value] or against
+			if not seenNumbers[value] then
+				seenNumbers[value] = true
+				table.insert(numbers, value)
+			end
 		end
+	end
+	local function around(value: number, against: boolean?)
+		exact[value] = true
+		addNumber(value, against)
+		addNumber(value - 1, against)
+		addNumber(value + 1, against)
 	end
 	for _, value in borrowed or ({} :: { any }) do
 		if type(value) == "number" then
-			exact[value] = true
-			addNumber(value)
-			addNumber(value - 1)
-			addNumber(value + 1)
+			around(value, true)
 		elseif #matched < MAX_BORROWED and not seenStrings[value] then
 			seenStrings[value] = true
 			table.insert(matched, value)
@@ -274,10 +280,7 @@ function search.constants(source: string, borrowed: { any }?): Constants
 		elseif token.kind == "number" then
 			local value = tonumber(token.value)
 			if value then
-				exact[value] = true
-				addNumber(value)
-				addNumber(value - 1)
-				addNumber(value + 1)
+				around(value, COMPARISONS[before.value] or COMPARISONS[after.value])
 			end
 		elseif token.kind == "string" and string.match(token.value, "^[\"']") then
 			local plain, text = search.value(token.value)
@@ -303,8 +306,12 @@ function search.constants(source: string, borrowed: { any }?): Constants
 	end)
 	table.move(strings, 1, #strings, #matched + 1, matched)
 	strings = matched
-	-- The smallest first: bounds near zero decide the most branches.
+	-- Those compared against first (`magnitude < 1000`), then the smallest: bounds near zero decide
+	-- the most branches.
 	table.sort(numbers, function(a, b)
+		if (compared[a] or false) ~= (compared[b] or false) then
+			return compared[a] == true
+		end
 		return math.abs(a) < math.abs(b) or (math.abs(a) == math.abs(b) and a < b)
 	end)
 	return {
