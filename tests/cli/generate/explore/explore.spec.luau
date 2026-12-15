@@ -241,6 +241,48 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	describe("a module that needs the engine", function()
+		local engine = plan(`{FIXTURES}/Engine.luau`, { specFile = "build/explore/Engine.spec.luau" })
+
+		test("each test makes a world and requires the module in it, with what it lacks stubbed", function()
+			expect(engine.text).toContain(
+				"\tlocal world: any, Engine: any\n\ttest.beforeEach(function()\n\t\tworld = Playthrough.world()\n"
+					.. '\t\tworld:stub("StudioTestService", "GetTestArgs", function() end)\n'
+					.. '\t\tEngine = world:require("tests/cli/generate/explore/fixtures/Engine.luau")\n\tend)'
+			)
+			expect(engine.text).never.toContain("local Engine = require")
+			expect(code(engine, "count() returns 0")).toContain("expect(Engine.count()).toBe(0)")
+		end)
+
+		test("expects an Instance by its class and full name, and what the world printed", function()
+			expect(code(engine, "part() returns a Part")).toContain(
+				'local result = Engine.part()\n\texpect(result.ClassName).toBe("Part")\n'
+					.. '\texpect(result:GetFullName()).toBe("Block")'
+			)
+			expect(code(engine, 'shout("text") prints')).toContain(
+				'expect(world:output()).toEqual({ { kind = "print", text = "text" } })'
+			)
+		end)
+
+		test("runs the world's waits and delays before it reads what a call changed", function()
+			expect(code(engine, 'later({ "text" }) changes log')).toContain(
+				'Engine.later(log)\n\tworld:advance(3)\n\texpect(log).toEqual({ "text", "done" })'
+			)
+		end)
+
+		test("leaves an existing spec as it is", function()
+			local merged = plan(`{FIXTURES}/Engine.luau`, { existing = "return 1\n" })
+			expect(merged.problem).toMatch("uses the engine; its tests each make a world")
+		end)
+	end)
+
+	describe("a module that is one function", function()
+		test("calls it as itself", function()
+			local switch = plan(`{FIXTURES}/Switch.luau`)
+			expect(code(switch, 'Switch(true) returns "on"')).toContain('expect(Switch(true)).toBe("on")')
+		end)
+	end)
+
 	describe("an existing spec", function()
 		test("gains only tests it lacks, and none that need a library mocked", function()
 			local existing = 'local Playthrough = require("../../packages/runtime/src")\n'

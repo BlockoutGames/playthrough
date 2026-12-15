@@ -95,6 +95,20 @@ end
 
 local settings = config.load(nil)
 local tree, treeProblem = instances.fromProject(settings.project, settings.builder)
+local projectTree, projectProblem = tree, treeProblem
+
+-- A module under a project of its own (a fixture game) runs with that project's tree.
+local function treeFor(file: string): (instances.Tree?, string?)
+	local folder = string.match(file, "^(.*)/") or ""
+	while folder ~= "" do
+		local project = `{folder}/default.project.json`
+		if fs.isFile(project) then
+			return instances.fromProject(project, settings.builder)
+		end
+		folder = string.match(folder, "^(.*)/") or ""
+	end
+	return projectTree, projectProblem
+end
 local handSpecs = if withHand then common.specs(settings, common.UNIT) else {}
 
 local function modules(list: { string }): { string }
@@ -317,6 +331,7 @@ print(
 
 for _, file in list do
 	local row: { [string]: any } = { module = file }
+	tree, treeProblem = treeFor(file)
 	local specFile = (string.gsub(`{OUT}/{file}`, "%.luau$", ".spec.luau"))
 	local okReport, report = pcall(inspect.module, file, {})
 	local generatedAt = os.clock()

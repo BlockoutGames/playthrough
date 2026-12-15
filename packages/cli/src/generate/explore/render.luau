@@ -46,6 +46,9 @@ end
 
 -- A short word for a value, for a test's name: its literal when short, else its kind.
 local function short(value: any): string
+	if type(value) == "table" and value.className then
+		return `a {value.className}`
+	end
 	local text = literal.write(value, { budget = 40 })
 	if text and #text <= 30 and not string.find(text, "\n") then
 		return text
@@ -71,6 +74,9 @@ local function expectation(subject: string, value: any): string
 		return `{head}{literal.write(value, { used = #head + 1, indent = 2 }) or "nil"})`
 	elseif kind == "function" then
 		return `expect(typeof({subject})).toBe("function")`
+	elseif kind == "table" and value.className then -- a world's Instance (sandbox's copy)
+		return `expect({subject}.ClassName).toBe({literal.string(value.className)})\n`
+			.. `expect({subject}:GetFullName()).toBe({literal.string(value.fullName)})`
 	end
 	local head = `expect({subject}).toEqual(`
 	local text = literal.write(value, { matchers = true, indent = 2, used = #head + 1 })
@@ -163,7 +169,7 @@ function render.test(
 		local values = observation.values
 		if values.n == 1 then
 			local inline = expectation(invoked, values[1])
-			if fits(inline) then
+			if fits(inline) then -- an Instance's two lines never fit: the call is made once
 				table.insert(lines, inline)
 			else
 				table.insert(lines, `local result = {invoked}`)
@@ -188,6 +194,9 @@ function render.test(
 			table.insert(lines, invoked)
 			outcome = "runs"
 		end
+	end
+	if observation.advanced then
+		table.insert(lines, `world:advance({observation.advanced})`)
 	end
 	local changedNames = {}
 	for index, name in hoisted do
@@ -222,11 +231,17 @@ function render.test(
 			end
 		end
 	end
+	if observation.output then
+		local line = `expect(world:output()).toEqual({literal.write(observation.output, { indent = 2, used = 32 })})`
+		table.insert(lines, (string.gsub(line, "\n\t\t", "\n")))
+	end
 	table.sort(changedNames)
 	if outcome == "runs" and #changedNames > 0 then
 		outcome = `changes {table.concat(changedNames, " and ")}`
 	elseif outcome == "runs" and #called > 0 then
 		outcome = `calls {table.concat(called, " and ")}`
+	elseif outcome == "runs" and observation.output then
+		outcome = "prints"
 	end
 
 	local member = candidate.member

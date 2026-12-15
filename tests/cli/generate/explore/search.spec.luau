@@ -85,5 +85,6 @@ return Playthrough.spec(function()
 			{ { { { 1 }, { 1 } } } },
 		})
 		expect(search.variants(setmetatable({ 1 }, {}), NONE)).toEqual({})
+		expect(search.variants({ { { {} } } }, NONE)).never.toContainEqual({ { { { 1 } } } }) -- five deep
 	end)
 end)

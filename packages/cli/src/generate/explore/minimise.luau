@@ -72,7 +72,7 @@ function minimise.select(context: sandbox.Context, source: string, entries: { En
 			end
 		end
 		local text = `line {mutant.line}: {mutant.from} -> {mutant.to}`
-		if not caught and survivors[#survivors] ~= text then
+		if not caught and not table.find(survivors, text) then
 			table.insert(survivors, text)
 		end
 	end

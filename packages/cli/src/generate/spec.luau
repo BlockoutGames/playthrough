@@ -411,20 +411,31 @@ function spec.render(
 	alias: string,
 	tests: { Test },
 	header: string?,
-	before: { string }?
+	before: { string }?,
+	world: { string }? -- a world each test makes, by these lines, and requires the module in
 ): string
 	local blocks = {}
+	if world then
+		local hook = { `local world: any, {alias}: any`, "test.beforeEach(function()" }
+		for _, line in world do
+			table.insert(hook, "\t" .. line)
+		end
+		table.insert(hook, "end)")
+		table.insert(blocks, indent(table.concat(hook, "\n"), "\t"))
+	end
 	for _, generated in tests do
 		table.insert(blocks, indent(generated.code, "\t"))
 	end
 	local top = { spec.runtimeRequire(specFile, runtime) }
 	table.move(before or {}, 1, #(before or {}), 2, top)
+	if not world then
+		table.insert(top, `local {alias} = require("{spec.requirePath(specFile, spec.moduleTarget(report.module))}")`)
+	end
 	return table.concat({
 		"--!strict",
 		header or `-- Tests for {report.module}, written by playthrough generate. Each TODO asks for an exact value.`,
 		"",
 		table.concat(top, "\n"),
-		`local {alias} = require("{spec.requirePath(specFile, spec.moduleTarget(report.module))}")`,
 		"local test, expect = Playthrough.test, Playthrough.expect",
 		"",
 		"return Playthrough.spec(function()",

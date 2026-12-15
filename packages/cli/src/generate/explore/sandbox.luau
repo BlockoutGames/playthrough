@@ -14,6 +14,7 @@
 local Protocol = require("../../../../runtime/src/Shared/Protocol")
 local instances = require("../../unit/instances")
 local instrument = require("../../coverage/instrument")
+local lexer = require("../../coverage/instrument/lexer")
 local literal = require("./literal")
 local mutants = require("../../mutate/mutants")
 local paths = require("../../util/paths")
@@ -71,6 +72,8 @@ export type Observation = {
 	subjectChanged: boolean,
 	hits: { [number]: number }, -- coverage counters the call moved: key -> times
 	io: { IoCall },
+	output: { { kind: string, text: string } }?, -- the world's whole output, when the call added to it
+	advanced: number?, -- seconds the world was advanced after the call, until its timers ran
 	setup: string?, -- why the setup failed; nothing else is set then
 	methods: { Method }?, -- the functions of the table it returned
 }
@@ -84,6 +87,8 @@ export type Context = {
 	tree: instances.Tree?,
 	treeProblem: string?,
 	instrumented: instrument.Result,
+	world: boolean?, -- the module needs the engine: each test makes a Playthrough.world and requires it there
+	stubs: { string }?, -- in a world, the engine methods stubbed before the module loads (world:stub lines)
 }
 
 -- Luau's own errors, which say the code broke rather than refused.
@@ -121,11 +126,24 @@ function sandbox.isCrash(message: string): boolean
 	return false
 end
 
+-- The class of a world's Instance (an opaque table), or nil.
+local function className(value: any): string?
+	local ok, class = pcall(function()
+		return value.ClassName
+	end)
+	return if ok and type(class) == "string" then class else nil
+end
+
 -- A deep copy of the raw fields, without metatables (a recording proxy copies empty); a table met
--- twice is copied once.
+-- twice is copied once. A world's Instance copies as `expect.any("Instance")` that knows its class
+-- and full name.
 local function copy(value: any, seen: { [any]: any }?): any
 	if type(value) ~= "table" then
 		return value
+	elseif type(getmetatable(value)) == "string" and className(value) then
+		local instance = literal.raw('expect.any("Instance")')
+		instance.className, instance.fullName = className(value), value:GetFullName()
+		return instance
 	end
 	local done = seen or {}
 	if done[value] then
@@ -174,8 +192,33 @@ function sandbox.outcome(observation: Observation): string
 		observation.error or "",
 		literal.write(observation.values) or "?",
 		literal.write(observation.changed) or "?",
+		literal.write(observation.output) or "",
 		if observation.subjectChanged then literal.write(observation.subject) or "?" else "",
 	}, "\0")
+end
+
+local ENGINE =
+	{ game = true, workspace = true, script = true, Instance = true, Enum = true, DateTime = true, plugin = true }
+
+-- Whether a module's code names the engine's globals (game, workspace, script, Instance, ...).
+function sandbox.needsWorld(source: string): boolean
+	local previous = ""
+	for _, token in lexer.tokenize(source) do
+		if token.kind == "name" and ENGINE[token.value] and previous ~= "." and previous ~= ":" then
+			return true
+		end
+		previous = token.value
+	end
+	return false
+end
+
+-- A world test's setup: a new world, the stubs, then the module required in it.
+function sandbox.worldSetup(context: Context): { string }
+	local lines = { "world = Playthrough.world()" }
+	local stubs: { string } = context.stubs or {}
+	table.move(stubs, 1, #stubs, 2, lines)
+	table.insert(lines, `{context.alias} = world:require("{context.file}")`)
+	return lines
 end
 
 -- The probe spec: one test per candidate, each handing its call to the probe.
@@ -190,12 +233,24 @@ local function probeSource(context: Context, candidates: { Candidate }): string
 		table.insert(fences, `["{library}"] = fence{index}`)
 	end
 	table.insert(lines, `_G.{FENCE}(Playthrough.mocked, \{ {table.concat(fences, ", ")} })`)
-	table.insert(
-		lines,
-		`local {context.alias} = require("{spec.requirePath(context.specFile, spec.moduleTarget(context.file))}")`
-	)
-	table.insert(lines, `_G.{MODULE}({context.alias})`)
-	table.insert(lines, `return Playthrough.spec(\{ timeout = {TIMEOUT} }, function()`)
+	if context.world then
+		table.insert(lines, `local world, {context.alias}`)
+		table.insert(lines, `return Playthrough.spec(\{ timeout = {TIMEOUT} }, function()`)
+		table.insert(lines, "Playthrough.test.beforeEach(function()")
+		for _, line in sandbox.worldSetup(context) do
+			table.insert(lines, line)
+		end
+		table.insert(lines, `_G.{MODULE}({context.alias})`)
+		table.insert(lines, "end)")
+		table.insert(lines, 'Playthrough.test("module", function() end)') -- loads it with no call
+	else
+		table.insert(
+			lines,
+			`local {context.alias} = require("{spec.requirePath(context.specFile, spec.moduleTarget(context.file))}")`
+		)
+		table.insert(lines, `_G.{MODULE}({context.alias})`)
+		table.insert(lines, `return Playthrough.spec(\{ timeout = {TIMEOUT} }, function()`)
+	end
 	for index, candidate in candidates do
 		table.insert(lines, `Playthrough.test("{index}", function()`)
 		for _, line in candidate.setup do
@@ -208,7 +263,9 @@ local function probeSource(context: Context, candidates: { Candidate }): string
 		local args = table.concat(shown, ", ")
 		table.insert(
 			lines,
-			`_G.{PROBE}({index}, table.pack({args}), function(...) return {candidate.target}(...) end, {candidate.subject or "nil"})`
+			`_G.{PROBE}({index}, table.pack({args}), function(...) return {candidate.target}(...) end, {candidate.subject or "nil"}, {if context.world
+				then "world"
+				else "nil"})`
 		)
 		table.insert(lines, "end)")
 	end
@@ -291,8 +348,8 @@ function sandbox.runSpec(context: Context, text: string, globals: { [any]: any }
 	return results[1]
 end
 
--- Runs the candidates and watches each.
-function sandbox.run(context: Context, candidates: { Candidate }): Run
+-- Runs the candidates once and watches each.
+local function runOnce(context: Context, candidates: { Candidate }): Run
 	local observations: { [number]: Observation } = {}
 	local globals, restart = sandbox.globals()
 	local mocked: (any) -> any = nil :: any -- Playthrough.mocked, which the probe spec hands over first
@@ -326,8 +383,15 @@ function sandbox.run(context: Context, candidates: { Candidate }): Run
 		local all = globals[Protocol.COVERAGE_GLOBAL]
 		return table.clone(all and all[context.file] or {})
 	end
-	globals[PROBE] = function(index: number, args: { n: number, [number]: any }, call: (...any) -> ...any, subject: any)
+	globals[PROBE] = function(
+		index: number,
+		args: { n: number, [number]: any },
+		call: (...any) -> ...any,
+		subject: any,
+		world: any
+	)
 		local before, subjectBefore = copy(args), copy(subject)
+		local printed = if world then #world:output() else 0
 		local ioBefore, hitsBefore = ioCounts(), counters()
 		restart()
 		local packed = table.pack(pcall(call, table.unpack(args, 1, args.n)))
@@ -359,6 +423,17 @@ function sandbox.run(context: Context, candidates: { Candidate }): Run
 				trace.blame(learner.state, observation.error or "")
 			end
 		end
+		-- Threads and delays the call started run before what it changed is read (30 seconds at most).
+		local function pending(): boolean
+			local stats = world:stats()
+			return stats.threads + stats.timers > 0
+		end
+		while world and pending() and (observation.advanced or 0) < 30 do
+			observation.advanced = (observation.advanced or 0) + 1
+			if not pcall(world.advance, world, 1) then
+				break -- a world thread failed: the test fails where it advances, and is left out
+			end
+		end
 		for at = 1, args.n do
 			local after = copy(args[at])
 			if not same(before[at], after) then
@@ -375,6 +450,9 @@ function sandbox.run(context: Context, candidates: { Candidate }): Run
 				observation.hits[key] = count - (hitsBefore[key] or 0)
 			end
 		end
+		if world and #world:output() > printed then
+			observation.output = world:output()
+		end
 		for name, library in fences do
 			for fnName, fn in library do
 				local object = if type(fn) == "function" then mocked(fn) else nil
@@ -389,8 +467,8 @@ function sandbox.run(context: Context, candidates: { Candidate }): Run
 	local result = sandbox.runSpec(context, probeSource(context, candidates), globals)
 	-- A test that failed before or without reaching the probe: its setup failed or it waited too long.
 	for _, case in result.tests do
-		local index = tonumber(case.name) :: number
-		if not observations[index] then
+		local index = tonumber(case.name)
+		if index and not observations[index] then
 			local message = string.match(sandbox.message(case.error) or "it did not finish", "^[^\n]*") :: string
 			local hung = string.find(message, "timed out after", 1, true) ~= nil or message == HUNG
 			observations[index] = {
@@ -424,6 +502,31 @@ function sandbox.run(context: Context, candidates: { Candidate }): Run
 		end
 	end
 	return { observations = observations, hits = globals[Protocol.COVERAGE_GLOBAL] or {}, module = module }
+end
+
+-- Runs the candidates and watches each. In a world, an engine method a call met with no stand-in
+-- is stubbed (to return nothing) before the module loads, and the calls run again.
+function sandbox.run(context: Context, candidates: { Candidate }): Run
+	local result = runOnce(context, candidates)
+	local stubs = context.stubs or {}
+	while context.world do
+		local added = false
+		for _, observation in result.observations do
+			local problem = observation.error or observation.setup or ""
+			local class, method = string.match(problem, "(%w+):(%w+) has no stand%-in")
+			local line = `world:stub("{class}", "{method}", function() end)`
+			if class and not table.find(stubs, line) then
+				table.insert(stubs, line)
+				added = true
+			end
+		end
+		if not added then
+			break
+		end
+		context.stubs = stubs
+		result = runOnce(context, candidates)
+	end
+	return result
 end
 
 return sandbox

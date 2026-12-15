@@ -236,7 +236,13 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 		tree = options.tree,
 		treeProblem = options.treeProblem,
 		instrumented = instrumented,
+		world = sandbox.needsWorld(instrumented.source),
+		stubs = {},
 	}
+	if existing and context.world then
+		plan.problem = `{report.module} uses the engine; its tests each make a world: generate them into a new spec`
+		return plan
+	end
 
 	local pool = {}
 	for _, member in report.members do
@@ -388,6 +394,13 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 				end
 			end
 			for _, each in objectCalls({}, nil, alias, found, nil) do
+				add(each)
+			end
+		elseif round == 1 and type(run.module) == "function" and #report.members == 0 then
+			-- A module that is one function: called as itself.
+			local arity, vararg = debug.info(run.module, "a")
+			for _, each in objectCalls({}, nil, alias, { { name = alias, own = true, arity = arity, vararg = vararg } }) do
+				each.target = alias
 				add(each)
 			end
 		end
@@ -634,7 +647,8 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 			alias,
 			list :: any,
 			comment(string.format(HEADER, report.module)),
-			before
+			before,
+			if context.world then sandbox.worldSetup(context) else nil
 		)
 	end
 	local passes = 0

@@ -69,12 +69,25 @@ function search.value(code: string): (boolean, any)
 	return true, value
 end
 
--- Each value one change away from `value`, without duplicates.
+-- How many tables deep a plain value goes.
+local function deepest(value: any): number
+	if type(value) ~= "table" then
+		return 0
+	end
+	local most = 0
+	for _, item in value do
+		most = math.max(most, deepest(item))
+	end
+	return most + 1
+end
+
+-- Each value one change away from `value`, without duplicates, and none over four tables deep
+-- (changes of changes would nest further each round).
 function search.variants(value: any, constants: Constants, depth: number?): { any }
 	local out, seen = {}, {}
 	local function add(candidate: any)
 		local text = literal.write(candidate)
-		if text and not seen[text] and candidate ~= value then
+		if text and not seen[text] and candidate ~= value and deepest(candidate) <= 4 then
 			seen[text] = true
 			table.insert(out, candidate)
 		end

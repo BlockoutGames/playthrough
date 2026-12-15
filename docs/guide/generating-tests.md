@@ -175,6 +175,44 @@ The spec is run as written before it is saved, twice; a test that fails either t
 so what is written passes. While exploring, Lune's `fs`, `process`, `net` and `stdio` are mocks:
 nothing the module does reaches the disk, other programs or the network.
 
+### Modules that need the engine
+
+A module whose code names `game`, `workspace`, `script`, `Instance`, `Enum`, `DateTime` or
+`plugin` runs in a [world](world.md): each test makes a fresh `Playthrough.world()` and
+requires the module in it, so its services, instances and clock are the world's.
+
+```luau
+local world: any, Lamp: any
+test.beforeEach(function()
+	world = Playthrough.world()
+	world:stub("StudioTestService", "GetTestArgs", function() end)
+	Lamp = world:require("src/server/Lamp.luau")
+end)
+
+test("build() returns a Part", function()
+	local result = Lamp.build()
+	expect(result.ClassName).toBe("Part")
+	expect(result:GetFullName()).toBe("Workspace.Lamp")
+end)
+
+test('later({ "text" }) changes log', function()
+	local log = { "text" }
+	Lamp.later(log)
+	world:advance(3)
+	expect(log).toEqual({ "text", "done" })
+end)
+```
+
+- An engine method the world has no stand-in for is stubbed to return nothing, in the setup, and
+  the calls run again.
+- An Instance a call returns is expected by its class and full name; one inside a table as
+  `expect.any("Instance")`.
+- What the world printed or warned during a call is expected with `world:output()`.
+- Waits, delays and threads a call started are run first (`world:advance`, 30 seconds at most),
+  so the test checks what they changed.
+
+An existing spec is left alone for such a module: generate its tests into a new spec.
+
 ### Arguments
 
 | Parameter type         | Argument                  | Edge cases                                       |
@@ -273,8 +311,8 @@ Every locator, remote and test comes from the last survey: survey again after th
 
 ## Limits
 
-- A module that returns a function, a metatable call or a value built at run time has no
-  members to read.
+- A module that returns a metatable call or a value built at run time has no members to read
+  (one that returns a function is called as itself).
 - Generic types (`<T>`) and `typeof(...)` are not followed; their arguments get a TODO.
 - The editor follows requires by path from a spec back to its module, not
   `require(script.Parent.X)`.
