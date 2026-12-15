@@ -190,4 +190,21 @@ return Playthrough.spec(function()
 		world.game:GetService("GuiService").SelectedObject = p.buy
 		expect(Query.isFocused(p.buy)).toBe(true)
 	end)
+
+	test("an outline shows placeholders, looks into folders and stops at 300 lines", function()
+		local world, ui = session.screen()
+		local Snapshot = world:require(`{session.RUNTIME}/Client/Query/Snapshot.luau`)
+		local folder = world.Instance.new("Folder")
+		ui("TextBox", { Name = "Name", Text = "", PlaceholderText = "Your name" }).Parent = folder
+		local root = ui("ScreenGui", { Name = "Form" })
+		folder.Parent = root
+		expect(Snapshot.outline(root)).toBe('- ScreenGui Form\n  - TextBox placeholder="Your name" #Name')
+		local long = ui("ScreenGui", { Name = "Long" })
+		for index = 1, 310 do
+			ui("TextLabel", { Name = `Row{index}`, Text = `row {index}` }).Parent = long
+		end
+		local lines = string.split(Snapshot.outline(long), "\n")
+		expect(#lines).toBe(301)
+		expect(lines[301]).toBe("... (cut at 300 lines)")
+	end)
 end)
