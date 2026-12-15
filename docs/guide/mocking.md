@@ -76,15 +76,15 @@ report.run()
 expect(printed).toHaveBeenCalledWith("3 files checked")
 ```
 
-## In a world
+## On a stage
 
-`world:mock(path)`, `world:mock(path, value)` and `world:spy(path)` take the same forms for the
-modules of one [world](world.md):
+`stage:mock(path)`, `stage:mock(path, value)` and `stage:spy(path)` take the same forms for the
+modules of one [stage](backstage.md):
 
 ```luau
-local world = Playthrough.world({ side = "client" })
-local sounds = world:mock("src/client/Controllers/SoundController.luau")
-local Effects = world:require("src/client/Controllers/EffectsController.luau")
+local stage = Playthrough.backstage({ side = "client" })
+local sounds = stage:mock("src/client/Controllers/SoundController.luau")
+local Effects = stage:require("src/client/Controllers/EffectsController.luau")
 
 Effects.explode(Vector3.zero)
 expect(sounds.play).toHaveBeenCalledWith("Explosion", expect.anything())
