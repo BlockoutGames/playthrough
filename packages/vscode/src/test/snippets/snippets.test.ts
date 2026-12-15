@@ -8,7 +8,7 @@ const repo = path.resolve(__dirname, "../../../../..");
 const read = (file: string) => fs.readFileSync(path.join(repo, file), "utf8");
 const snippets: Record<string, { prefix: string; description: string; body: string[] }> = JSON.parse(read("packages/vscode/snippets/luau.json"));
 const runtime = read("packages/runtime/src/init.luau");
-const world = read("packages/cli/src/unit/world/init.luau");
+const backstage = read("packages/backstage/src/init.luau");
 const matchers = read("packages/runtime/src/Shared/Assertions/Expect.luau") + read("packages/runtime/src/Client/Query/Matchers.luau");
 
 test("every snippet has a prefix, a description and a body", () => {
@@ -19,14 +19,14 @@ test("every snippet has a prefix, a description and a body", () => {
 	assert.equal(new Set(prefixes).size, prefixes.length, "two snippets share a prefix");
 });
 
-test("every Playthrough function, world method and matcher a snippet inserts exists", () => {
+test("every Playthrough function, stage method and matcher a snippet inserts exists", () => {
 	for (const [name, { body }] of Object.entries(snippets)) {
 		const text = body.join("\n");
 		for (const [, api] of text.matchAll(/Playthrough\.(\w+)/g)) {
 			assert.match(runtime, new RegExp(`^(function )?Playthrough\\.${api}\\b`, "m"), `${name}: Playthrough.${api}`);
 		}
-		for (const [, method] of text.matchAll(/\bworld:(\w+)/g)) {
-			assert.match(world, new RegExp(`function self\\.${method}\\(`), `${name}: world:${method}`);
+		for (const [, method] of text.matchAll(/\bstage:(\w+)/g)) {
+			assert.match(backstage, new RegExp(`function self\\.${method}\\(`), `${name}: stage:${method}`);
 		}
 		for (const [, choices] of text.matchAll(/expect\([^)]*\)\.\$\{\d+\|([^|]+)\|\}/g)) {
 			for (const matcher of choices.split(",")) {

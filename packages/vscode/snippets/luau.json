@@ -95,14 +95,14 @@
 		"description": "Unit specs: the modules this spec loads from now on see the global as this value",
 		"body": ["local ${1:printed} = Playthrough.stubGlobal(\"${2:print}\", (Playthrough.jest.fn()))"]
 	},
-	"World": {
-		"prefix": "world",
-		"description": "Unit specs: the game's modules in Lune, against a small Roblox engine",
-		"body": ["local world = Playthrough.world({ side = \"${1|server,client|}\" })", "local ${2:Module} = world:require(\"${3:src/server/Module.luau}\")", "$0"]
+	"Backstage": {
+		"prefix": "backstage",
+		"description": "Unit specs: the game's modules in Lune, on a stage of Backstage's small Roblox engine",
+		"body": ["local stage = Playthrough.backstage({ side = \"${1|server,client|}\" })", "local ${2:Module} = stage:require(\"${3:src/server/Module.luau}\")", "$0"]
 	},
-	"Advance a world": {
+	"Advance a stage": {
 		"prefix": "advance",
-		"description": "Move a world's clock on in 60 Hz frames, running what is due",
-		"body": ["world:advance(${1:1})"]
+		"description": "Move a stage's clock on in 60 Hz frames, running what is due",
+		"body": ["stage:advance(${1:1})"]
 	}
 }

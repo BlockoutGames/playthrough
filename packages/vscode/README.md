@@ -37,7 +37,7 @@ server. This extension runs them all from the Testing view.
 - **Coverage in the editor**: covered and missed lines, functions and branches.
 - **One-click Studio plugin link**: start `playthrough serve` from the status bar.
 - **`playthrough.toml` checking**: completion and errors for every setting.
-- **Snippets** for specs, tests, hooks, expectations, mocks and worlds.
+- **Snippets** for specs, tests, hooks, expectations, mocks and Backstage stages.
 
 ## Table of contents
 
@@ -140,7 +140,7 @@ extension. Every setting is completed and described, and unknown keys or bad val
 <br>
 
 In a `.luau` file, type `spec`, `unitspec`, `test`, `describe`, `beforeEach`, `expect`, `click`,
-`mock`, `spy`, `when`, `strict`, `stubGlobal`, `world` or `advance` and press Tab.
+`mock`, `spy`, `when`, `strict`, `stubGlobal`, `backstage` or `advance` and press Tab.
 </details>
 
 ## Commands
