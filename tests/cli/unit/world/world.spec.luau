@@ -118,23 +118,28 @@ return Playthrough.spec(function()
 			expect(ran).toBe(false)
 		end)
 
-		test("Wait on a world thread resumes with the event's values, and refuses the spec's thread", function()
-			local w = fixture()
-			local task = w:require(GLOBALS).task
-			local event = w.Instance.new("BindableEvent")
-			local got
-			task.spawn(function()
-				got = { event.Event:Wait() }
-			end)
-			event:Fire("coins", 5)
-			expect(got).toEqual({ "coins", 5 } :: { any })
-			expect(function()
-				event.Event:Wait()
-			end).toThrow("BindableEvent.Event:Wait() would wait forever on the spec's own thread")
-			expect(function()
-				w.game:GetService("Workspace"):WaitForChild("Nope")
-			end).toThrow("nothing can add it while the spec's own thread waits")
-		end)
+		test(
+			"Wait on a world thread resumes with the event's values; on the spec's thread it waits the clock out",
+			function()
+				local w = fixture()
+				local task = w:require(GLOBALS).task
+				local event = w.Instance.new("BindableEvent")
+				local got
+				task.spawn(function()
+					got = { event.Event:Wait() }
+				end)
+				event:Fire("coins", 5)
+				expect(got).toEqual({ "coins", 5 } :: { any })
+				expect(function()
+					event.Event:Wait()
+				end).toThrow(
+					"BindableEvent.Event:Wait() waited 600 seconds on the spec's own thread and nothing came"
+				)
+				expect(function()
+					w.game:GetService("Workspace"):WaitForChild("Nope")
+				end).toThrow(`WaitForChild("Nope") waited 600 seconds on the spec's own thread and nothing came`)
+			end
+		)
 
 		test("code's typeof and tostring know instances, signals, connections and TweenInfo", function()
 			local w = fixture()
