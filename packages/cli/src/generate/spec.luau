@@ -148,8 +148,14 @@ end
 function spec.arguments(params: { Param }, aliases: values.Aliases): ({ string }, { string })
 	local args, todos = {}, {}
 	for _, param in params do
-		local value = if param.type then values.example(param.type, aliases) else nil
-		if value == nil and param.optional then
+		local mockName = if RESERVED[param.name] then param.name .. "Value" else param.name
+		local interface = if param.type then values.interface(param.type, aliases, mockName) else nil
+		local value = if param.type and not interface then values.example(param.type, aliases) else nil
+		if interface then
+			-- A record of functions: mocks, made above the call, that the test can check.
+			table.move(interface, 1, #interface, #todos + 1, todos)
+			value = mockName
+		elseif value == nil and param.optional then
 			value = "nil"
 		elseif value == nil then
 			value = "{} :: any"

@@ -212,22 +212,38 @@ function render.test(
 			table.insert(changedNames, candidate.subject)
 		end
 	end
+	-- Calls to the mocked libraries, then to the mocks the arguments hold: three at most.
+	local made = {}
+	for _, io in observation.io do
+		table.insert(made, { name = `{fences[io.library]}.{io.name}`, args = io.args })
+	end
+	for _, each in observation.calls or ({} :: { sandbox.MockCall }) do
+		table.insert(made, { name = `{each.holder}.{each.name}`, args = each.args })
+	end
 	local seen: { [string]: boolean } = {}
 	local checked = 0
 	local called = {}
-	for _, io in observation.io do
+	for _, each in made do
 		local passed = {}
-		for at = 1, io.args.n or #io.args do
-			table.insert(passed, literal.write(io.args[at], { matchers = true, budget = 200 }) or "expect.anything()")
+		for at = 1, each.args.n or #each.args do
+			table.insert(passed, literal.write(each.args[at], { matchers = true, budget = 200 }) or "expect.anything()")
 		end
-		local line = `expect({fences[io.library]}.{io.name}).toHaveBeenCalledWith({table.concat(passed, ", ")})`
-		if not seen[line] and checked < 3 and fits(line) then
+		local line = `expect({each.name}).toHaveBeenCalledWith({table.concat(passed, ", ")})`
+		if not fits(line) then
+			-- Too wide: an argument a line, as StyLua lays it out.
+			local spread = {}
+			for at = 1, each.args.n or #each.args do
+				local text = literal.write(each.args[at], { matchers = true, budget = 400, indent = 3 })
+				table.insert(spread, "\t" .. string.gsub(text or "expect.anything()", "\n\t\t", "\n"))
+			end
+			line = `expect({each.name}).toHaveBeenCalledWith(\n{table.concat(spread, ",\n")}\n)`
+		end
+		if not seen[line] and checked < 3 and select(2, string.gsub(line, "\n", "")) <= 12 then
 			seen[line] = true
 			checked += 1
 			table.insert(lines, line)
-			local name = `{fences[io.library]}.{io.name}`
-			if not table.find(called, name) then
-				table.insert(called, name)
+			if not table.find(called, each.name) then
+				table.insert(called, each.name)
 			end
 		end
 	end

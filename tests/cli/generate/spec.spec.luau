@@ -108,6 +108,19 @@ return Playthrough.spec(function()
 			expect(values.example("Owner", aliases)).toBeNil()
 		end)
 
+		test("builds a record of functions as a mock, each returning an example of its result", function()
+			local aliases =
+				{ Sender = "{ send: (self: any, text: string) -> boolean, log: (any) -> any, id: number, }" }
+			expect(values.interface("Sender", aliases, "sender")).toEqual({
+				"local sender = Playthrough.mock({ send = function() end, log = function() end, id = 1 })",
+				"Playthrough.mocked(sender.send).mockReturnValue(true)",
+			})
+			expect(values.interface("{ id: number }", aliases, "x")).toBeNil() -- no functions
+			expect(values.interface("{ [string]: () -> () }", aliases, "x")).toBeNil()
+			expect(values.interface("{ run: () -> (), owner: Owner }", aliases, "x")).toBeNil()
+			expect(values.interface("number", aliases, "x")).toBeNil()
+		end)
+
 		test("knows optional types and what typeof gives", function()
 			expect((select(2, values.optional("number?")))).toBe(true)
 			expect((select(2, values.optional("(string | nil)")))).toBe(true)

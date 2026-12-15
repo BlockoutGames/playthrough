@@ -96,6 +96,7 @@ end)
 | raised an error                   | `toThrow` with its message, without the `file:line:` Luau puts in front |
 | changed an argument in place      | the argument afterwards                                             |
 | changed the object it was called on | the object afterwards                                            |
+| called a function of a mock it was given | the call, with `toHaveBeenCalledWith` (one argument a line when they are wide) |
 | called Lune's `fs`, `process`, `net` or `stdio` | the call, with `toHaveBeenCalledWith`; the spec mocks that library (`Playthrough.mock("@lune/fs")`), so the test never touches the machine |
 | returned nothing and changed nothing | that it runs without an error                                    |
 
@@ -222,6 +223,7 @@ An existing spec is left alone for such a module: generate its tests into a new 
 | `boolean`              | `true`                    | `false`                                          |
 | `{ T }`, `{ [K]: V }`  | `{ <a T> }`, `{}`         | `{}`                                             |
 | a record or its alias  | its required fields       |                                                  |
+| a record with functions (an interface) | a mock, made above the call: `Playthrough.mock({ send = function() end, ... })`, each function returning an example of its result | |
 | `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim`, `UDim2` | a value | the zero or identity value          |
 | `Instance`             | `Instance.new("Folder")`  |                                                  |
 | a literal or a union   | its first member          |                                                  |

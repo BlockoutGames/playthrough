@@ -60,6 +60,8 @@ export type Learner = { node: trace.Node, state: trace.State }
 export type Method = { name: string, own: boolean, arity: number, vararg: boolean }
 
 export type IoCall = { library: string, name: string, args: { n: number, [number]: any } }
+-- A call to a mock of an argument's (an interface's mocked functions): `owner._send(...)`.
+export type MockCall = { holder: string, name: string, args: { n: number, [number]: any } }
 export type Observation = {
 	ok: boolean,
 	values: { n: number, [number]: any }, -- what it returned, copied
@@ -72,6 +74,7 @@ export type Observation = {
 	subjectChanged: boolean,
 	hits: { [number]: number }, -- coverage counters the call moved: key -> times
 	io: { IoCall },
+	calls: { MockCall }?, -- calls to the mocks the arguments hold
 	output: { { kind: string, text: string } }?, -- the world's whole output, when the call added to it
 	advanced: number?, -- seconds the world was advanced after the call, until its timers ran
 	setup: string?, -- why the setup failed; nothing else is set then
@@ -137,7 +140,7 @@ end
 -- A deep copy of the raw fields, without metatables (a recording proxy copies empty); a table met
 -- twice is copied once. A world's Instance copies as `expect.any("Instance")` that knows its class
 -- and full name.
-local function copy(value: any, seen: { [any]: any }?): any
+local function deepCopy(value: any, seen: { [any]: any }?): any
 	if type(value) ~= "table" then
 		return value
 	elseif type(getmetatable(value)) == "string" and className(value) then
@@ -152,11 +155,10 @@ local function copy(value: any, seen: { [any]: any }?): any
 	local out = {}
 	done[value] = out
 	for key, item in next, value do
-		out[copy(key, done)] = copy(item, done)
+		out[deepCopy(key, done)] = deepCopy(item, done)
 	end
 	return out
 end
-sandbox.copy = copy
 
 -- Whether two copies hold the same values (NaN equal to itself).
 local function same(a: any, b: any, seen: { [any]: any }?): boolean
@@ -193,6 +195,7 @@ function sandbox.outcome(observation: Observation): string
 		literal.write(observation.values) or "?",
 		literal.write(observation.changed) or "?",
 		literal.write(observation.output) or "",
+		literal.write(observation.calls, { matchers = true }) or "?",
 		if observation.subjectChanged then literal.write(observation.subject) or "?" else "",
 	}, "\0")
 end
@@ -261,11 +264,18 @@ local function probeSource(context: Context, candidates: { Candidate }): string
 			shown[at] = `_G.{PROXY}({index}, {at})`
 		end
 		local args = table.concat(shown, ", ")
+		local mocks = {}
+		for _, line in candidate.setup do
+			local name = string.match(line, "^local ([%a_][%w_]*) = Playthrough%.mock%({")
+			if name then
+				table.insert(mocks, `{name} = {name}`)
+			end
+		end
+		local world = if context.world then "world" else "nil"
 		table.insert(
 			lines,
-			`_G.{PROBE}({index}, table.pack({args}), function(...) return {candidate.target}(...) end, {candidate.subject or "nil"}, {if context.world
-				then "world"
-				else "nil"})`
+			`_G.{PROBE}({index}, table.pack({args}), function(...) return {candidate.target}(...) end, `
+				.. `{candidate.subject or "nil"}, {world}, \{ {table.concat(mocks, ", ")} })`
 		)
 		table.insert(lines, "end)")
 	end
@@ -388,8 +398,24 @@ local function runOnce(context: Context, candidates: { Candidate }): Run
 		args: { n: number, [number]: any },
 		call: (...any) -> ...any,
 		subject: any,
-		world: any
+		world: any,
+		mocks: { [string]: any }
 	)
+		-- The setup's tables of mocks (interfaces), each copied as its local's name, and their
+		-- mocks' calls so far.
+		local named, holders = {}, {}
+		for holder, value in mocks do
+			named[value] = literal.raw(holder)
+			for key, fn in next, value do
+				local object = mocked(fn)
+				if object then
+					table.insert(holders, { holder = holder, name = key, object = object, from = #object.mock.calls })
+				end
+			end
+		end
+		local function copy(value: any): any
+			return deepCopy(value, table.clone(named))
+		end
 		local before, subjectBefore = copy(args), copy(subject)
 		local printed = if world then #world:output() else 0
 		local ioBefore, hitsBefore = ioCounts(), counters()
@@ -432,6 +458,20 @@ local function runOnce(context: Context, candidates: { Candidate }): Run
 			observation.advanced = (observation.advanced or 0) + 1
 			if not pcall(world.advance, world, 1) then
 				break -- a world thread failed: the test fails where it advances, and is left out
+			end
+		end
+		for _, each in holders do
+			for number = each.from + 1, #each.object.mock.calls do
+				local recorded = each.object.mock.calls[number]
+				local passed = { n = recorded.n }
+				for at = 1, recorded.n do
+					passed[at] = copy(recorded[at])
+				end
+				observation.calls = observation.calls or {}
+				table.insert(
+					observation.calls :: { MockCall },
+					{ holder = each.holder, name = each.name, args = passed }
+				)
 			end
 		end
 		for at = 1, args.n do

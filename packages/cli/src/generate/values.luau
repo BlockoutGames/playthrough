@@ -214,6 +214,48 @@ function values.example(text: string, aliases: Aliases): string?
 	return example(text, aliases, 0)
 end
 
+-- The lines that make `name`, a record of type `text` that has functions (an interface, such as a
+-- handle's methods), as a mock: every function a mock, returning an example of its result; nil
+-- when the type is not such a record.
+function values.interface(text: string, aliases: Aliases, name: string): { string }?
+	local base = values.optional(text)
+	local named = alias(base, aliases)
+	base = if named then values.optional(named) else base
+	if string.sub(base, 1, 1) ~= "{" or string.sub(base, -1) ~= "}" then
+		return nil
+	end
+	local entries, returns = {}, {}
+	for _, field in values.split(string.sub(base, 2, -2), ",") do
+		local parts = values.split(field, ":")
+		local key = string.match(parts[1], "^([%a_][%w_]*)$")
+		local fieldType, optional = values.optional(table.concat(parts, ":", 2))
+		if field == "" then
+			continue -- after a trailing comma
+		elseif not key or #parts < 2 then
+			return nil
+		elseif isFunction(fieldType) then
+			table.insert(entries, `{key} = function() end`)
+			local value = example(fieldType, aliases, 1)
+			local returned = if value then string.match(value, "^function%(%) return (.*) end$") else nil
+			if returned and returned ~= "{}" then -- `-> any` returns nil
+				table.insert(returns, `Playthrough.mocked({name}.{key}).mockReturnValue({returned})`)
+			end
+		elseif not optional then
+			local value = example(fieldType, aliases, 1)
+			if not value then
+				return nil
+			end
+			table.insert(entries, `{key} = {value}`)
+		end
+	end
+	if not string.find(table.concat(entries, ","), "function() end", 1, true) then
+		return nil
+	end
+	local lines = { `local {name} = Playthrough.mock(\{ {table.concat(entries, ", ")} })` }
+	table.move(returns, 1, #returns, 2, lines)
+	return lines
+end
+
 -- What `typeof` gives for a value of type `text` (without nil), or nil when it cannot tell.
 function values.kind(text: string, aliases: Aliases, depth: number?): string?
 	local base = values.optional(text)

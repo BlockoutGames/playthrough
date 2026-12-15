@@ -276,6 +276,24 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	describe("a record of functions", function()
+		test("is passed as a mock, and the test checks the calls the module made to it", function()
+			local notify = plan(`{FIXTURES}/Notify.luau`)
+			expect(code(notify, 'shout(sender, "text") returns true')).toBe(
+				"test('shout(sender, \"text\") returns true', function()\n"
+					.. '\tlocal sender = Playthrough.mock({ send = function() end, retries = function() end, name = "text" })\n'
+					.. "\tPlaythrough.mocked(sender.send).mockReturnValue(true)\n"
+					.. "\tPlaythrough.mocked(sender.retries).mockReturnValue(1)\n"
+					.. '\texpect(Notify.shout(sender, "text")).toBe(true)\n'
+					.. '\texpect(sender.send).toHaveBeenCalledWith(sender, "TEXT")\nend)'
+			)
+			expect(code(notify, 'announce(sender, "text") calls sender.send')).toContain(
+				"expect(sender.send).toHaveBeenCalledWith(\n\t\tsender,\n"
+					.. '\t\t"An announcement for everyone on this server, from the moderators of the game: text"\n\t)'
+			)
+		end)
+	end)
+
 	describe("a module that is one function", function()
 		test("calls it as itself", function()
 			local switch = plan(`{FIXTURES}/Switch.luau`)
