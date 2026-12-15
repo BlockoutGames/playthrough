@@ -98,6 +98,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			require("@self/builtins/HttpService"),
 			require("@self/builtins/CollectionService"),
 			require("@self/builtins/TweenService"),
+			require("@self/builtins/WorldRoot"),
 			require("@self/builtins/DataStoreService"),
 			require("@self/builtins/MessagingService"),
 			require("@self/builtins/MemoryStoreService"),

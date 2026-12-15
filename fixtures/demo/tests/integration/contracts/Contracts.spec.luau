@@ -21,6 +21,7 @@ return Playthrough.spec(function()
 		{
 			require("../../shared/contracts/Instance"),
 			require("../../shared/contracts/Services"),
+			require("../../shared/contracts/Spatial"),
 			require("../../shared/contracts/Saves"),
 			require("../../shared/contracts/DateTime"),
 		} :: { any }

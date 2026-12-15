@@ -36,6 +36,7 @@ return Playthrough.spec(function()
 		{
 			require("../../fixtures/demo/tests/shared/contracts/Instance"),
 			require("../../fixtures/demo/tests/shared/contracts/Services"),
+			require("../../fixtures/demo/tests/shared/contracts/Spatial"),
 			require("../../fixtures/demo/tests/shared/contracts/Players"),
 			require("../../fixtures/demo/tests/shared/contracts/Saves"),
 			require("../../fixtures/demo/tests/shared/contracts/DateTime"),

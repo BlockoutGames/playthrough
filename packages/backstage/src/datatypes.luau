@@ -104,7 +104,7 @@ local function madeDatatypes(item: (any) -> any): (any, any, any, any)
 	})
 
 	-- Roblox's RaycastParams and OverlapParams, with Roblox's defaults, for code that builds one
-	-- for a query (which a spec stubs: unit specs have no physics).
+	-- for a query (builtins/WorldRoot.luau).
 	local function filterDefaults(): { [string]: any }
 		return {
 			FilterDescendantsInstances = {},
@@ -198,6 +198,7 @@ function engine.typeof(value: any): string?
 			or named == "EnumItem"
 			or named == "RaycastParams"
 			or named == "OverlapParams"
+			or named == "RaycastResult"
 		then named
 		elseif dockInfos[value] then "DockWidgetPluginGuiInfo"
 		else enums[value]
