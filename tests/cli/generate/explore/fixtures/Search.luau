@@ -84,6 +84,20 @@ function Search.same(value: number): number
 	return value * 1
 end
 
+local Limits = require("./Limits")
+
+function Search.fits(count: number): boolean
+	return count <= Limits.capacity
+end
+
+function Search.price(item: string): number
+	local found = Limits.items[item]
+	if found then
+		return found.price
+	end
+	return 0
+end
+
 local function extend(module: any)
 	module.double = function(value: number): number
 		return value * 2

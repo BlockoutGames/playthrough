@@ -111,7 +111,9 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
 
 - **Changed arguments.** Each number, string and table of a kept call is changed one way at a
   time: a number to `0`, one more or less, its negation, its double, and the numbers the module's
-  source holds and the ones either side; a string to `""`, a string each of the module's own
+  source holds and the ones either side (with those it reads from a module it requires by path:
+  `Config.capacity` brings the `64` of `capacity = 64` there, and `Config.items[id]` the keys of
+  `items`); a string to `""`, a string each of the module's own
   `string.match`, `find`, `gsub` and `gmatch` patterns matches and one beside it that it does not
   (`"1111-11"` and `"1111-1"` for `"^(%d%d%d%d)%-%d%d$"`), the short strings the source holds
   (punctuation first), and itself followed by one of them or by a character text formats turn on

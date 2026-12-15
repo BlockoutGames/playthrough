@@ -306,7 +306,7 @@ local function build(
 	end
 	local folders = machineFolders()
 	local source = fs.readFile(report.module)
-	local constants = search.constants(source)
+	local constants = search.constants(source, search.borrowed(source, report.module))
 	local colons: { [string]: boolean } = {}
 	for name in string.gmatch(source, "function%s+[%w_%.]+:([%w_]+)") do
 		colons[name] = true

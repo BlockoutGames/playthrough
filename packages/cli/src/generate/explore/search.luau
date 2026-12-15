@@ -5,6 +5,7 @@
 -- call reached, so the search follows the module's branches (EvoSuite's and Pynguin's archive,
 -- without the genetic machinery).
 
+local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local lexer = require("../../coverage/instrument/lexer")
 local literal = require("./literal")
@@ -18,6 +19,7 @@ export type Constants = {
 }
 
 local MAX_NUMBERS, MAX_STRINGS, MAX_ALIASES = 16, 16, 10
+local MAX_KEYS, MAX_BORROWED = 6, 8 -- keys of one required table, strings from required modules
 local CHARACTERS = { " ", "\n", "1", '"', "'", ",", ".", "-", "(", "[", "{", "/", "\\" }
 local PATTERNS = { match = true, find = true, gsub = true, gmatch = true }
 local SINGLES = { "a", "1", " ", ".", "A", "_", "-", ":", "/", "\n", "!" } -- tried for a class or set
@@ -104,27 +106,118 @@ function search.pattern(pattern: string): { string }
 	return { text }
 end
 
+-- The file a relative require names (`require("../Config/Shop")`), as Luau finds it.
+local function resolve(file: string, path: string): string?
+	local folder = string.match(file, "^(.*)/[^/]*$") or "."
+	if string.match(file, "/init%.luau?$") then
+		folder = if string.sub(path, 1, 6) == "@self/" then folder else string.match(folder, "^(.*)/[^/]*$") or "."
+	end
+	local relative = string.match(path, "^@self/(.*)$") or string.match(path, "^%.%.?/.*$")
+	if not relative then
+		return nil
+	end
+	for _, ending in { ".luau", ".lua", "/init.luau", "/init.lua" } do
+		local found = `{folder}/{relative}{ending}`
+		if fs.isFile(found) then
+			return found
+		end
+	end
+	return nil
+end
+
+-- The numbers and strings a module reads from the modules it requires: `Config.capacity` gives
+-- the 64 of `capacity = 64` there, and `Config.items[id]` the keys of the `items` table.
+function search.borrowed(source: string, file: string): { any }
+	local out = {}
+	for name, path in string.gmatch(source, "local%s+([%a_][%w_]*)%s*=%s*require%(%s*[\"']([^\"']+)[\"']%s*%)") do
+		local found = resolve(file, path :: string)
+		local wanted = {}
+		for field in string.gmatch(source, `{name}%.([%a_][%w_]*)`) do
+			wanted[field] = true
+		end
+		local tokens: { lexer.Token } = if found and next(wanted) then lexer.tokenize(fs.readFile(found)) else {}
+		for index, token in tokens do
+			if token.kind ~= "name" or not wanted[token.value] then
+				continue
+			end
+			-- Past a type (`items: { [string]: Item } = {`) to its `=`, then to a literal or a table.
+			local at, depth = index + 1, 0
+			while
+				tokens[at + 1]
+				and (depth > 0 or (tokens[at].value ~= "=" and tokens[at].value ~= "," and tokens[at].value ~= "}"))
+			do
+				local value = tokens[at].value
+				depth += if value == "{"
+						or value == "("
+						or value == "["
+					then 1
+					elseif value == "}" or value == ")" or value == "]" then -1
+					else 0
+				at += 1
+			end
+			local value = tokens[at + 1]
+			if tokens[at].value ~= "=" then
+				continue
+			elseif value.kind == "number" or value.kind == "string" then
+				table.insert(out, select(2, search.value(value.value)))
+				continue
+			end
+			-- A table a few tokens on (`table.freeze({`): the keys at its top.
+			at += 1
+			while tokens[at + 1] and at <= index + 8 and tokens[at].value ~= "{" do
+				at += 1
+			end
+			local keys = 0
+			depth = 0
+			while tokens[at].value == "{" or depth > 0 do
+				local each = tokens[at]
+				depth += if each.value == "{" then 1 elseif each.value == "}" then -1 else 0
+				if depth == 1 and keys < MAX_KEYS and each.kind == "name" and tokens[at + 1].value == "=" then
+					keys += 1
+					table.insert(out, each.value)
+				end
+				at += 1
+			end
+		end
+	end
+	return out
+end
+
 -- The numbers (each, and one either side), short strings and table field names the module's
--- source holds, and strings its patterns do and do not match (those first).
-function search.constants(source: string): Constants
+-- source holds, and strings its patterns do and do not match (those first, after `borrowed`: the
+-- values it reads from the modules it requires).
+function search.constants(source: string, borrowed: { any }?): Constants
 	local numbers, strings, exact = {}, {}, {}
 	local seenNumbers, seenStrings = {}, {}
-	local matched, calls = {}, {} -- calls: for each open bracket, whether it opens a pattern call
+	local matched, calls = {}, {} -- calls: for each open bracket, the name it follows (`match`)
 	local function addNumber(value: number)
 		if value == value and math.abs(value) < 1e9 and not seenNumbers[value] then
 			seenNumbers[value] = true
 			table.insert(numbers, value)
 		end
 	end
+	for _, value in borrowed or ({} :: { any }) do
+		if type(value) == "number" then
+			exact[value] = true
+			addNumber(value)
+			addNumber(value - 1)
+			addNumber(value + 1)
+		elseif #matched < MAX_BORROWED and not seenStrings[value] then
+			seenStrings[value] = true
+			table.insert(matched, value)
+		end
+	end
 	local tokens = lexer.tokenize(source)
 	for index, token in tokens do
 		local before, after = tokens[index - 1], tokens[index + 1]
 		if token.value == "(" then
-			table.insert(calls, before ~= nil and PATTERNS[before.value] == true)
+			table.insert(calls, if before then before.value else "")
 		elseif token.value == ")" then
 			table.remove(calls)
 		end
-		if token.kind == "string" and calls[#calls] and string.match(token.value, "^[\"']") then
+		if token.kind == "string" and calls[#calls] == "require" then
+			continue -- a module's path, not a value it takes
+		elseif token.kind == "string" and PATTERNS[calls[#calls]] and string.match(token.value, "^[\"']") then
 			local _, text = search.value(token.value) -- a quoted string is always plain
 			for _, each in search.pattern(text) do
 				if not seenStrings[each] then

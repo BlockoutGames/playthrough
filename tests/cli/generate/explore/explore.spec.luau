@@ -164,6 +164,11 @@ return Playthrough.spec(function()
 			expect(code(found, 'year("1111-11") returns 1111')).never.toBeNil()
 		end)
 
+		test("tries the numbers and keys the module reads from a module it requires", function()
+			expect(code(found, "fits(64) returns true")).never.toBeNil()
+			expect(code(found, 'price("sword") returns 10')).never.toBeNil()
+		end)
+
 		test("learns an argument of no type from what the code does with it", function()
 			expect(code(found, "total({ count = 0, price = 1 }) returns 0")).toContain(
 				"expect(Search.total({ count = 0, price = 1 })).toBe(0)"

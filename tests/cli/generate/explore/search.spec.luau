@@ -4,6 +4,7 @@ local Playthrough = require("../../../../packages/runtime/src")
 local search = require("../../../../packages/cli/src/generate/explore/search")
 local test, expect = Playthrough.test, Playthrough.expect
 
+local FIXTURES = "tests/cli/generate/explore/fixtures"
 local NONE: search.Constants = { numbers = {}, strings = {}, exact = {} }
 
 return Playthrough.spec(function()
@@ -39,6 +40,33 @@ return Playthrough.spec(function()
 			'local day = string.match(text, "^(%d+)-(%d+)$") or text:find("ab") print("plain", ("x"):rep(2))'
 		)
 		expect(found.strings).toEqual({ "1-1", "1-", "ab", "a", "plain", "x" })
+	end)
+
+	test("borrowed takes the literals and table keys a module reads from the modules it requires", function()
+		local source = 'local Limits = require("./Limits")\n'
+			.. 'local Missing = require("./Missing")\nlocal Aliased = require("@src/Limits")\n'
+			.. "return Limits.capacity + Limits.items[id] + Limits.sizes.small + Limits.other + Limits.greeting"
+			.. " + Missing.capacity + Aliased.capacity"
+		expect(search.borrowed(source, `{FIXTURES}/Search.luau`)).toEqual({
+			"sword" :: any,
+			"shield",
+			64,
+			"hello",
+			"small",
+			"large",
+		})
+		-- From an init file, `./` is beside its folder and `@self/` inside it.
+		local found = search.borrowed(source, `{FIXTURES}/Folder/init.luau`)
+		expect(found).toEqual(search.borrowed(source, `{FIXTURES}/Search.luau`))
+		expect(search.borrowed(string.gsub(source, "%./Limits", "@self/Limits"), `{FIXTURES}/init.luau`)).toEqual(found)
+	end)
+
+	test("constants put the borrowed values first, eight strings of them at most", function()
+		local borrowed: { any } = { 64, "a", "b", "c", "d", "e", "f", "g", "h", "i" }
+		local found = search.constants('local path = require("./Path") return "own"', borrowed)
+		expect(found.numbers).toEqual({ 63, 64, 65 })
+		expect(found.exact[64]).toBe(true)
+		expect(found.strings).toEqual({ "a", "b", "c", "d", "e", "f", "g", "h", "own" })
 	end)
 
 	test("pattern gives a string the pattern matches and one beside it that it does not", function()
