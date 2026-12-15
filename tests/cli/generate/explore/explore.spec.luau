@@ -364,6 +364,33 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	describe("members with tests", function()
+		test("are searched for what their specs leave unrun, and kept only for that", function()
+			local file = "build/explore/Graded.spec.luau"
+			fs.writeDir("build/explore")
+			fs.writeFile(
+				file,
+				'local Playthrough = require("../../packages/runtime/src")\n'
+					.. 'local Search = require("../../tests/cli/generate/explore/fixtures/Search")\n'
+					.. "local test, expect = Playthrough.test, Playthrough.expect\n"
+					.. "return Playthrough.spec(function()\n"
+					.. '\ttest("a B", function() expect(Search.grade(50)).toBe("B") end)\n'
+					.. '\ttest("a C", function() expect(Search.grade(1)).toBe("C") end)\n'
+					.. "end)\n"
+			)
+			local report = inspect.module(`{FIXTURES}/Search.luau`, { file })
+			local found = explore.plan(report, SPEC, {
+				runtime = RUNTIME,
+				member = "grade",
+				specs = { { file = file, path = { "build", "explore", "Graded" } } },
+			})
+			fs.removeFile(file)
+			expect(code(found, 'grade(90) returns "A"')).never.toBeNil()
+			expect(code(found, 'grade(1) returns "C"')).toBeNil() -- the spec reaches that already
+			expect((found.before :: any).lines).toBeLessThan((found.after :: any).lines)
+		end)
+	end)
+
 	describe("modules it cannot run", function()
 		test("a member whose object cannot be made is left out, with why", function()
 			local broken = plan(`{FIXTURES}/Broken.luau`)

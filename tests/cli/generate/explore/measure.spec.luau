@@ -41,6 +41,8 @@ return Playthrough.spec(function()
 			score = { lines = 0, linesTotal = 16, branches = 0, branchesTotal = 15, killed = 0, mutants = 14 },
 			left = {},
 			survivors = {},
+			hits = {},
+			caught = {},
 		})
 	end)
 

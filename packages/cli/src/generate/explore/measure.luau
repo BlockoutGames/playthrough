@@ -31,7 +31,13 @@ export type Score = {
 -- An arm no test reaches (`condition` must go `way`), or a function never called (`condition` nil).
 export type Left = { line: number, member: string, condition: string?, way: boolean?, closest: string? }
 export type Survivor = { line: number, change: string, code: string }
-export type Result = { score: Score, left: { Left }, survivors: { Survivor } }
+export type Result = {
+	score: Score,
+	left: { Left },
+	survivors: { Survivor },
+	hits: { [number]: number }, -- the counters the specs reached, as instrument numbers them
+	caught: { [number]: boolean }, -- the mutants caught, by their place in mutants.of
+}
 export type Entry = { candidate: sandbox.Candidate, observation: sandbox.Observation }
 
 local function short(text: string): string
@@ -173,7 +179,7 @@ function measure.module(
 
 	-- Mutants, picked evenly. One on a line no test runs is counted but not run, and is no
 	-- survivor: what is left says so.
-	local result: Result = { score = score, left = {}, survivors = {} }
+	local result: Result = { score = score, left = {}, survivors = {}, hits = hits, caught = {} }
 	local described, bodies = arms(raw)
 	local lines = string.split(raw, "\n")
 	-- The statement a line belongs to: itself, or for a line no statement starts on (an `elseif`,
@@ -198,7 +204,8 @@ function measure.module(
 	local position = 1
 	local named: { [string]: boolean } = {}
 	while position <= #all and os.clock() - started < measure.BUDGET do
-		local mutant = all[math.floor(position)]
+		local number = math.floor(position)
+		local mutant = all[number]
 		position += step
 		score.mutants += 1
 		if next(passed) == nil or not reached(mutant.line) then
@@ -211,6 +218,7 @@ function measure.module(
 		end
 		if caught then
 			score.killed += 1
+			result.caught[number] = true
 		else
 			-- The same change twice on a line (two `or`s) is named once.
 			local change = if mutant.to == "" then `drop {mutant.from}` else `{mutant.from} -> {mutant.to}`

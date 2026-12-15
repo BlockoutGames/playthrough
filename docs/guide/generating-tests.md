@@ -201,8 +201,10 @@ survivors 1 (no test fails when the code changes so: check what it does):
   the line's code. Mutation counts up to 60 mutants, picked evenly through the file.
 
 These are where a test written by hand is worth the most, and the only tests left to write: write
-one for each in the same spec, run it, and generate again to see the lists empty. A module whose
-functions all have tests gets no new ones, only the measure, so the second run is the check.
+one for each in the same spec, run it, and generate again to see the lists empty. While the specs
+leave some of the module unrun, functions that have tests are searched too, and a call is kept
+only for a line or branch the specs miss or a mutant they let through; a module the specs cover
+whole gets no new tests, only the measure, so the second run is the check.
 `--json` has them as `before`, `after`, `left` and `survivors`.
 
 The spec is run as written before it is saved, twice; a test that fails either time is left out,
