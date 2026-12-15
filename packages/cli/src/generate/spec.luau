@@ -32,7 +32,7 @@ local ANY = { any = true, unknown = true }
 local RESERVED = { result = true, test = true, expect = true, Playthrough = true, instance = true }
 
 -- A require path from the spec file's folder to `target` (a path from the project root).
-local function requirePath(specFile: string, target: string): string
+function spec.requirePath(specFile: string, target: string): string
 	local segments = paths.segments(specFile)
 	table.remove(segments)
 	local relative = paths.relative(table.concat(segments, "/"), target)
@@ -42,11 +42,11 @@ end
 -- How a spec requires Playthrough: the runtime's path from playthrough.toml, as the example spec
 -- and fixtures/demo write it. The one place generated specs say it.
 function spec.runtimeRequire(specFile: string, runtime: string): string
-	return `local Playthrough = require("{requirePath(specFile, runtime)}")`
+	return `local Playthrough = require("{spec.requirePath(specFile, runtime)}")`
 end
 
 -- The path a module is required by: without its extension; an init file by its folder.
-local function moduleTarget(file: string): string
+function spec.moduleTarget(file: string): string
 	return (string.gsub(string.gsub(file, "/init%.luau?$", ""), "%.luau?$", ""))
 end
 
@@ -55,7 +55,7 @@ end
 -- tests/unit/shop/Prices.spec.luau. When `folder` is a glob, or the folder would not put the file
 -- in `level` alone (`roots`), the file gets the level's suffix, which wins anywhere.
 function spec.location(moduleFile: string, level: discover.Kind, roots: discover.Roots): string
-	local segments = paths.segments(moduleTarget(moduleFile))
+	local segments = paths.segments(spec.moduleTarget(moduleFile))
 	local name = table.remove(segments) :: string
 	local folder = roots[level]
 	local file
@@ -143,7 +143,7 @@ local function firstReturn(member: Member): (string?, boolean)
 end
 
 -- An argument for each parameter, and the TODO lines for those no rule could build.
-local function arguments(params: { Param }, aliases: values.Aliases): ({ string }, { string })
+function spec.arguments(params: { Param }, aliases: values.Aliases): ({ string }, { string })
 	local args, todos = {}, {}
 	for _, param in params do
 		local value = if param.type then values.example(param.type, aliases) else nil
@@ -234,24 +234,30 @@ local function build(name: string, member: Member, kind: "main" | "edge", lines:
 	return { name = name, member = member.name, kind = kind, code = code, snippet = snippet }
 end
 
-local function instanceName(alias: string): string
+function spec.instanceName(alias: string): string
 	local name = string.lower(string.sub(alias, 1, 1)) .. string.sub(alias, 2)
 	return if name == alias or name == "result" or name == "test" or name == "expect" then "instance" else name
 end
 
--- The tests of one member: the main one, then one per edge case of each parameter.
-function spec.memberTests(member: Member, alias: string, report: inspect.Report): { Test }
+-- The module's type declarations, by name, as values.luau reads them.
+function spec.typeAliases(report: inspect.Report): values.Aliases
 	local aliases: values.Aliases = {}
 	for _, info in report.types do
 		aliases[info.name] = string.match(info.text, "=%s*(.*)$") or ""
 	end
+	return aliases
+end
+
+-- The tests of one member: the main one, then one per edge case of each parameter.
+function spec.memberTests(member: Member, alias: string, report: inspect.Report): { Test }
+	local aliases = spec.typeAliases(report)
 	local setup, target, firstStop = {}, `{alias}.{member.name}`, 1
 	if member.kind == "method" then
 		target = `{alias}:{member.name}`
 		for _, other in report.members do
 			if other.kind == "constructor" then
-				local args, todos = arguments(other.params, aliases)
-				local instance = instanceName(alias)
+				local args, todos = spec.arguments(other.params, aliases)
+				local instance = spec.instanceName(alias)
 				table.move(todos, 1, #todos, #setup + 1, setup)
 				table.insert(setup, `local {instance} = {call(`{alias}.new`, args, 1)}`)
 				target, firstStop = `{instance}:{member.name}`, #args + 1
@@ -259,7 +265,7 @@ function spec.memberTests(member: Member, alias: string, report: inspect.Report)
 			end
 		end
 	end
-	local args, todos = arguments(member.params, aliases)
+	local args, todos = spec.arguments(member.params, aliases)
 	local returned, void = firstReturn(member)
 	local kind = if returned then values.kind(returned, aliases) else nil
 	-- `any` may be nil, so it is checked as an optional value is.
@@ -352,18 +358,29 @@ function spec.alias(report: inspect.Report): string
 	return if name == "Playthrough" or name == "test" or name == "expect" then name .. "Module" else name
 end
 
--- A new spec file with `tests`.
-function spec.render(report: inspect.Report, specFile: string, runtime: string, alias: string, tests: { Test }): string
+-- A new spec file with `tests`. `header` replaces the comment at its top; `before` are lines
+-- between the runtime's require and the module's (the explorer's library mocks).
+function spec.render(
+	report: inspect.Report,
+	specFile: string,
+	runtime: string,
+	alias: string,
+	tests: { Test },
+	header: string?,
+	before: { string }?
+): string
 	local blocks = {}
 	for _, generated in tests do
 		table.insert(blocks, indent(generated.code, "\t"))
 	end
+	local top = { spec.runtimeRequire(specFile, runtime) }
+	table.move(before or {}, 1, #(before or {}), 2, top)
 	return table.concat({
 		"--!strict",
-		`-- Tests for {report.module}, written by playthrough generate. Each TODO asks for an exact value.`,
+		header or `-- Tests for {report.module}, written by playthrough generate. Each TODO asks for an exact value.`,
 		"",
-		spec.runtimeRequire(specFile, runtime),
-		`local {alias} = require("{requirePath(specFile, moduleTarget(report.module))}")`,
+		table.concat(top, "\n"),
+		`local {alias} = require("{spec.requirePath(specFile, spec.moduleTarget(report.module))}")`,
 		"local test, expect = Playthrough.test, Playthrough.expect",
 		"",
 		"return Playthrough.spec(function()",
@@ -407,7 +424,8 @@ function spec.merge(text: string, report: inspect.Report, specFile: string, test
 	local gap = if string.match(before, "\n%s*\n$") or string.match(before, "%(function%([^\n]*%)\n$") then "" else "\n"
 	local merged = before .. gap .. table.concat(blocks, "\n\n") .. "\n" .. after
 	if not spec.existingAlias(merged, report.name) then
-		local line = `local {spec.alias(report)} = require("{requirePath(specFile, moduleTarget(report.module))}")`
+		local line =
+			`local {spec.alias(report)} = require("{spec.requirePath(specFile, spec.moduleTarget(report.module))}")`
 		local runtimeEnd = string.match("\n" .. merged, "\nlocal Playthrough%s*=[^\n]*()\n")
 		if not runtimeEnd then
 			return nil, `{specFile} does not require Playthrough as local Playthrough`

@@ -176,7 +176,7 @@ return Playthrough.spec(function()
 			expect(failure("inspect", "src/Nope.luau")).toBe("there is no module at src/Nope.luau")
 		end)
 
-		test("generate writes tests for untested functions, once", function()
+		test("generate --static writes TODO tests for untested functions, once", function()
 			machine.chdir(machine.root)
 			machine.project()
 			fs.writeFile("playthrough.toml", "")
@@ -184,16 +184,16 @@ return Playthrough.spec(function()
 				"src/Bag.luau",
 				"local Bag = {}\nfunction Bag.add(item: string): boolean\n\treturn true\nend\nfunction Bag.count(): number\n\treturn 0\nend\nreturn Bag\n"
 			)
-			local code, out = playthrough("generate", "src/Bag.luau", "--dry-run")
+			local code, out = playthrough("generate", "--static", "src/Bag.luau", "--dry-run")
 			expect(code).toBe(0)
 			expect(out).toContain("Bag.add")
-			code, out = playthrough("generate", "src/Bag.luau", "--member", "add")
+			code, out = playthrough("generate", "--static", "src/Bag.luau", "--member", "add")
 			expect(out).toMatch("^wrote tests/unit/Bag%.spec%.luau: %d+ tests for add")
-			code, out = playthrough("generate", "src/Bag.luau", "--json")
+			code, out = playthrough("generate", "--static", "src/Bag.luau", "--json")
 			local report = serde.decode("json", out)
 			expect(report.exists).toBe(true)
 			expect(report.written).toBe(true)
-			code, out = playthrough("generate", "src/Bag.luau")
+			code, out = playthrough("generate", "--static", "src/Bag.luau")
 			expect(out).toContain("every function of src/Bag.luau is tested already")
 			-- A spec where discovery does not look (a dot folder) is still the one generate adds to.
 			fs.writeDir("src/.secret")
@@ -203,7 +203,7 @@ return Playthrough.spec(function()
 				"local Key = {}\nfunction Key.open(): boolean\n\treturn true\nend\nreturn Key\n"
 			)
 			fs.writeFile("tests/unit/.secret/Key.spec.luau", "return 1\n")
-			code, out = playthrough("generate", "src/.secret/Key.luau", "--json")
+			code, out = playthrough("generate", "--static", "src/.secret/Key.luau", "--json")
 			expect(code).toBe(1)
 			report = serde.decode("json", out)
 			expect(report.exists).toBe(true)
@@ -211,17 +211,42 @@ return Playthrough.spec(function()
 				"tests/unit/.secret/Key.spec.luau is not a Playthrough spec (Playthrough.spec(...)); add the tests by hand"
 			)
 			fs.writeFile("src/None.luau", "return {}\n")
-			code, out = playthrough("generate", "src/None.luau")
+			code, out = playthrough("generate", "--static", "src/None.luau")
 			expect(out).toBe("src/None.luau exports no functions to test")
 			fs.writeFile("src/Odd.luau", "local Odd = {}\nfunction Odd.one(): number\n\treturn 1\nend\nreturn Odd\n")
 			fs.writeFile("tests/unit/Odd.spec.luau", "return 1\n")
-			expect(failure("generate", "src/Odd.luau")).toBe(
+			expect(failure("generate", "--static", "src/Odd.luau")).toBe(
 				"tests/unit/Odd.spec.luau is not a Playthrough spec (Playthrough.spec(...)); add the tests by hand"
 			)
 			expect(failure("generate", "src/Bag.luau", "--level", "e2e")).toBe("--level takes unit or integration")
 			expect(failure("generate", "src/Bag.luau", "--member", "nope")).toBe(
 				"src/Bag.luau exports no function named nope"
 			)
+		end)
+
+		test("generate runs the module and writes what each call did", function()
+			local config = machine.project()
+			local module = `{machine.root}/src/Shop.luau`
+			local code, out = playthrough("generate", module, "--config", config, "--dry-run")
+			expect(code).toBe(0)
+			expect(out).toContain('test("price() returns 10", function()\n\t\texpect(Shop.price()).toBe(10)\n\tend)')
+			code, out = playthrough("generate", module, "--config", config)
+			expect(out).toContain("tests for price")
+			expect(out).toContain("Each test expects what the module does today: review them")
+			-- What it finds and leaves out is said, and in the JSON.
+			fs.writeFile(
+				`{machine.root}/src/Loop.luau`,
+				"local Loop = {}\nfunction Loop.spin(): number\n\twhile true do\n\tend\nend\n"
+					.. "function Loop.now(): number\n\treturn os.clock()\nend\nreturn Loop\n"
+			)
+			code, out = playthrough("generate", `{machine.root}/src/Loop.luau`, "--config", config)
+			expect(out).toContain("finding: Loop.spin() never finished: playthrough: stopped, a loop ran too long")
+			expect(out).toContain("left out: now() returns ")
+			expect(out).toContain("nothing to write")
+			code, out = playthrough("generate", `{machine.root}/src/Loop.luau`, "--config", config, "--json")
+			local report = serde.decode("json", out)
+			expect(#report.findings).toBe(1)
+			expect(#report.dropped).toBe(1)
 		end)
 	end)
 

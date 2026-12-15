@@ -168,6 +168,10 @@ function loader.new(options: Options): Loader
 
 	-- The source of a file, from the built-in runtime when it lies under the runtime's path.
 	local function read(file: string): string?
+		local replaced = options.replace and options.replace[file]
+		if replaced then
+			return replaced -- a source with no file behind it: the test generator's probe specs
+		end
 		local files = options.runtimeFiles
 		if files then
 			if file == runtimeRoot .. ".luau" or file == runtimeRoot .. ".lua" then
