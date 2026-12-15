@@ -810,21 +810,21 @@ return Playthrough.spec(function()
 		test("a spec at the project's top is mounted under its own name", function()
 			machine.chdir(machine.root)
 			fs.writeFile("Top.spec.luau", "return nil\n")
-			fs.writeDir("Playthrough")
-			fs.writeFile("Playthrough/init.luau", "return {}\n")
+			fs.writeFile("Playthrough.luau", "return {}\n") -- a runtime that is one file
 			local work = place.WORK
 			place.WORK = "work"
 			local made = place.harness("rojo", { "Top.spec.luau" }, "Playthrough")
 			place.WORK = work
 			expect(made.folder.Root:FindFirstChild("Top.spec")).never.toBeNil()
 			expect(made.runtimeFrom).toBe("project")
+			expect(made.folder.Root.Playthrough.Source).toBe("return {}\n")
 		end)
 
 		test("the runtime comes from the project, or the copy built in, or nowhere", function()
 			machine.chdir(machine.root)
 			fs.writeFile("Playthrough.luau", "return {}\n")
 			local mount, from = place.runtimeMount("Playthrough")
-			expect(mount).toEqual({ segments = { "Playthrough" }, source = "Playthrough" })
+			expect(mount).toEqual({ segments = { "Playthrough" }, source = "Playthrough.luau" })
 			expect(from).toBe("project")
 			fs.removeFile("Playthrough.luau")
 			expect(problem(place.runtimeMount, "Nowhere/Playthrough")).toBe(

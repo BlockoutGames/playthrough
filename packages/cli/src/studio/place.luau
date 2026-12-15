@@ -49,7 +49,12 @@ function place.runtimeMount(runtime: string): (Mount, string)
 		local parent = table.clone(segments)
 		table.remove(parent)
 		if #parent == 0 then
-			return { segments = segments, source = runtime }, "project"
+			-- A runtime that is one file keeps its extension: Rojo's $path names the file.
+			local file = if fs.isDir(runtime)
+				then runtime
+				elseif fs.isFile(runtime .. ".luau") then runtime .. ".luau"
+				else runtime .. ".lua"
+			return { segments = segments, source = file }, "project"
 		end
 		return { segments = parent, source = table.concat(parent, "/") }, "project"
 	end
