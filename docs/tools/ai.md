@@ -4,22 +4,52 @@ Playthrough suits coding agents (Claude Code, Codex, Gemini CLI, Copilot, Cursor
 change the game, run the real game with real players from a terminal, and read why a test
 failed, including what was on each player's screen, without anyone opening Studio.
 
-## The skill
+## What `init` sets up
 
-[`packages/skill/SKILL.md`](../../packages/skill/SKILL.md) is a skill in the [Agent Skills](https://agentskills.io) format:
-how to run Playthrough, write end-to-end and unit specs, read a failure and close coverage gaps.
-An agent loads it when a task needs it.
+`playthrough init` sets a project up for agents along with the rest, so every agent that opens
+it uses Playthrough's tools from the start and spends its tokens on the game, not on reading
+logs. For a project set up before, `playthrough init --agents` does only this part;
+`playthrough init --no-agents` leaves it out.
 
-`playthrough init` installs it into each skill folder the project already has:
+```text
+wrote .agents/skills/playthrough/SKILL.md (the agent skill, playthrough 0.2.1)
+wrote .claude/skills/playthrough/SKILL.md (the agent skill, playthrough 0.2.1)
+added the playthrough MCP server to .mcp.json
+added the playthrough MCP server to .vscode/mcp.json
+wrote .cursor/mcp.json (the playthrough MCP server)
+added the Playthrough block to CLAUDE.md
+added the Playthrough extension to .vscode/extensions.json
+```
 
-| Folder                         | Read by                                    |
-| ------------------------------ | ------------------------------------------ |
-| `.agents/skills/playthrough/`  | Codex, Gemini CLI, GitHub Copilot, Cursor  |
-| `.claude/skills/playthrough/`  | Claude Code                                |
+| What                                   | Where                                          | Read by                                   |
+| -------------------------------------- | ---------------------------------------------- | ----------------------------------------- |
+| The skill                              | `.agents/skills/playthrough/SKILL.md`          | Codex, Gemini CLI, GitHub Copilot, Cursor |
+|                                        | `.claude/skills/playthrough/SKILL.md`          | Claude Code                               |
+| The `playthrough` MCP server           | `.mcp.json` (`mcpServers`)                     | Claude Code, Copilot                      |
+|                                        | `.vscode/mcp.json` (`servers`)                 | VS Code's agents                          |
+|                                        | `.cursor/mcp.json`, when `.cursor/` exists     | Cursor                                    |
+| A block telling agents to use them     | `AGENTS.md` and `CLAUDE.md`, those that exist (else a new `AGENTS.md`) | every agent          |
+| The Playthrough extension              | `.vscode/extensions.json` (`recommendations`)  | VS Code, Cursor                           |
 
-With neither folder, copy the file into your agent's skills folder yourself. A copy that
-exists is left alone, so a new version of the skill reaches a project when you delete the old
-copy and run `init` again.
+Each step leaves what is there alone and says so, so `init` is safe to run again:
+
+- **The skill** ([`packages/skill/SKILL.md`](../../packages/skill/SKILL.md), in the
+  [Agent Skills](https://agentskills.io) format) is a short procedure: MCP tools first, the
+  smallest run that answers the question, one failure instead of a log, coverage gaps instead
+  of reading source, generated tests before hand-written ones, `playthrough mutate` to judge
+  them. The copy `init` writes ends with a line naming the version and a hash of its text: when
+  Playthrough's skill changes, `init` updates the copy; once someone edits it, `init` leaves it
+  alone and says so (delete it to get the current one).
+- **MCP configs** gain one `playthrough` entry (`playthrough mcp`), written into the file's own
+  text, so other servers, comments and formatting stay as they were. A file that is not JSON
+  (comments are fine), or keeps its servers somewhere unexpected, is left alone with a message.
+  Claude Code asks once before it starts a server from a project's `.mcp.json`.
+- **The instructions block** sits between `<!-- playthrough:start -->` and
+  `<!-- playthrough:end -->`. `init` replaces what is between them and never adds a second one;
+  the rest of the file is yours.
+
+`playthrough doctor` reports each of these, with `playthrough init --agents` for anything
+missing or outdated. They are `warn` lines: a run does not need them.
 
 ## MCP server
 
@@ -28,22 +58,11 @@ copy and run `init` again.
 and `file:line`, and paths to the full log or report to read only when it needs them. It never
 gets a whole run's output.
 
-**Claude Code**, from the project folder:
-
-```bash
-claude mcp add playthrough -- playthrough mcp
-```
-
-**Cursor**: `.cursor/mcp.json` in the project:
+`init` writes the configs above. For another client, the server is the command `playthrough`
+with the argument `mcp`:
 
 ```json
-{ "mcpServers": { "playthrough": { "command": "playthrough", "args": ["mcp"] } } }
-```
-
-**VS Code** (Copilot agent mode): `.vscode/mcp.json` in the project:
-
-```json
-{ "servers": { "playthrough": { "type": "stdio", "command": "playthrough", "args": ["mcp"] } } }
+{ "mcpServers": { "playthrough": { "type": "stdio", "command": "playthrough", "args": ["mcp"] } } }
 ```
 
 The server runs in the folder the client starts it in, which must be the project's (the folder
@@ -98,14 +117,7 @@ freely; regenerating leaves edited files alone ([Specs from the survey](../refer
 - **`--grep` and file filters** rerun one test in seconds instead of the whole suite.
 - **`--coverage`** names the lines no test runs, a list an agent can work through.
 
-## In your instructions
-
-Add a line to the project's `AGENTS.md` or `CLAUDE.md` so agents test their work:
-
-```markdown
-Before saying a change is done, run `playthrough test`, then `playthrough run` for the specs
-the change touches (`playthrough run <name>`). A change a player can see gets an e2e spec.
-```
+## Running agents on your machine
 
 On Windows a run keeps Studio out of sight ([Studio in the background](../reference/cli.md#studio-in-the-background)),
 so an agent can run tests on the machine you are using. On macOS a run opens Studio windows that

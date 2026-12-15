@@ -149,7 +149,7 @@ end
 
 return {
 	name = "init",
-	usage = "init [--runtime | --agents | --no-agents]",
+	usage = "init [--runtime|--agents]",
 	summary = "Add playthrough.toml, a spec per level, the runtime and the AI agent setup",
 	options = { "runtime", "agents", "no-agents" },
 	run = function(parsed: args.Parsed): number

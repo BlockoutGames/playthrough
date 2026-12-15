@@ -31,10 +31,16 @@ playthrough init
 wrote playthrough.toml
 wrote default.project.json
   (an empty game: map your game's folders into it, see https://rojo.space/docs)
-wrote DevPackages/Playthrough (the runtime)
+wrote DevPackages/Playthrough (the runtime, playthrough 0.2.1)
 wrote tests/unit/Example.spec.luau
 wrote tests/integration/Example.spec.luau
 wrote tests/e2e/Example.spec.luau
+wrote .agents/skills/playthrough/SKILL.md (the agent skill, playthrough 0.2.1)
+wrote .claude/skills/playthrough/SKILL.md (the agent skill, playthrough 0.2.1)
+wrote .mcp.json (the playthrough MCP server)
+wrote .vscode/mcp.json (the playthrough MCP server)
+wrote AGENTS.md (tells agents to use Playthrough)
+wrote .vscode/extensions.json (the Playthrough extension)
 next: playthrough doctor, then playthrough test
 ```
 
@@ -49,11 +55,18 @@ What it writes:
   Playthrough, run `playthrough init` again to update it; `playthrough doctor` says when it is
   out of date. Commit it, or ignore it and have each teammate run `playthrough init` once.
 - `default.project.json`, only in a folder with no Rojo project: an empty game to start from.
-- `.playthrough/` in `.gitignore` (the report, and the folder Playthrough builds in), and the
-  agent skill where the project keeps agent skills ([AI agents](../tools/ai.md)).
+- `.playthrough/` in `.gitignore` (the report, and the folder Playthrough builds in).
+- What AI agents need to test the game cheaply ([AI agents](../tools/ai.md)): the Playthrough
+  skill for Claude Code, Codex, Gemini CLI, Copilot and Cursor; the `playthrough` MCP server in
+  `.mcp.json`, `.vscode/mcp.json` (and `.cursor/mcp.json` when the project has `.cursor/`); a
+  short block in `AGENTS.md` or `CLAUDE.md` telling agents to use them; and the
+  [VS Code extension](../tools/vscode.md) in `.vscode/extensions.json`'s recommendations.
+  `--no-agents` leaves all of it out; `playthrough init --agents` adds only it, to a project
+  set up before.
 
-`init` never overwrites a file of yours (only its own copy of the runtime): run it again at any
-time, and it says what it left as it was.
+`init` never overwrites a file of yours, only its own copies of the runtime and the skill: it
+adds its entry to JSON files that exist, keeping the rest, and replaces only its own block in
+`AGENTS.md`. Run it again at any time, and it says what it left as it was.
 
 Then check that everything a run needs is there:
 
@@ -70,6 +83,11 @@ playthrough doctor
   ok    1 integration spec file(s)
   ok    1 e2e spec file(s)
   ok    runtime built into playthrough (editor types from DevPackages/Playthrough)
+  ok    agent skill .agents/skills/playthrough/SKILL.md
+  ok    agent skill .claude/skills/playthrough/SKILL.md
+  ok    MCP server in .mcp.json
+  ok    MCP server in .vscode/mcp.json
+  ok    agent instructions in AGENTS.md
 
 ready to run
 ```
