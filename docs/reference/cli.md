@@ -252,11 +252,15 @@ arguments built from its parameter types and their edge cases, in a sandbox wher
 `process`, `net` and `stdio` are mocks, and each call becomes a test that expects exactly what it
 did (the value, the error, what it changed). It then searches, for up to 20 seconds, for calls
 that reach code the others did not: arguments changed one way at a time and toward the numbers
-and strings the source holds, arguments of unknown shape learned from what the code reads, and
-the functions of objects calls return, called in turn. Only the fewest calls that keep every line
-reached and every mutant caught are written. At the unit level the module's unit specs run before
+and strings the source holds (and the modules it requires), strings its patterns match, the
+lengths it compares, arguments made equal to one another, arguments of unknown shape learned from
+what the code reads, and the functions of objects calls return, called in turn. While the specs
+leave some of the module unrun, functions they test are searched too. Only the fewest calls that
+keep every line reached and every mutant caught, beyond what the specs already reach and catch,
+are written. At the unit level the module's unit specs run before
 and after: it prints the lines, branches and mutants they cover and catch, then what is left, each
-branch arm no test takes (its condition and the way it must go) and each mutant no test catches. A module
+branch arm no test takes (its condition and the way it must go) and each mutant no test catches,
+marked when it is likely equivalent. A module
 that names the engine (`game`, `Instance`, ...) runs in a `Playthrough.world()` made by each
 test. The spec is run
 twice before it is written; what fails is left out. Calls that crashed or never finished are printed as findings. `--static`
