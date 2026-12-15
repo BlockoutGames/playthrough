@@ -245,6 +245,61 @@ return Playthrough.spec(function()
 		end).toThrow('client 1: expect(getByName("Buy")).toHaveText("Sell"): got "Buy" after 0.1s')
 	end)
 
+	test("every action and read on a locator reaches the client's screen", function()
+		local player, _, client, sent = joined()
+		local ui = session.builder(client)
+		local buy = ui("TextButton", { Name = "Buy", Text = "Buy", AbsolutePosition = Vector2.new(0, 100) })
+		local sell = ui("TextButton", { Name = "Sell", Text = "Sell", AbsolutePosition = Vector2.new(0, 200) })
+		local name = ui("TextBox", { Name = "Name", Text = "", AbsolutePosition = Vector2.new(0, 300) })
+		ui("ScreenGui", { Name = "Shop" }, { buy, sell, name }).Parent = client.player.PlayerGui
+		local buttons = player:getByRole("button")
+		expect(buttons:allTextContents()).toEqual({ "Buy", "Sell" })
+		expect(buttons:first():textContent()).toBe("Buy")
+		expect(buttons:last():textContent()).toBe("Sell")
+		expect(#buttons:all()).toBe(2)
+		expect(buttons:all()[2]:textContent()).toBe("Sell")
+		expect(buttons:filter({ hasText = "sell" }):count()).toBe(1)
+		expect(buttons:nth(1):isEnabled()).toBe(true)
+		expect(buttons:nth(1):getProperty("Text")).toBe("Buy")
+		expect(buttons:nth(2):boundingBox()).toEqual({ x = 0, y = 200, width = 200, height = 50 })
+		expect(function()
+			buttons:nth(0)
+		end).toThrow("nth(index) takes a whole number")
+
+		buttons:first():dblclick()
+		buttons:first():rightClick()
+		buttons:first():hover()
+		buttons:first():wheel(-1)
+		expect(calls(sent, "SendMouseButton")).toEqual({
+			"SendMouseButton 100, 183, Enum.UserInputType.MouseButton1, true, 0",
+			"SendMouseButton 100, 183, Enum.UserInputType.MouseButton1, false, 0",
+			"SendMouseButton 100, 183, Enum.UserInputType.MouseButton1, true, 1",
+			"SendMouseButton 100, 183, Enum.UserInputType.MouseButton1, false, 1",
+			"SendMouseButton 100, 183, Enum.UserInputType.MouseButton2, true, 0",
+			"SendMouseButton 100, 183, Enum.UserInputType.MouseButton2, false, 0",
+		})
+		expect(calls(sent, "SendPointerAction")).toEqual({ "SendPointerAction 100, 183, Wheel -1" })
+		client:stub(name, "IsFocused", function()
+			return true
+		end)
+		client:stub(name, "CaptureFocus", function() end)
+		local box = player:getByRole("textbox")
+		box:fill("Ada")
+		box:clear()
+		box:type("Bo")
+		box:press("Return")
+		box:focus()
+		box:scrollIntoView()
+		expect(calls(sent, "SendTextInput")).toEqual({ "SendTextInput Ada", "SendTextInput Bo" })
+		expect(calls(sent, "SendKey")).toEqual({
+			"SendKey true, Enum.KeyCode.Return, false",
+			"SendKey false, Enum.KeyCode.Return, false",
+		})
+		expect(function()
+			expect(player:locator("Frame"):nth(-1):filter({ visible = true })).toBeVisible({ timeout = 0.1 })
+		end).toThrow('locator("Frame") >> nth(-1) >> filter(...)')
+	end)
+
 	test("a failed assertion comes with the screen, a refused command with its snapshot", function()
 		local player = joined()
 		local ok, failure = pcall(function()
