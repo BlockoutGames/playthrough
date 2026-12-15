@@ -195,8 +195,8 @@ function render.test(
 			outcome = "runs"
 		end
 	end
-	if observation.advanced then
-		table.insert(lines, `world:advance({observation.advanced})`)
+	if observation.advance then
+		table.insert(lines, observation.advance)
 	end
 	local changedNames = {}
 	for index, name in hoisted do

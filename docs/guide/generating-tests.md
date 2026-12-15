@@ -214,6 +214,25 @@ end)
 
 An existing spec is left alone for such a module: generate its tests into a new spec.
 
+A module that reads the clock or waits (`os.time`, `os.clock`, `task.delay`, `task.wait`, ...)
+gets [fake timers](../reference/api/spec.md) in each test, with `os.time` counting from 0, so what it reads is
+the same each run; the delays a call started are run with `Playthrough.timers.advance` before
+the test checks what they changed:
+
+```luau
+test.beforeEach(function()
+	Playthrough.timers.useFake()
+	Playthrough.timers.setSystemTime(0)
+end)
+
+test('later({ "text" }) changes log', function()
+	local log = { "text" }
+	Cooldown.later(log)
+	Playthrough.timers.advance(2)
+	expect(log).toEqual({ "text", "done" })
+end)
+```
+
 ### Arguments
 
 | Parameter type         | Argument                  | Edge cases                                       |

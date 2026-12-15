@@ -239,6 +239,7 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 		world = sandbox.needsWorld(instrumented.source),
 		stubs = {},
 	}
+	context.timers = not context.world and sandbox.needsTimers(fs.readFile(report.module))
 	if existing and context.world then
 		plan.problem = `{report.module} uses the engine; its tests each make a world: generate them into a new spec`
 		return plan
@@ -648,7 +649,8 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 			list :: any,
 			comment(string.format(HEADER, report.module)),
 			before,
-			if context.world then sandbox.worldSetup(context) else nil
+			if context.world then sandbox.worldSetup(context) elseif context.timers then sandbox.TIMERS else nil,
+			context.world
 		)
 	end
 	local passes = 0

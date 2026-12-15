@@ -418,16 +418,20 @@ function spec.render(
 	tests: { Test },
 	header: string?,
 	before: { string }?,
-	world: { string }? -- a world each test makes, by these lines, and requires the module in
+	hook: { string }?, -- what each test does first
+	world: boolean? -- the hook makes a world and requires the module in it
 ): string
 	local blocks = {}
-	if world then
-		local hook = { `local world: any, {alias}: any`, "test.beforeEach(function()" }
-		for _, line in world do
-			table.insert(hook, "\t" .. line)
+	if hook then
+		local lines = { "test.beforeEach(function()" }
+		for _, line in hook do
+			table.insert(lines, "\t" .. line)
 		end
-		table.insert(hook, "end)")
-		table.insert(blocks, indent(table.concat(hook, "\n"), "\t"))
+		table.insert(lines, "end)")
+		if world then
+			table.insert(lines, 1, `local world: any, {alias}: any`)
+		end
+		table.insert(blocks, indent(table.concat(lines, "\n"), "\t"))
 	end
 	for _, generated in tests do
 		table.insert(blocks, indent(generated.code, "\t"))

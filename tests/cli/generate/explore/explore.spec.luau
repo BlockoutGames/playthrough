@@ -276,6 +276,20 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	describe("a module that reads the clock or waits", function()
+		test("gets fake timers in each test, and runs the waits a call started before it checks", function()
+			local cooldown = plan(`{FIXTURES}/Cooldown.luau`)
+			expect(cooldown.text).toContain(
+				"\ttest.beforeEach(function()\n\t\tPlaythrough.timers.useFake()\n"
+					.. "\t\tPlaythrough.timers.setSystemTime(0)\n\tend)"
+			)
+			expect(code(cooldown, "stamp() returns 0")).never.toBeNil()
+			expect(code(cooldown, 'later({ "text" }) changes log')).toContain(
+				'Cooldown.later(log)\n\tPlaythrough.timers.advance(2)\n\texpect(log).toEqual({ "text", "done" })'
+			)
+		end)
+	end)
+
 	describe("a record of functions", function()
 		test("is passed as a mock, and the test checks the calls the module made to it", function()
 			local notify = plan(`{FIXTURES}/Notify.luau`)

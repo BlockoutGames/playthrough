@@ -76,7 +76,7 @@ export type Observation = {
 	io: { IoCall },
 	calls: { MockCall }?, -- calls to the mocks the arguments hold
 	output: { { kind: string, text: string } }?, -- the world's whole output, when the call added to it
-	advanced: number?, -- seconds the world was advanced after the call, until its timers ran
+	advance: string?, -- the line that ran the waits and delays the call started (`world:advance(3)`)
 	setup: string?, -- why the setup failed; nothing else is set then
 	methods: { Method }?, -- the functions of the table it returned
 }
@@ -92,6 +92,7 @@ export type Context = {
 	instrumented: instrument.Result,
 	world: boolean?, -- the module needs the engine: each test makes a Playthrough.world and requires it there
 	stubs: { string }?, -- in a world, the engine methods stubbed before the module loads (world:stub lines)
+	timers: boolean?, -- the module reads the clock or waits: each test makes the timers fake
 }
 
 -- Luau's own errors, which say the code broke rather than refused.
@@ -215,6 +216,28 @@ function sandbox.needsWorld(source: string): boolean
 	return false
 end
 
+-- A module that reads the clock or waits gets fake timers, its os.time counting from 0.
+sandbox.TIMERS = { "Playthrough.timers.useFake()", "Playthrough.timers.setSystemTime(0)" }
+
+local CLOCKS = { clock = true, time = true, date = true, delay = true, wait = true, defer = true, spawn = true }
+
+-- Whether a module's code reads the clock or waits (os.clock, os.time, task.delay, ...).
+function sandbox.needsTimers(source: string): boolean
+	local tokens = lexer.tokenize(source)
+	for index, token in tokens do
+		local owner = tokens[index - 2]
+		if
+			owner
+			and (owner.value == "os" or owner.value == "task")
+			and tokens[index - 1].value == "."
+			and CLOCKS[token.value]
+		then
+			return true
+		end
+	end
+	return false
+end
+
 -- A world test's setup: a new world, the stubs, then the module required in it.
 function sandbox.worldSetup(context: Context): { string }
 	local lines = { "world = Playthrough.world()" }
@@ -256,6 +279,9 @@ local function probeSource(context: Context, candidates: { Candidate }): string
 	end
 	for index, candidate in candidates do
 		table.insert(lines, `Playthrough.test("{index}", function()`)
+		if context.timers then
+			table.move(sandbox.TIMERS, 1, #sandbox.TIMERS, #lines + 1, lines)
+		end
 		for _, line in candidate.setup do
 			table.insert(lines, line)
 		end
@@ -271,7 +297,7 @@ local function probeSource(context: Context, candidates: { Candidate }): string
 				table.insert(mocks, `{name} = {name}`)
 			end
 		end
-		local world = if context.world then "world" else "nil"
+		local world = if context.world then "world" elseif context.timers then "Playthrough.timers" else "nil"
 		table.insert(
 			lines,
 			`_G.{PROBE}({index}, table.pack({args}), function(...) return {candidate.target}(...) end, `
@@ -417,7 +443,8 @@ local function runOnce(context: Context, candidates: { Candidate }): Run
 			return deepCopy(value, table.clone(named))
 		end
 		local before, subjectBefore = copy(args), copy(subject)
-		local printed = if world then #world:output() else 0
+		local isWorld = world and world.output ~= nil -- else Playthrough.timers
+		local printed = if isWorld then #world:output() else 0
 		local ioBefore, hitsBefore = ioCounts(), counters()
 		restart()
 		local packed = table.pack(pcall(call, table.unpack(args, 1, args.n)))
@@ -451,14 +478,21 @@ local function runOnce(context: Context, candidates: { Candidate }): Run
 		end
 		-- Threads and delays the call started run before what it changed is read (30 seconds at most).
 		local function pending(): boolean
-			local stats = world:stats()
+			local stats = if isWorld then world:stats() else { threads = 0, timers = world.pending() }
 			return stats.threads + stats.timers > 0
 		end
-		while world and pending() and (observation.advanced or 0) < 30 do
-			observation.advanced = (observation.advanced or 0) + 1
-			if not pcall(world.advance, world, 1) then
-				break -- a world thread failed: the test fails where it advances, and is left out
+		local advanced = 0
+		while world and pending() and advanced < 30 do
+			advanced += 1
+			local ran = if isWorld then pcall(world.advance, world, 1) else pcall(world.advance, 1)
+			if not ran then
+				break -- a thread failed: the test fails where it advances, and is left out
 			end
+		end
+		if advanced > 0 then
+			observation.advance = if isWorld
+				then `world:advance({advanced})`
+				else `Playthrough.timers.advance({advanced})`
 		end
 		for _, each in holders do
 			for number = each.from + 1, #each.object.mock.calls do
@@ -490,7 +524,7 @@ local function runOnce(context: Context, candidates: { Candidate }): Run
 				observation.hits[key] = count - (hitsBefore[key] or 0)
 			end
 		end
-		if world and #world:output() > printed then
+		if isWorld and #world:output() > printed then
 			observation.output = world:output()
 		end
 		for name, library in fences do
