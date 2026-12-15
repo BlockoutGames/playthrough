@@ -22,6 +22,7 @@ export type Constants = {
 local MAX_NUMBERS, MAX_STRINGS, MAX_ALIASES = 24, 16, 10
 local MAX_KEYS, MAX_BORROWED = 6, 8 -- keys of one required table, strings from required modules
 local MAX_SIZES, LONGEST = 4, 200 -- lengths compared with `#`, and the longest of them tried
+local MAX_FIELDS = 24 -- fields of one table changed (each change copies the table)
 local COMPARISONS = { ["<"] = true, ["<="] = true, [">"] = true, [">="] = true, ["=="] = true, ["~="] = true }
 local CHARACTERS = { " ", "\n", "1", '"', "'", ",", ".", "-", "(", "[", "{", "/", "\\", "é", "\255" }
 local PATTERNS = { match = true, find = true, gsub = true, gmatch = true }
@@ -415,7 +416,7 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 			end
 		end
 		if #value > 0 then
-			add({ table.unpack(value, 1, #value - 1) })
+			add(table.move(value, 1, #value - 1, 1, {}))
 			local longer = table.clone(value)
 			table.insert(longer, value[1])
 			add(longer)
@@ -435,7 +436,7 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 		end)
 		-- The fields take turns, so a wide record has each field changed before the list is cut.
 		local byKey, longest = {}, 0
-		for _, key in keys do
+		for _, key in { table.unpack(keys, 1, math.min(#keys, MAX_FIELDS)) } do
 			local list = {}
 			if type(key) == "string" then
 				local dropped = table.clone(value)

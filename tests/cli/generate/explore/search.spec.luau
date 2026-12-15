@@ -149,6 +149,14 @@ return Playthrough.spec(function()
 		expect({ search.value("Shop.new()") }).toEqual({ false })
 	end)
 
+	test("a list too long to unpack still loses its last item", function()
+		local lengths = {}
+		for _, each in search.variants(table.create(10000, 1), NONE) do
+			table.insert(lengths, #each)
+		end
+		expect(lengths).toContain(9999)
+	end)
+
 	test("a number changes to zero, its neighbours, its negation, its double and the constants", function()
 		expect(search.variants(5, { numbers = { 0, 10 }, strings = {}, exact = {} })).toEqual({ 0, 6, 4, -5, 10 })
 		expect(search.variants(math.huge, NONE)).toEqual({ 0, -math.huge })
