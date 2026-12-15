@@ -315,7 +315,8 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 	-- Stands in for an engine method on one instance or on every instance of a class. Without
 	-- `implementation`, a spy that calls the built-in or Lune's own method, or does nothing.
 	-- Returns the mock, and that built-in as `(instance, ...)`, for an implementation that acts
-	-- and then lets the engine answer.
+	-- and then lets the engine answer. Inside the implementation, the same method on the same
+	-- instance is that built-in too, as a spy's call through, not the stub again.
 	function self.stub(
 		_: any,
 		target: any,
@@ -341,9 +342,25 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			return
 		end
 		local mock, fn = Mock.fn(implementation or builtin)
+		-- The instances each thread is inside this stub for.
+		local inside: { [thread]: { [any]: boolean } } = setmetatable({}, { __mode = "k" }) :: any
 		local byMember = membrane.stubs[key] or {}
 		membrane.stubs[key] = byMember
-		byMember[member] = fn
+		byMember[member] = function(instance: any, ...: any): ...any
+			local thread = coroutine.running()
+			local mine = inside[thread] or {}
+			inside[thread] = mine
+			if mine[instance] then
+				return builtin(instance, ...)
+			end
+			mine[instance] = true
+			local results = table.pack(pcall(fn, instance, ...))
+			mine[instance] = nil
+			if not results[1] then
+				error(results[2], 0)
+			end
+			return table.unpack(results, 2, results.n)
+		end
 		return mock, builtin
 	end
 

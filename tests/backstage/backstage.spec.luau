@@ -233,6 +233,27 @@ return Playthrough.spec(function()
 			expect(find).toHaveBeenCalledWith(folder, "Inside")
 		end)
 
+		test("inside a stub, the same method on the same instance is the built-in, not the stub", function()
+			local stage = fixture()
+			local folder = stage.Instance.new("Folder")
+			stage.Instance.new("Part", folder).Name = "Inside"
+			local other = stage.Instance.new("Folder")
+			local find = stage:stub("Folder", "FindFirstChild", function(self: any, name: string): any
+				if self == folder then
+					return other:FindFirstChild(name) or self:FindFirstChild(name)
+				end
+				return nil
+			end)
+			expect(folder:FindFirstChild("Inside").Name).toBe("Inside")
+			expect(find).toHaveBeenCalledTimes(2) -- folder's, then other's through the stub
+			stage:stub(folder, "GetChildren", function()
+				error("no children today")
+			end)
+			expect(function()
+				folder:GetChildren()
+			end).toThrow("no children today")
+		end)
+
 		test("a class's value is what each instance the engine gave none reads, until its own", function()
 			local stage = fixture()
 			stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 40))
