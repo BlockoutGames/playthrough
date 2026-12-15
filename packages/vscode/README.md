@@ -29,7 +29,7 @@ server. This extension runs them all from the Testing view.
 - **Every spec in the Testing view**: Unit, Integration and End-to-end, down to each test.
 - **Run from anywhere**: the tree, the ▶ in the gutter, or a command.
 - **Failures at their line**: the message sits on the failing line and opens in a peek.
-- **Tests from your code**: Ctrl+Shift+T between a module and its tests, a CodeLens per function,
+- **Tests from your code**: Go to Test between a module and its tests, a CodeLens per function,
   and whole tests offered as you type `test`.
 - **End-to-end specs from your game**: its real buttons, remotes and prompts completed as you
   type, from the last `playthrough survey`.
@@ -86,8 +86,8 @@ is in the **Test Results** panel.
 <summary><b>Tests from your code</b></summary>
 <br>
 
-As IntelliJ does for JUnit. In a module, **Ctrl+Shift+T** opens its spec, or offers to generate
-one. In a spec, it goes back to the module. Each exported function has a CodeLens: **N tests**
+As IntelliJ does for JUnit. In a module, **Go to Test or Create Test** (in the editor's
+right-click menu) opens its spec, or offers to generate one. In a spec, it goes back to the module. Each exported function has a CodeLens: **N tests**
 lists them, **Generate test** writes its tests, with arguments built from its types, edge cases
 and a TODO for each exact value. In a spec, type `test` to insert a whole test for a function of
 the module that has none, its arguments as tab stops.
@@ -147,7 +147,7 @@ and press Tab.
 | **Run Current File**            | Runs the spec file open in the editor.              |
 | **Run Test at Cursor**          | Runs the test or `describe` block above the cursor. |
 | **Rerun Failed Tests**          | Runs only the tests that failed last time.          |
-| **Go to Test or Create Test**   | Ctrl+Shift+T: between a module and its specs.       |
+| **Go to Test or Create Test**   | Between a module and its specs.                     |
 | **Generate Tests for This Module** | Writes tests for the module's untested functions. |
 | **Show Report**                 | Opens the HTML report in your browser.              |
 | **Set Up Project (init)**       | Adds `playthrough.toml` and an example spec.        |

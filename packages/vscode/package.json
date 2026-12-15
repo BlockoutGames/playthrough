@@ -42,6 +42,10 @@
 				"playthrough.command",
 				"playthrough.env"
 			]
+		},
+		"virtualWorkspaces": {
+			"supported": false,
+			"description": "Playthrough runs the playthrough command on the project's files, so they must be on disk."
 		}
 	},
 	"activationEvents": [
@@ -112,14 +116,37 @@
 				"category": "Playthrough"
 			}
 		],
-		"keybindings": [
-			{
-				"command": "playthrough.goToTest",
-				"key": "ctrl+shift+t",
-				"mac": "cmd+shift+t",
-				"when": "editorTextFocus && (editorLangId == luau || editorLangId == lua)"
-			}
-		],
+		"menus": {
+			"commandPalette": [
+				{
+					"command": "playthrough.runFile",
+					"when": "editorLangId == luau || editorLangId == lua"
+				},
+				{
+					"command": "playthrough.runAtCursor",
+					"when": "editorLangId == luau || editorLangId == lua"
+				},
+				{
+					"command": "playthrough.goToTest",
+					"when": "editorLangId == luau || editorLangId == lua"
+				},
+				{
+					"command": "playthrough.generateTest",
+					"when": "editorLangId == luau || editorLangId == lua"
+				},
+				{
+					"command": "playthrough.toggleServe",
+					"when": "false"
+				}
+			],
+			"editor/context": [
+				{
+					"command": "playthrough.goToTest",
+					"when": "editorLangId == luau || editorLangId == lua",
+					"group": "navigation@90"
+				}
+			]
+		},
 		"configuration": {
 			"title": "Playthrough",
 			"properties": {

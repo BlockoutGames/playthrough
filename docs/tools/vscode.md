@@ -46,16 +46,26 @@ Like IntelliJ's for JUnit, from the module's code ([Generating tests](../guide/g
 
 | To                                | Do                                                                    |
 | --------------------------------- | --------------------------------------------------------------------- |
-| Go from a module to its tests     | **Ctrl+Shift+T** (**Cmd+Shift+T** on macOS) in the module. One spec opens; several are offered in a list, with **Generate tests** when some functions have none. |
-| Create a module's first spec      | **Ctrl+Shift+T**, then **Generate tests**, or **Playthrough: Generate Tests for This Module**. |
-| Go from a spec to its module      | **Ctrl+Shift+T** in the spec: the module it requires by path opens.   |
+| Go from a module to its tests     | **Go to Test or Create Test** in the editor's right-click menu or the Command Palette. One spec opens; several are offered in a list, with **Generate tests** when some functions have none. |
+| Create a module's first spec      | **Go to Test or Create Test**, then **Generate tests**, or **Playthrough: Generate Tests for This Module**. |
+| Go from a spec to its module      | **Go to Test or Create Test** in the spec: the module it requires by path opens. |
 | See which functions are tested    | The CodeLens over each exported function: **N tests** lists them; **Generate test** writes that function's tests and opens them. |
 | Write one test in a spec          | Type `test`: each untested function of the module the spec requires is offered as a whole test, its arguments as tab stops. |
 
 It all runs `playthrough inspect --json` and `playthrough generate --json`, so the editor, the
 command line and agents write the same tests. Results are kept per file version, and dropped when
-a spec is saved. CodeLenses show on saved files, since the CLI reads the file from disk. In Luau
-files, Ctrl+Shift+T takes the place of **Reopen Closed Editor**, which keeps it elsewhere.
+a spec is saved. CodeLenses show on saved files, since the CLI reads the file from disk.
+
+It has no key of its own, since IntelliJ's Ctrl+Shift+T is VS Code's **Reopen Closed Editor**. To
+give it that key in Luau files, add this to your `keybindings.json`:
+
+```json
+{
+	"key": "ctrl+shift+t",
+	"command": "playthrough.goToTest",
+	"when": "editorTextFocus && (editorLangId == luau || editorLangId == lua)"
+}
+```
 
 ## Completing end-to-end specs
 

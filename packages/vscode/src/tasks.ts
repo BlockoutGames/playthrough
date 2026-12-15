@@ -28,7 +28,7 @@ export async function runTask(subcommand: string): Promise<vscode.TaskExecution 
 /** `playthrough serve` for the Studio plugin. A task, so Stop can end it. */
 export class Serve implements vscode.Disposable {
 	private execution: vscode.TaskExecution | undefined;
-	private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
+	private readonly status = vscode.window.createStatusBarItem("playthrough.serve", vscode.StatusBarAlignment.Left);
 	private readonly ended = vscode.tasks.onDidEndTask((event) => {
 		const { type, command } = event.execution.task.definition;
 		if (type === "playthrough" && command === "serve") {
@@ -38,6 +38,8 @@ export class Serve implements vscode.Disposable {
 	});
 
 	constructor() {
+		// Named, so the status bar's menu can hide it.
+		this.status.name = "Playthrough Serve";
 		this.status.command = "playthrough.toggleServe";
 		this.show();
 	}
