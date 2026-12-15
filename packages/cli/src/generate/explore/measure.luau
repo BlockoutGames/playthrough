@@ -143,11 +143,12 @@ local function arms(source: string): ({ Arm }, { statements.Function })
 		at[token.start] = index
 	end
 	local lefts: { [number]: string } = {} -- an `and`/`or`'s left side, by block
+	local ends: { [number]: number } = {} -- where that left side ends
 	local rights: { [string]: string } = {} -- an `and`/`or`'s right side, by its operator and end
 	for _, arm in found do
 		local before = tokens[(at[arm.start] or 1) - 1]
 		if arm.wrap and arm.wrap ~= "value" and arm.finish then
-			lefts[arm.block] = string.sub(source, arm.start, arm.finish - 1)
+			lefts[arm.block], ends[arm.block] = string.sub(source, arm.start, arm.finish - 1), arm.finish
 		elseif arm.wrap and arm.finish and before and (before.value == "and" or before.value == "or") then
 			rights[`{before.value}{arm.finish}`] = string.sub(source, arm.start, arm.finish - 1)
 		end
@@ -163,7 +164,8 @@ local function arms(source: string): ({ Arm }, { statements.Function })
 			local operator = if arm.wrap == "truthy" then "or" else "and"
 			condition, way = rights[`{operator}{arm.finish}`] or lefts[arm.block], arm.wrap == "truthy"
 		elseif arm.wrap and (word == "and" or word == "or") then
-			condition, way, further = lefts[arm.block], word == "and", true
+			-- In `a and b and c`, what decides whether `c` runs is `b`, once `a` is true.
+			condition, way, further = rights[`{word}{ends[arm.block]}`] or lefts[arm.block], word == "and", true
 		elseif not arm.implicit and word == "then" then
 			for index = at[arm.start] - 2, 1, -1 do
 				local token = tokens[index]

@@ -28,6 +28,7 @@ return Playthrough.spec(function()
 		Playthrough.expect(Left.check("a", 1)).toBe("asmall")
 		Playthrough.expect(Left.either(true, false)).toBe(true)
 		Playthrough.expect(Left.range(5)).toBe(false)
+		Playthrough.expect(Left.all(false, true, true)).toBe(false)
 	end)
 end)
 ]]
@@ -65,7 +66,7 @@ return Playthrough.spec(function()
 
 	test("with no spec, nothing is reached or caught, and nothing is said to be left", function()
 		expect(measure.module(CONTEXT, RAW, {}, nil, {})).toEqual({
-			score = { lines = 0, linesTotal = 16, branches = 0, branchesTotal = 15, killed = 0, mutants = 14 },
+			score = { lines = 0, linesTotal = 18, branches = 0, branchesTotal = 19, killed = 0, mutants = 16 },
 			left = {},
 			survivors = {},
 			hits = {},
@@ -75,12 +76,12 @@ return Playthrough.spec(function()
 
 	test("counts what the spec reaches and the mutants it catches", function()
 		expect(measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES).score).toEqual({
-			lines = 12,
-			linesTotal = 16,
-			branches = 7,
-			branchesTotal = 15,
-			killed = 6,
-			mutants = 14,
+			lines = 14,
+			linesTotal = 18,
+			branches = 9,
+			branchesTotal = 19,
+			killed = 8,
+			mutants = 16,
 		})
 	end)
 
@@ -104,6 +105,9 @@ return Playthrough.spec(function()
 			-- In `m < 1 or m > 12 or m == 7`, each part made true in turn.
 			{ line = 28, member = "Left.range", condition = "m < 1", way = true },
 			{ line = 28, member = "Left.range", condition = "m > 12", way = true },
+			-- In `a and b and c`, each part made true in turn.
+			{ line = 32, member = "Left.all", condition = "a", way = true },
+			{ line = 32, member = "Left.all", condition = "b", way = true },
 		}
 		expect(measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES).left).toEqual(left)
 	end)
