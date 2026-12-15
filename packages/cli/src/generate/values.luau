@@ -36,6 +36,8 @@ local EDGES: { [string]: { Edge } } = {
 		{ label = "a long string", code = 'string.rep("a", 10000)' },
 	},
 	boolean = { { label = "false", code = "false" } },
+	-- A value of no type is built as a table; code that checks its type may want another.
+	any = { { label = "a number", code = "1" }, { label = "text", code = '"text"' } },
 }
 
 local function trim(text: string): string
@@ -303,7 +305,7 @@ function values.edges(text: string, aliases: Aliases): { Edge }
 	local base, optional = values.optional(text)
 	local kind = values.kind(base, aliases)
 	local out: { Edge } = {}
-	local typed: { Edge } = (if kind then EDGES[kind] else nil) or {}
+	local typed: { Edge } = EDGES[kind or base] or {}
 	for _, edge in typed do
 		table.insert(out, edge)
 	end

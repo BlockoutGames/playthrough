@@ -161,6 +161,7 @@ return Playthrough.spec(function()
 			expect(labels("boolean")).toEqual({ "false" })
 			expect(labels("{ number }")).toEqual({ "an empty table" })
 			expect(labels("CFrame")).toEqual({ "the identity CFrame" })
+			expect(labels("any")).toEqual({ "a number", "text" })
 		end)
 	end)
 

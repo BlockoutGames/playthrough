@@ -23,7 +23,7 @@ local MAX_NUMBERS, MAX_STRINGS, MAX_ALIASES = 16, 16, 10
 local MAX_KEYS, MAX_BORROWED = 6, 8 -- keys of one required table, strings from required modules
 local MAX_SIZES, LONGEST = 4, 200 -- lengths compared with `#`, and the longest of them tried
 local COMPARISONS = { ["<"] = true, ["<="] = true, [">"] = true, [">="] = true, ["=="] = true, ["~="] = true }
-local CHARACTERS = { " ", "\n", "1", '"', "'", ",", ".", "-", "(", "[", "{", "/", "\\" }
+local CHARACTERS = { " ", "\n", "1", '"', "'", ",", ".", "-", "(", "[", "{", "/", "\\", "é", "\255" }
 local PATTERNS = { match = true, find = true, gsub = true, gmatch = true }
 local SINGLES = { "a", "1", " ", ".", "A", "_", "-", ":", "/", "\n", "!" } -- tried for a class or set
 
@@ -412,6 +412,7 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 			local longer = table.clone(value)
 			table.insert(longer, value[1])
 			add(longer)
+			add({ text = value[1] }) -- a list it learned from a loop may be a map the loop reads keys of
 		end
 		if #value > 0 or next(value) == nil then
 			for _, length in lengths do

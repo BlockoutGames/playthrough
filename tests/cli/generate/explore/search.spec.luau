@@ -153,16 +153,19 @@ return Playthrough.spec(function()
 		local found = search.variants("hello", { numbers = {}, strings = { "max", "hello" }, exact = {} })
 		expect({ table.unpack(found, 1, 6) }).toEqual({ "", "max", "hellomax", "hellohello", "hello ", "hello\n" })
 		expect(found).toContain('hello"')
+		expect(found).toContain("helloé") -- text beyond ASCII
+		expect(found).toContain("hello\255") -- and text that is not UTF-8
 		expect(search.variants(true, NONE)).toEqual({ false })
 	end)
 
 	test(
-		"a table loses its last element, repeats its first, drops a field, or changes one; an empty one gains one",
+		"a table loses its last element, repeats its first, becomes a map, drops a field, or changes one; an empty one gains one",
 		function()
 			expect(search.variants({ 1, 2 }, NONE)).toEqual({
 				{},
 				{ 1 },
 				{ 1, 2, 1 },
+				{ text = 1 } :: any, -- a list learned from a loop may be a map
 				{ 0, 2 }, -- the elements take turns
 				{ 1, 0 },
 				{ 2, 2 },
@@ -186,10 +189,13 @@ return Playthrough.spec(function()
 		expect(search.variants({ { { { 1 } } } }, NONE)).toEqual({
 			{},
 			{ { { { 1 } } }, { { { 1 } } } },
+			{ text = { { { 1 } } } } :: any,
 			{ {} },
 			{ { { { 1 } }, { { 1 } } } },
+			{ { text = { { 1 } } } },
 			{ { {} } },
 			{ { { { 1 }, { 1 } } } },
+			{ { { text = { 1 } } } },
 		})
 		expect(search.variants(setmetatable({ 1 }, {}), NONE)).toEqual({})
 		expect(search.variants({ { { {} } } }, NONE)).never.toContainEqual({ { { { 1 } } } }) -- five deep

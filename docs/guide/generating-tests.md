@@ -117,8 +117,8 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   `string.match`, `find`, `gsub` and `gmatch` patterns matches and one beside it that it does not
   (`"1111-11"` and `"1111-1"` for `"^(%d%d%d%d)%-%d%d$"`), the short strings the source holds
   (punctuation first), and itself followed by one of them or by a character text formats turn on
-  (a space, a newline, a digit, a quote, ...); a table loses its last element, repeats its
-  first, drops a field or changes one (the fields take turns, down to tables three levels deep),
+  (a space, a newline, a digit, a quote, ..., an `é`, a byte that is not UTF-8); a table loses
+  its last element, repeats its first, becomes a map of its first under `text`, drops a field or changes one (the fields take turns, down to tables three levels deep),
   and an empty one becomes a list or a map keyed by the source's words and table field names
   (`{ tests = {} }`). A list or a string also takes each length the source compares with `#`
   (`#guests >= SEATS`, with `local SEATS = 5`) and one either side; a long list of one value is
@@ -289,6 +289,7 @@ end)
 | `{ T }`, `{ [number]: V }`                                | `{ <a T> }`, `{ <a V> }`                                                                                                          | `{}`                                  |
 | `{ [string]: V }`                                         | `{ text = <a V> }`, under the key a string argument gets                                                                          | `{}`                                  |
 | `{ [K]: V }`, other K                                     | `{}`                                                                                                                              |                                       |
+| `any`, no type                                            | `{}`, learned as it runs                                                                                                          | `1`, `"text"`                         |
 | a record or its alias                                     | its required fields                                                                                                               |                                       |
 | a record with functions (an interface)                    | a mock, made above the call: `Playthrough.mock({ send = function() end, ... })`, each function returning an example of its result |                                       |
 | `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim`, `UDim2` | a value                                                                                                                           | the zero or identity value            |
