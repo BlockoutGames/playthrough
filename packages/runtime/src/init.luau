@@ -167,7 +167,7 @@ function Playthrough.world(options: {
 	cloud: any,
 	server: any,
 }?): any
-	return worlds().world(options, Mock)
+	return worlds().world(options, Mock, Timers)
 end
 
 -- What several worlds share as servers of one game do: the clock, DataStores, MessagingService

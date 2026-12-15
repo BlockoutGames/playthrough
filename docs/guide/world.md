@@ -38,7 +38,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
   `time` and `DateTime.now` read the world's clock. A wait on the spec's own thread
   (`task.wait`, a signal's `Wait`, `WaitForChild`, `InvokeServer`) moves the clock until it is
-  answered, so a spec can call code that waits.
+  answered, so a spec can call code that waits. Fake timers (`Playthrough.timers`,
+  `jest.useFakeTimers`) move the clock of each world the test made with their own: `advance(2)` is `world:advance(2)`.
 - **A short list of services**, each in its own file under
   [`packages/cli/src/unit/world/builtins`](../../packages/cli/src/unit/world/builtins) with what it
   keeps and what it does not claim: Players (join, leave, spawn, `PlayerAdded`, `LocalPlayer`,

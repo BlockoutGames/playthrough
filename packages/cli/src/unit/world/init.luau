@@ -51,7 +51,8 @@ local function noop() end
 
 -- A world for `context` (the unit run's), with the mocks of the runtime the spec loaded (`Mock`),
 -- so expect's call matchers know the stubs.
-function world.new(context: Context, given: Options?, Mock: any): any
+-- `Timers` is the spec's fake timers module: while they are on, they drive this world's clock.
+function world.new(context: Context, given: Options?, Mock: any, Timers: any): any
 	local options: Options = given or {}
 	for key in options :: any do
 		if not OPTIONS[key] then
@@ -404,6 +405,16 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		finish()
 	end
 	self[INTERNALS] = { engine = engine, api = api }
+	if Timers then
+		Timers.attach(self, {
+			id = scheduler,
+			advance = function(seconds: number)
+				scheduler.advance(seconds)
+				finish()
+			end,
+			timers = scheduler.timers,
+		})
+	end
 	return table.freeze(self)
 end
 
