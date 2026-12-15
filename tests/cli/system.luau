@@ -114,9 +114,12 @@ local function split(line: string): { string }
 	return out
 end
 
+-- The files Rojo reads and writes: the machine's, so machine.chdir moves them too.
+local rojoDisk: any = fs
+
 -- Builds a Rojo project's tree as Rojo does, for the node kinds Playthrough's projects use.
 local function build(projectFile: string): (any, any)
-	local project = serde.decode("json", fs.readFile(projectFile))
+	local project = serde.decode("json", rojoDisk.readFile(projectFile))
 	local folder = string.match(projectFile, "^(.*)[/\\][^/\\]+$") or "."
 	local function script(file: string): string
 		return if string.match(file, "%.server%.luau?$")
@@ -125,22 +128,22 @@ local function build(projectFile: string): (any, any)
 			else "ModuleScript"
 	end
 	local function fromPath(name: string, path: string, relative: string): (any, any)
-		if fs.isFile(path) then
+		if rojoDisk.isFile(path) then
 			local instance = roblox.Instance.new(script(path))
 			instance.Name = name
-			instance.Source = fs.readFile(path)
+			instance.Source = rojoDisk.readFile(path)
 			return instance, { name = name, className = instance.ClassName, filePaths = { relative } }
 		end
 		-- A folder with an init module is that module, its other files its children.
-		local init = if fs.isFile(`{path}/init.luau`) then `{path}/init.luau` else nil
+		local init = if rojoDisk.isFile(`{path}/init.luau`) then `{path}/init.luau` else nil
 		local instance = roblox.Instance.new(if init then "ModuleScript" else "Folder")
 		instance.Name = name
 		local node = { name = name, className = instance.ClassName, children = {}, filePaths = nil :: any }
 		if init then
-			instance.Source = fs.readFile(init)
+			instance.Source = rojoDisk.readFile(init)
 			node.filePaths = { `{relative}/init.luau` }
 		end
-		local names = fs.readDir(path)
+		local names = rojoDisk.readDir(path)
 		table.sort(names)
 		for _, entry in names do
 			if entry == "init.luau" then
@@ -150,7 +153,7 @@ local function build(projectFile: string): (any, any)
 				or string.match(entry, "^(.-)%.client%.luau?$")
 				or string.match(entry, "^(.-)%.luau?$")
 			local full, rel = `{path}/{entry}`, `{relative}/{entry}`
-			if fs.isDir(full) then
+			if rojoDisk.isDir(full) then
 				local child, childNode = fromPath(entry, full, rel)
 				child.Parent = instance
 				table.insert(node.children, childNode)
@@ -196,16 +199,16 @@ local function rojo(arguments: { string }): Result
 		return result(true, "Rojo 7.4.4\n")
 	end
 	local command, projectFile, output = arguments[1], arguments[2], arguments[4]
-	if not fs.isFile(projectFile) then
+	if not rojoDisk.isFile(projectFile) then
 		return result(false, "", `[ERROR rojo] Failed to load project {projectFile}\n`)
 	end
 	local instance, node = build(projectFile)
 	if command == "sourcemap" then
-		fs.writeFile(output, serde.encode("json", node))
+		rojoDisk.writeFile(output, serde.encode("json", node))
 	elseif string.match(output, "%.rbxl$") then
-		fs.writeFile(output, roblox.serializePlace(instance))
+		rojoDisk.writeFile(output, roblox.serializePlace(instance))
 	else
-		fs.writeFile(output, roblox.serializeModel({ instance }))
+		rojoDisk.writeFile(output, roblox.serializeModel({ instance }))
 	end
 	return result(true)
 end
@@ -231,6 +234,7 @@ function system.install(name: string): any
 	local process = Playthrough.mock("@lune/process")
 	local net = Playthrough.mock("@lune/net")
 	local disk = Playthrough.spy("@lune/fs")
+	rojoDisk = disk
 	local stdio = Playthrough.spy("@lune/stdio")
 	local task = Playthrough.spy("@lune/task")
 	local printed: { string } = {}

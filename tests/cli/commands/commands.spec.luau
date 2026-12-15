@@ -8,6 +8,7 @@ local test, expect, describe, when = Playthrough.test, Playthrough.expect, Playt
 local machine = system.install("commands")
 local args = require("../../../packages/cli/src/util/args")
 local fs = require("@lune/fs")
+local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
 local place = require("../../../packages/cli/src/studio/place")
 place.WORK = `{machine.root}/work`
@@ -194,6 +195,21 @@ return Playthrough.spec(function()
 			expect(report.written).toBe(true)
 			code, out = playthrough("generate", "src/Bag.luau")
 			expect(out).toContain("every function of src/Bag.luau is tested already")
+			-- A spec where discovery does not look (a dot folder) is still the one generate adds to.
+			fs.writeDir("src/.secret")
+			fs.writeDir("tests/unit/.secret")
+			fs.writeFile(
+				"src/.secret/Key.luau",
+				"local Key = {}\nfunction Key.open(): boolean\n\treturn true\nend\nreturn Key\n"
+			)
+			fs.writeFile("tests/unit/.secret/Key.spec.luau", "return 1\n")
+			code, out = playthrough("generate", "src/.secret/Key.luau", "--json")
+			expect(code).toBe(1)
+			report = serde.decode("json", out)
+			expect(report.exists).toBe(true)
+			expect(report.problem).toBe(
+				"tests/unit/.secret/Key.spec.luau is not a Playthrough spec (Playthrough.spec(...)); add the tests by hand"
+			)
 			fs.writeFile("src/None.luau", "return {}\n")
 			code, out = playthrough("generate", "src/None.luau")
 			expect(out).toBe("src/None.luau exports no functions to test")
@@ -234,6 +250,9 @@ return Playthrough.spec(function()
 				["src/Load.luau"] = "local LIMIT = 5\nassert(LIMIT == 5)\nreturn { limit = function() return LIMIT end }\n",
 				["tests/unit/Load.spec.luau"] = SHOP_SPEC:gsub("Shop", "Load")
 					:gsub("price%(%)%).toBe%(10%)", "limit()).toBe(5)"),
+				["src/Neg.luau"] = "return { neg = function() return -1 end }\n",
+				["tests/unit/Neg.spec.luau"] = SHOP_SPEC:gsub("Shop", "Neg")
+					:gsub("price%(%)%).toBe%(10%)", "neg()).toBe(-1)"),
 				["src/Lonely.luau"] = "return { one = function() return 1 end }\n",
 				["src/Broken.luau"] = "return { two = function() return 2 end }\n",
 				["tests/unit/Broken.spec.luau"] = SHOP_SPEC:gsub("Shop", "Broken")
@@ -246,6 +265,7 @@ return Playthrough.spec(function()
 			code, out = playthrough("mutate", "--config", config, `{machine.root}/src`, "--min-score", "100")
 			expect(code).toBe(1)
 			expect(out).toContain("src/Loop.luau: 2 of 2 mutants caught (100%)")
+			expect(out).toContain("  (1 more did not compile and were left out)")
 			expect(out).toContain("src/Load.luau: 1 of 1 mutants caught (100%)")
 			expect(out).toContain("line 1: > → >= survived    return { big = function(n: number) return n > 5 end }")
 			expect(out).toContain("src/Lonely.luau: no unit spec requires it, so nothing can catch a mutant")
@@ -283,6 +303,33 @@ return Playthrough.spec(function()
 				"name the reports to merge: playthrough merge-reports shard-1 shard-2"
 			)
 			expect(failure("mergeReports", "--config", config, `{machine.root}/src`)).toContain("no report data in")
+		end)
+
+		test("merge-reports with [coverage] combine and no coverage in the runs checks no minimums", function()
+			local config = machine.project({ coverage = { combine = true, lines = 100 } }, {
+				["tests/unit/Shop.spec.luau"] = SHOP_SPEC,
+			})
+			local testCommand = require("../../../packages/cli/src/commands/test")
+			testCommand.run(args.parse({ "test", "--config", config, "--report", `{machine.root}/plain` }))
+			machine.output()
+			local code, out = playthrough("mergeReports", "--config", config, `{machine.root}/plain`)
+			expect(code).toBe(0)
+			expect(out).never.toContain("all levels:")
+		end)
+
+		test("on GitHub Actions a run annotates each failure and writes the job summary", function()
+			local config = machine.project(nil, {
+				["tests/unit/Shop.spec.luau"] = SHOP_SPEC:gsub("toBe%(10%)", "toBe(11)"),
+			})
+			machine.process.env.GITHUB_ACTIONS = "true"
+			machine.process.env.GITHUB_STEP_SUMMARY = `{machine.root}/summary.md`
+			local testCommand = require("../../../packages/cli/src/commands/test")
+			local code = testCommand.run(args.parse({ "test", "--config", config }))
+			machine.process.env.GITHUB_ACTIONS = nil
+			machine.process.env.GITHUB_STEP_SUMMARY = nil
+			expect(code).toBe(1)
+			expect(machine.output()).toMatch("::error file=[^\n]*Shop%.spec%.luau")
+			expect(fs.readFile(`{machine.root}/summary.md`)).toContain("price is ten")
 		end)
 
 		test("show-report opens the report in the browser, or says where it is", function()
@@ -345,6 +392,66 @@ return Playthrough.spec(function()
 			local ok, problem = pcall(surveyCommand.run, args.parse({ "survey", "--config", config, "--cached" }))
 			expect(ok).toBe(false)
 			expect(tostring(problem)).toContain("no saved survey at")
+		end)
+	end)
+
+	describe("survey in Studio", function()
+		local function survey(...: string): (boolean, string)
+			local surveyCommand = require("../../../packages/cli/src/commands/survey")
+			local places = require("../../../packages/cli/src/studio/place")
+			places.WORK = place.WORK
+			local ok, problem = pcall(surveyCommand.run, args.parse({ "survey", "--config", machine.project(), ... }))
+			local out = machine.output()
+			return ok, if ok then out else tostring(problem)
+		end
+
+		test("runs one session in Studio and saves what the game has", function()
+			machine.installStudio()
+			machine.studio.answer = function(request: any): any
+				local world = { remotes = { { path = { "ReplicatedStorage", "Buy" }, class = "RemoteEvent" } } }
+				return {
+					result = { file = request.file, tests = {}, logs = {}, seconds = 1, survey = { world = world } },
+				}
+			end
+			local ok, out = survey("--keep")
+			machine.studio.answer = system.passed
+			expect(ok).toBe(true)
+			expect(out).toContain(`Building the test place from {machine.root}/default.project.json...`)
+			expect(out).toContain("Buy (RemoteEvent)")
+			expect(serde.decode("json", fs.readFile(`{machine.root}/report/survey.json`)).remotes[1].class).toBe(
+				"RemoteEvent"
+			)
+			local kept = false
+			for _, name in fs.readDir(place.WORK) do
+				kept = kept or string.match(name, "^survey%-log%-%d+%.txt$") ~= nil
+			end
+			expect(kept).toBe(true)
+		end)
+
+		test("a survey that fails, crashes or runs too long says why", function()
+			machine.installStudio()
+			machine.studio.answer = function(request: any): any
+				return { result = { file = request.file, tests = {}, logs = {}, seconds = 1, error = "the game broke" } }
+			end
+			local _, problem = survey()
+			expect(problem).toBe("the survey did not run: the game broke")
+			machine.studio.answer = function(): any
+				return { outcome = "crash" }
+			end
+			_, problem = survey()
+			expect(problem).toMatch(
+				"^the survey did not run: Studio exited %(code 1%) without a survey; run with %-%-keep and read .*/survey%-log%-%d+%.txt$"
+			)
+			machine.studio.answer = function(): any
+				return { outcome = "hang" }
+			end
+			local surveys = require("../../../packages/cli/src/survey/survey")
+			local limit = surveys.TIMEOUT
+			surveys.TIMEOUT = 0.3
+			_, problem = survey()
+			surveys.TIMEOUT = limit
+			machine.studio.answer = system.passed
+			expect(problem).toMatch("^the survey did not run: Studio did not finish within 0%.3s")
 		end)
 	end)
 
@@ -662,6 +769,55 @@ return Playthrough.spec(function()
 			expect(problem(place.harness, "rojo", { "tests", "tests/e2e" }, "packages/runtime/src")).toBe(
 				"tests/e2e sits inside another mount; keep specs and runtime apart"
 			)
+		end)
+
+		test("a game that has StarterPlayerScripts and a Playthrough folder gets one harness of each", function()
+			machine.project(nil, { ["tests/e2e/Join.spec.luau"] = machine.spec() })
+			machine.write({
+				["default.project.json"] = serde.encode("json", {
+					name = "Game",
+					tree = {
+						["$className"] = "DataModel",
+						ReplicatedStorage = {
+							["$className"] = "ReplicatedStorage",
+							Playthrough = { ["$className"] = "Folder", Old = { ["$className"] = "Folder" } },
+						},
+						StarterPlayer = {
+							["$className"] = "StarterPlayer",
+							StarterPlayerScripts = { ["$className"] = "StarterPlayerScripts" },
+						},
+					},
+				}),
+			})
+			local specs = { { file = `{machine.root}/tests/e2e/Join.spec.luau`, path = {} } }
+			local built =
+				place.build(`{machine.root}/default.project.json`, "rojo", specs :: any, "packages/runtime/src")
+			local game = roblox.deserializePlace(fs.readFile(built.file))
+			local replicated = game:GetService("ReplicatedStorage")
+			local harnesses = 0
+			for _, child in replicated:GetChildren() do
+				if child.Name == "Playthrough" then
+					harnesses += 1
+					expect(child:FindFirstChild("Old")).toBeNil()
+				end
+			end
+			expect(harnesses).toBe(1)
+			local scripts = game:GetService("StarterPlayer"):GetChildren()
+			expect(#scripts).toBe(1)
+			expect(scripts[1]:FindFirstChild("PlaythroughClient")).never.toBeNil()
+		end)
+
+		test("a spec at the project's top is mounted under its own name", function()
+			machine.chdir(machine.root)
+			fs.writeFile("Top.spec.luau", "return nil\n")
+			fs.writeDir("Playthrough")
+			fs.writeFile("Playthrough/init.luau", "return {}\n")
+			local work = place.WORK
+			place.WORK = "work"
+			local made = place.harness("rojo", { "Top.spec.luau" }, "Playthrough")
+			place.WORK = work
+			expect(made.folder.Root:FindFirstChild("Top.spec")).never.toBeNil()
+			expect(made.runtimeFrom).toBe("project")
 		end)
 
 		test("the runtime comes from the project, or the copy built in, or nowhere", function()
