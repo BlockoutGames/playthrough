@@ -129,6 +129,14 @@ function world.new(context: Context, given: Options?, Mock: any, Timers: any): a
 	local globalSettings = roblox.Instance.new("GlobalSettings")
 	roblox.Instance.new("NetworkSettings").Parent = globalSettings
 	globalSettings:FindFirstChildOfClass("NetworkSettings").Name = "Network"
+	if options.plugin then
+		-- and settings().Studio, as Studio gives a plugin: its Theme (stub StudioTheme's GetColor)
+		-- and ThemeChanged to fire.
+		local studio = roblox.Instance.new("Studio")
+		studio.Name = "Studio"
+		studio.Theme = roblox.Instance.new("StudioTheme")
+		studio.Parent = globalSettings
+	end
 	local wrappedSettings = membrane.wrap(globalSettings)
 	local function writer(kind: string): (...any) -> ()
 		return function(...: any)
@@ -211,6 +219,7 @@ function world.new(context: Context, given: Options?, Mock: any, Timers: any): a
 	self.game = game
 	self.Instance = Instance
 	self.plugin = plugin
+	self.settings = wrappedSettings
 
 	-- Loads a project file with this world's engine, its own module cache, and the mocks given.
 	function self.require(_: any, path: string): any
