@@ -132,7 +132,9 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   passed as a recording value that notes what the code does with it: the fields it reads, whether
   it adds to them (a number), joins them to text (a string), calls them or loops over them. The
   next call passes a value of that shape: `total(order)` that reads `order.price * order.count`
-  gets `{ count = 1, price = 1 }`. A field it learned is also tried equal to each other argument.
+  gets `{ count = 1, price = 1 }`. The call it builds is changed as a kept one is, so a field it
+  learned is tried equal to each other argument, and a field it could not type (built as `true`)
+  is tried as text and as a number (`type(message.id) == "string"`).
 - **Objects.** When a call returns a table of functions (an object built by a closure, or one
   with a metatable), each of its functions is called, and called again after another of them;
   the second call is kept when it gives something else, which shows what the first one changed:
@@ -147,7 +149,9 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
 
 - **Values one function makes and another takes.** When a function returns a table of a type
   another function's parameter has (`Timer.start(...): State`, `Timer.tick(state: State, ...)`),
-  the second is called with what the first returned, and the test checks what it changed:
+  the second is called with what the first returned, and the test checks what it changed. Each
+  function that returns the type is followed so, the one that returned it included (`add(cart)`
+  after `cart = add(...)`: state a call returns anew):
 
   ```luau
   test("tick(state, 1) returns true", function()

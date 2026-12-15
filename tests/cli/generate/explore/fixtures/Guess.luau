@@ -42,6 +42,14 @@ function Guess.seat(guests: { string }): string
 	return "room"
 end
 
+function Guess.label(message: any): string?
+	local id = message.id
+	if type(id) ~= "string" then
+		return nil
+	end
+	return `#{id}`
+end
+
 export type Cart = { items: { [string]: number } }
 
 function Guess.empty(): Cart

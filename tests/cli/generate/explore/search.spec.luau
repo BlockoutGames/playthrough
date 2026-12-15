@@ -128,6 +128,13 @@ return Playthrough.spec(function()
 		expect(search.variants("", sized)).toContainEqual("aa")
 	end)
 
+	test("a field built as true, whose type may not have been learned, also becomes text and a number", function()
+		expect(search.variants({ id = true }, NONE)).toEqual(
+			{ {}, { id = false }, { id = "text" }, { id = 1 } } :: { any }
+		)
+		expect(search.variants(true, NONE)).toEqual({ false })
+	end)
+
 	test("value reads an argument's code when it is plain data", function()
 		local plain, value = search.value('{ name = "a", tags = { 1, 2 } }')
 		expect(plain).toBe(true)
@@ -165,7 +172,7 @@ return Playthrough.spec(function()
 				{ 1, -2 },
 				{ 1, 4 },
 			})
-			expect(search.variants({ on = true }, NONE)).toEqual({ {}, { on = false } })
+			expect(search.variants({ on = false }, NONE)).toEqual({ {}, { on = true } })
 			expect(search.variants({}, NONE)).toEqual({ { 1 }, { "text" }, { text = 1 } } :: { any })
 			-- An empty one also becomes a map keyed by each of the source's words.
 			local words = { numbers = {}, strings = { "a-b", "tests", "logs" }, exact = {} }

@@ -173,6 +173,10 @@ return Playthrough.spec(function()
 			end
 		)
 
+		test("changes a field it learned to text, when the code checks its type", function()
+			expect(code(plan(`{FIXTURES}/Guess.luau`), 'label({ id = "text" }) returns "#text"')).never.toBeNil()
+		end)
+
 		test("passes the state each call returns to the calls that take it", function()
 			local guessed = plan(`{FIXTURES}/Guess.luau`)
 			expect(code(guessed, 'count(cart, "text") returns 1')).toContain("local cart = Guess.add(")

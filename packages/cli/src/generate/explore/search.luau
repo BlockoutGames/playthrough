@@ -386,6 +386,11 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 		end
 	elseif kind == "boolean" then
 		add(not value)
+		if value == true and level > 0 then
+			-- A field built as `true` may be one whose type was not learned (`type(message.id)`).
+			add("text")
+			add(1)
+		end
 	elseif kind == "table" and getmetatable(value) == nil and level < 3 then
 		if next(value) ~= nil then
 			add({})

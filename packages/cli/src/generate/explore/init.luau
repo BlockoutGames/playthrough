@@ -430,6 +430,34 @@ local function build(
 				register(candidate)
 			end
 		end
+		-- Each plain argument changed one way at a time, the arguments taking turns, after each made
+		-- equal to another (few, and no change of one argument alone finds them). `from` is the path
+		-- of the call, so one at a number the source holds is a boundary.
+		local function vary(candidate: sandbox.Candidate, from: string?)
+			local byArg, longest, plains = {}, 0, plainArgs(candidate)
+			for at in candidate.args do
+				byArg[at] = if plains[at] ~= nil then search.variants(plains[at], constants) else {}
+				longest = math.max(longest, #byArg[at])
+			end
+			local changes = search.aliases(plains, #candidate.args)
+			for turn = 1, longest do
+				for at in candidate.args do
+					if byArg[at][turn] ~= nil then
+						table.insert(changes, { at = at, value = byArg[at][turn] })
+					end
+				end
+			end
+			for count, change in changes do
+				if count > VARIANTS then
+					break
+				end
+				local changed = withArg(candidate, change.at, change.value)
+				changed.boundary = if type(change.value) == "number" and constants.exact[change.value]
+					then from
+					else nil
+				add(changed)
+			end
+		end
 		if round == 1 and type(run.module) == "table" then
 			-- Functions the source did not show: a module built at run time (`return new()`).
 			local found = {}
@@ -465,10 +493,9 @@ local function build(
 					learner.state.learned = false
 				end
 				add(built)
-				-- A field it learned equal to another argument: no one change of the built call reaches it.
-				for _, same in search.aliases(plainArgs(built), #built.args) do
-					add(withArg(built, same.at, same.value))
-				end
+				-- Its changes too: the built call may reach nothing new, and a change of a field it
+				-- learned may (`trade.from == userId`, `type(message.id) == "string"`).
+				vary(built, nil)
 				if more and round < ROUNDS then
 					local again = table.clone(candidate)
 					again.target = candidate.target -- the same call, learning further
@@ -543,31 +570,7 @@ local function build(
 			if os.clock() - started > explore.BUDGET then
 				continue
 			end
-			-- Each plain argument changed one way at a time, the arguments taking turns.
-			local byArg, longest, plains = {}, 0, plainArgs(candidate)
-			for at in candidate.args do
-				byArg[at] = if plains[at] ~= nil then search.variants(plains[at], constants) else {}
-				longest = math.max(longest, #byArg[at])
-			end
-			-- An argument equal to another first: few, and no change of one argument alone finds them.
-			local changes = search.aliases(plains, #candidate.args)
-			for turn = 1, longest do
-				for at in candidate.args do
-					if byArg[at][turn] ~= nil then
-						table.insert(changes, { at = at, value = byArg[at][turn] })
-					end
-				end
-			end
-			for count, change in changes do
-				if count > VARIANTS then
-					break
-				end
-				local changed = withArg(candidate, change.at, change.value)
-				changed.boundary = if type(change.value) == "number" and constants.exact[change.value]
-					then path(observation)
-					else nil
-				add(changed)
-			end
+			vary(candidate, path(observation))
 			-- What it returned, passed to the calls that take its type: `emit(system)` after `new()`, and
 			-- `take(sent)` or `order(sent)` again after `sent = order(...)` (state a call returns anew).
 			local returned = returns[candidate.member]
