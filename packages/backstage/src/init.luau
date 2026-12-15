@@ -237,6 +237,23 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 	self.plugin = plugin
 	self.settings = wrappedSettings
 	self.Enum = datatypes.stageGlobals.Enum
+	-- The stage's task library, for a spec to run code as the engine would: a service's loop in a
+	-- thread of its own (`stage.task.spawn(Service.start)`). spawn and wait end as a stage call
+	-- does (deferred work runs, a stage thread's error is raised); defer and delay only queue.
+	local function finishing(run: (...any) -> ...any): (...any) -> ...any
+		return function(...: any): ...any
+			local results = table.pack(run(...))
+			finish()
+			return table.unpack(results, 1, results.n)
+		end
+	end
+	self.task = table.freeze({
+		spawn = finishing(scheduler.task.spawn),
+		defer = scheduler.task.defer,
+		delay = scheduler.task.delay,
+		cancel = scheduler.task.cancel,
+		wait = finishing(scheduler.task.wait),
+	})
 
 	-- Loads a project file with this stage's engine, its own module cache, and the mocks given.
 	function self.require(_: any, path: string): any

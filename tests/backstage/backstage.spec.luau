@@ -346,6 +346,34 @@ return Playthrough.spec(function()
 			expect(runs).toBe(10)
 		end)
 
+		test("stage.task runs a spec's code in stage threads, on the stage's clock", function()
+			local stage = fixture()
+			local log = {}
+			-- A service's loop, as the engine would run it.
+			stage.task.spawn(function()
+				while true do
+					stage.task.wait(10)
+					table.insert(log, "tick")
+				end
+			end)
+			stage.task.defer(table.insert, log, "deferred")
+			stage.task.cancel(stage.task.delay(1, table.insert, log, "cancelled"))
+			stage.task.delay(5, table.insert, log, "delayed")
+			expect(stage:stats().threads).toBe(1)
+			expect(log).toEqual({})
+			expect(stage.task.wait(10)).toBe(10) -- on the spec's own thread it advances the clock
+			expect(log).toEqual({ "deferred", "delayed", "tick" })
+		end)
+
+		test("stage.task.spawn raises its thread's error, as a stage call does", function()
+			local stage = fixture()
+			expect(function()
+				stage.task.spawn(function()
+					error("the loop broke")
+				end)
+			end).toThrow("the loop broke")
+		end)
+
 		test("refuses deferred work that defers itself forever", function()
 			local stage = fixture()
 			local task = stage:require(GLOBALS).task
