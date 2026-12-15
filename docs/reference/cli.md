@@ -470,5 +470,6 @@ Prints a script that completes the commands and each command's options in your s
 | -------------------- | -------------------------------------------------------- |
 | `PLAYTHROUGH_STUDIO` | The Studio executable, when `--studio` and the config do not name one. |
 | `PLAYTHROUGH_MCP_CLI` | The command line `playthrough mcp` runs tests with (default `playthrough`). |
+| `PLAYTHROUGH_STOP_ON_EOF` | `1`: when the command's input closes, it stops the Studio sessions it started and exits 130. Editors set it to stop a run. |
 | `NO_COLOR`           | No colour in the output.                                 |
 | `FORCE_COLOR`        | Colour even when the output is not a terminal (CI logs). |

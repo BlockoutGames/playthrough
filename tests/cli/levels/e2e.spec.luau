@@ -5,6 +5,7 @@ local Playthrough = require("../../../packages/runtime/src")
 local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
+local task = require("@lune/task")
 local system = require("../system")
 local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough.describe
 
@@ -114,6 +115,21 @@ return Playthrough.spec(function()
 				"timed out after 10s (raise [run] timeout in playthrough.toml, or --timeout); Studio ran out of sight: run with --headed to see a dialog that held it up"
 			)
 			expect(machine.launches[#machine.launches].killed).toBe(true)
+		end)
+
+		test("closed input stops every Studio the run launched, then exits 130", function()
+			local exited
+			machine.studio.answer = function()
+				task.spawn(studio.untilClosed, function()
+					return ""
+				end, function(code: number)
+					exited = code
+				end)
+				return { outcome = "hang" }
+			end
+			playthrough(machine.project(nil, { ["tests/e2e/Shop.spec.luau"] = machine.spec() }))
+			expect(machine.launches[#machine.launches].killed).toBe(true)
+			expect(exited).toBe(130)
 		end)
 
 		test("a reused Studio that cannot start sessions is replaced, then each file gets its own launch", function()

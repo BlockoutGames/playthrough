@@ -57,6 +57,18 @@ return Playthrough.spec(function()
 		expect(err).toBe("playthrough: hooks does not take --grep (see playthrough help)\n")
 	end)
 
+	test("told to by an editor, it watches its input while the command runs", function()
+		local stdio = machine.stdio
+		Playthrough.mocked(stdio.readLine).mockImplementationOnce(function(): string
+			return coroutine.yield() -- input still open
+		end)
+		machine.process.env.PLAYTHROUGH_STOP_ON_EOF = "1"
+		local code = playthrough("--version")
+		machine.process.env.PLAYTHROUGH_STOP_ON_EOF = nil
+		expect(code).toBe(0)
+		expect(stdio.readLine).toHaveBeenCalled()
+	end)
+
 	test("a command's exit code is the process's", function()
 		local code, out = playthrough("config")
 		expect(code).toBe(0)
