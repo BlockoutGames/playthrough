@@ -40,6 +40,8 @@ export type Options = {
 	testEZ: (() -> any)?, -- the TestEZ stand-in
 	timers: (() -> any)?, -- the runtime's Timers, whose task and os stand in for the real ones
 	environment: { [string]: any }?, -- globals every module gets over the defaults: a stage's engine
+	-- Globals stubbed on another loader (the run's, for a stage's): every module gets them too.
+	stubs: (() -> { [string]: any })?,
 }
 
 export type Loader = {
@@ -50,6 +52,7 @@ export type Loader = {
 	mock: (path: any, value: any) -> () -> (),
 	-- Makes every module loaded later see the global `name` as `value`; returns the undo.
 	global: (name: string, value: any) -> () -> (),
+	stubbed: () -> { [string]: any }, -- the globals `global` has stubbed now, by name
 	-- From now until restore, files outside the runtime load afresh, into a cache of their own that
 	-- each mock empties, so mocks reach the modules required after them: Playthrough.mock.
 	isolate: () -> (),
@@ -336,6 +339,9 @@ function loader.new(options: Options): Loader
 		for name, value in (options.environment or {}) :: { [string]: any } do
 			environment[name] = value
 		end
+		for name, value in (if options.stubs then options.stubs() else {}) :: { [string]: any } do
+			environment[name] = value
+		end
 		for name, stub in registry.globals do
 			environment[name] = stub.value
 		end
@@ -417,6 +423,15 @@ function loader.new(options: Options): Loader
 		end,
 		global = function(name: string, value: any): () -> ()
 			return replace(scope or main, "globals", name, value)
+		end,
+		stubbed = function(): { [string]: any }
+			local values = {}
+			for _, registry in { main, scope or main } do
+				for name, stub in registry.globals do
+					values[name] = stub.value
+				end
+			end
+			return values
 		end,
 		isolate = function()
 			scope = scope or { files = {}, mocks = {}, globals = {} }

@@ -1,7 +1,7 @@
 --!strict
 -- Backstage (packages/backstage) as Playthrough's unit specs get it: Playthrough.backstage() and
 -- Playthrough.cloud(). A stage loads project code through the run's loader (the run's runtime,
--- coverage's instrumented sources and _G), and its cloud keeps the runtime's DataStores, the
+-- coverage's instrumented sources, _G and the spec's stubGlobal stubs), and its cloud keeps the runtime's DataStores, the
 -- stores integration specs get.
 
 local DataStores = require("../../../runtime/src/Server/DataStores")
@@ -18,6 +18,7 @@ export type Context = {
 	globals: { [any]: any }?,
 	tree: sourcemap.Tree?,
 	treeProblem: string?,
+	stubs: (() -> { [string]: any })?, -- the run's Playthrough.stubGlobal stubs, for stage modules too
 }
 
 -- A stage for `context` (the unit run's); `Mock` and `Timers` are the runtime's the spec loaded.
@@ -34,6 +35,7 @@ function stage.new(context: Context, given: any, Mock: any, Timers: any): any
 				tree = tree,
 				treeProblem = context.treeProblem,
 				environment = environment,
+				stubs = context.stubs,
 			})
 		end,
 	}, given, Mock, Timers)

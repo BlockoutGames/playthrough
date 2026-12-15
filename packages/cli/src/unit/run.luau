@@ -69,6 +69,7 @@ local function environment(options: Options): Environment
 				globals = globals,
 				tree = options.tree,
 				treeProblem = options.treeProblem,
+				stubs = modules.stubbed,
 			}, given, Mock, Timers)
 		end,
 	})

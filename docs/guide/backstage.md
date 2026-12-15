@@ -111,7 +111,7 @@ it at the integration level.
 | `Playthrough.cloud()` | What several stages share: one clock (advancing any stage runs every stage's frames), DataStores, MessagingService, MemoryStoreService. |
 | `stage.game`, `stage.Instance` | The stage's `game` and `Instance.new`. |
 | `stage.player` | The client's own player (client side only). |
-| `stage:require(path)` | A project file run in this stage, with `script` and `game` from its tree; instrumented with `--coverage`. |
+| `stage:require(path)` | A project file run in this stage, with `script` and `game` from its tree; instrumented with `--coverage`. It sees the globals the spec stubbed with `Playthrough.stubGlobal` before it loaded, over the stage's own. |
 | `stage:mock(path, value?)`, `stage:spy(path)` | Every later require of that file, or of `"@lune/<name>"`, in this stage gets `value`, or a copy of the real module whose functions are mocks returning nil (`spy`: calling the real ones). A ModuleScript of the stage in place of `path` (with a `value`) stands in for a module the code makes at run time, which has no file. Returns what requires get ([Mocking](mocking.md)). |
 | `stage:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance, and the built-in as `(instance, ...)` for an `fn` that acts and then lets the engine answer. Without `fn`, a spy on the built-in. |
 | `stage:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... |

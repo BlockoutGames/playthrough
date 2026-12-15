@@ -11,7 +11,7 @@ ends, so tests cannot leak stubs into each other.
 | `Playthrough.spy(table)` | The same, but each mock calls the real function until you stub it. |
 | `Playthrough.mock(path)`, `Playthrough.spy(path)` | Unit specs: every later require of that file, or of `"@lune/<name>"`, by the modules this spec file loads gets a mocked (or spied) copy of the real module. Returns the copy. |
 | `Playthrough.mock(path, value)` | Unit specs: those requires get `value` instead. |
-| `Playthrough.stubGlobal(name, value)` | Unit specs: the modules this spec file loads from then on see the global `name` (`print`, `warn`...) as `value`, as Vitest's `vi.stubGlobal` does. Returns `value`. |
+| `Playthrough.stubGlobal(name, value)` | Unit specs: the modules this spec file loads from then on see the global `name` (`print`, `warn`...) as `value`, as Vitest's `vi.stubGlobal` does; so do the modules a stage loads (`stage:require`) from then on. Returns `value`. |
 | `Playthrough.when(fn, ...).returns(...)` | What a mock function does when called with these arguments. Also `.returnsOnce(...)`, `.errors(problem)` and `.calls(fn)`; each returns the stubbing, so `.returnsOnce(1).returnsOnce(2)` chains. |
 | `Playthrough.strict(mock or table)` | Makes the mock, or every mock function in the table, strict ([below](#strict-mocks)). Returns what it was given. |
 | `Playthrough.mocked(fn)` | The mock object behind a mock function: its `mock.calls` and Jest's methods (`mockReturnValue`, `mockClear`...). |
