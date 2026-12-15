@@ -13,7 +13,6 @@ local embedded = require("../embedded")
 local instances = require("../unit/instances")
 local mutants = require("../mutate/mutants")
 local paths = require("../util/paths")
-local selection = require("../specs/selection")
 local unit = require("../unit/run")
 
 -- A loop body may run this many times more than it did unmutated before the mutant is stopped.
@@ -88,9 +87,6 @@ return {
 				replace = { [file] = source },
 				globals = globals,
 			})
-			if selection.failures(results) == 0 then
-				return nil, ticks
-			end
 			for _, result in results do
 				if result.error then
 					return `{result.file}: {result.error}`, ticks
@@ -101,7 +97,7 @@ return {
 					end
 				end
 			end
-			return "a spec failed", ticks
+			return nil, ticks
 		end
 
 		local killedAll, totalAll = 0, 0

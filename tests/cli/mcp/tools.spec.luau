@@ -508,4 +508,98 @@ return Playthrough.spec(function()
 		_, _, text = call("read_log", { path = `{ROOT}/none.log` })
 		expect(text).toBe(`no file {ROOT}/none.log`)
 	end)
+
+	test("a long error is cut, a test without a line has no source, and a log line can be empty", function()
+		local results = {
+			{
+				file = SPEC,
+				kind = "end-to-end",
+				seconds = 1,
+				logs = {},
+				tests = {
+					{
+						name = "long",
+						status = "failed",
+						seconds = 1,
+						error = string.rep("x", 4100),
+						steps = {},
+						logs = { { source = "server", level = "warning", at = 0 } },
+					},
+				},
+			},
+		}
+		write(
+			`{ROOT}/data/end-to-end.json`,
+			serde.encode(
+				"json",
+				{ version = 1, kind = "end-to-end", startedAt = 1, seconds = 1, shards = 1, results = results }
+			)
+		)
+		local out = call("get_failure", { file = SPEC })
+		expect(out.error).toBe(string.rep("x", 4000) .. "\n... (100 more characters)")
+		expect(out.source).toBeNil()
+		expect(out.gameLogs).toEqual({ "server warning: " })
+	end)
+
+	test("coverage_gaps puts uncalled functions first, then the most lines missed, then the name", function()
+		write(
+			`{ROOT}/data/end-to-end.json`,
+			serde.encode("json", {
+				version = 1,
+				kind = "end-to-end",
+				startedAt = 1,
+				seconds = 1,
+				shards = 1,
+				results = {},
+				coverage = {
+					lines = { ["src/A.luau"] = { 1, 2 }, ["src/C.luau"] = { 1, 2, 3 }, ["src/B.luau"] = { 1, 2, 3 } },
+					functions = { ["src/A.luau"] = { { name = "open", line = 1 } } },
+					branches = { ["src/B.luau"] = {} },
+					hits = { ["src/B.luau"] = "1:1", ["src/C.luau"] = "1:1" },
+					sources = {},
+					threshold = 0,
+				},
+			})
+		)
+		local out = call("coverage_gaps", {})
+		expect(out.files[1].file).toBe("src/A.luau")
+		expect(out.files[2].file).toBe("src/B.luau")
+		expect(out.files[3].file).toBe("src/C.luau")
+	end)
+
+	test("flaky_tests lists equally unsteady tests by name", function()
+		local function run(at: number, status: string): any
+			return {
+				at = at,
+				seconds = 1,
+				passed = 0,
+				failed = 0,
+				flaky = 0,
+				skipped = 0,
+				broken = 0,
+				tests = {
+					["e2e/Shop › b"] = { status = status, seconds = 1 },
+					["e2e/Shop › a"] = { status = status, seconds = 1 },
+				},
+			}
+		end
+		write(
+			`{ROOT}/data/history.json`,
+			serde.encode("json", { ["end-to-end"] = { run(1, "passed"), run(2, "flaky") } })
+		)
+		local out = call("flaky_tests", {})
+		expect(out.flaky[1].test).toBe("e2e/Shop › a")
+		expect(out.flaky[2].test).toBe("e2e/Shop › b")
+	end)
+
+	test("e2e_targets hands back the world calls for prompts and click detectors", function()
+		local surveyed = table.clone(SURVEY)
+		surveyed.prompts =
+			{ { path = { "Workspace", "Door", "Prompt" }, action = "Open", object = "Door", hold = 0, distance = 10 } }
+		surveyed.clickDetectors = { { path = { "Workspace", "Button", "ClickDetector" }, distance = 32 } } :: any
+		write(`{ROOT}/survey.json`, serde.encode("json", surveyed))
+		local out = call("e2e_targets", {})
+		expect(out.world[1].what).toBe("Open Door: Workspace.Door.Prompt")
+		expect(out.world[2].what).toBe("Button: Workspace.Button.ClickDetector")
+	end)
 end)

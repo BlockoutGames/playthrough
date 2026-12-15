@@ -417,7 +417,7 @@ local TOOLS: { Tool } = {
 							if #logs < 10 then
 								table.insert(
 									logs,
-									`{entry.source} {entry.level}: {tools.firstLine(entry.message, 300)}`
+									`{entry.source} {entry.level}: {tools.firstLine(entry.message, 300) or ""}`
 								)
 							end
 						end
