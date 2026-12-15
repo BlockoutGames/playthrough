@@ -177,12 +177,29 @@ local function context(): tools.Context
 				local text = serde.encode("json", { module = arguments[2], members = { { name = "total", line = 3 } } })
 				return { code = 0, stdout = text, output = text, log = log }
 			elseif command == "generate" then
+				local left: { any } = { { line = 2, member = "Basket.add" } }
+				for line = 3, 13 do
+					table.insert(left, { line = line, member = "Basket.total", condition = `n > {line}`, way = false })
+				end
+				left[2].closest, left[2].way = "Basket.total(1)", true
+				local made = arguments[2] == "src/Basket.luau"
 				local text = serde.encode("json", {
 					file = "tests/unit/Basket.spec.luau",
 					written = not table.find(arguments, "--dry-run"),
 					exists = false,
 					text = "-- the whole spec",
-					tests = { { name = "total returns a number", code = "...", snippet = "..." } },
+					tests = if made
+						then {
+							{ name = "total returns a number", member = "total", code = "...", snippet = "..." },
+							{ name = "total(0) returns 0", member = "total", code = "...", snippet = "..." },
+						}
+						else {},
+					before = { lines = 0, linesTotal = 10, branches = 0, branchesTotal = 4, killed = 0, mutants = 6 },
+					after = { lines = 8, linesTotal = 10, branches = 3, branchesTotal = 4, killed = 3, mutants = 6 },
+					left = if made then left else {},
+					survivors = { { line = 4, change = "> -> >=", code = "if n > 0 then" } },
+					findings = { "Basket.total(nil) crashed: attempt to compare nil < number" },
+					dropped = { "Basket.path(): what it gives holds this machine's folders" },
 				})
 				return { code = 0, stdout = text, output = text, log = log }
 			end
@@ -453,16 +470,10 @@ return Playthrough.spec(function()
 	end)
 
 	test("coverage_gaps lists the uncalled functions and the lines never run", function()
-		local out = data("coverage_gaps", {})
-		expect(out.total.lines).toBe("60.0% (3/5)")
-		expect(out.files[1]).toEqual({
-			file = "src/Shop.luau",
-			lines = "60% (3/5)",
-			missed = 2,
-			uncalled = 1,
-			uncalledFunctions = { "refund:5" },
-			missedLines = "5-6",
-		})
+		expect((call("coverage_gaps", {}))).toBe(
+			"lines 60.0% (3/5), functions 50.0% (1/2), branches 100.0% (0/0)\n"
+				.. "src/Shop.luau 60% (3/5): never called refund:5; lines never run 5-6"
+		)
 		local _, isError = call("coverage_gaps", { file = "nothing-matches" })
 		expect(isError).toBe(false)
 	end)
@@ -513,13 +524,32 @@ return Playthrough.spec(function()
 		expect(isError).toBe(true)
 	end)
 
-	test("generate_tests names the spec and its tests, without their code", function()
-		expect(data("generate_tests", { module = "src/Basket.luau", dryRun = true })).toEqual({
-			file = "tests/unit/Basket.spec.luau",
-			written = false,
-			existed = false,
-			tests = { "total returns a number" },
-		})
+	test("generate_tests says what it wrote, what the specs cover before and after, and what is left", function()
+		expect((call("generate_tests", { module = "src/Basket.luau" }))).toBe(table.concat({
+			"wrote tests/unit/Basket.spec.luau: 2 tests for total (1 call left out)",
+			"lines 0% -> 80% (8/10), branches 0% -> 75% (3/4), mutation 0% -> 50% (3/6)",
+			"left 12 (no test reaches these: write a test for each):",
+			"  line 2 Basket.add: never called",
+			"  line 3 Basket.total: make `n > 3` true; closest call: Basket.total(1)",
+			"  line 4 Basket.total: make `n > 4` false",
+			"  line 5 Basket.total: make `n > 5` false",
+			"  line 6 Basket.total: make `n > 6` false",
+			"  line 7 Basket.total: make `n > 7` false",
+			"  line 8 Basket.total: make `n > 8` false",
+			"  line 9 Basket.total: make `n > 9` false",
+			"  line 10 Basket.total: make `n > 10` false",
+			"  line 11 Basket.total: make `n > 11` false",
+			`  ... 2 more: {ROOT}/mcp/generate_tests.log`,
+			"survivors 1 (no test fails when the code changes so: check what it does):",
+			"  line 4: > -> >= in `if n > 0 then`",
+			"findings 1 (calls that crashed or never finished):",
+			"  Basket.total(nil) crashed: attempt to compare nil < number",
+		}, "\n"))
+	end)
+
+	test("generate_tests with nothing new to write says so, with what is left", function()
+		local text = call("generate_tests", { module = "src/Shop.luau", dryRun = true })
+		expect(text).toMatch("^tests/unit/Basket%.spec%.luau: no new tests %(1 call left out%)\nlines ")
 	end)
 
 	test("get_config gives a line per section, marking what the file or the environment set", function()
@@ -664,6 +694,10 @@ return Playthrough.spec(function()
 	end)
 
 	test("coverage_gaps puts uncalled functions first, then the most lines missed, then the name", function()
+		local uncalled = {}
+		for line = 1, 11 do
+			table.insert(uncalled, { name = `f{line}`, line = line })
+		end
 		write(
 			`{ROOT}/data/end-to-end.json`,
 			serde.encode("json", {
@@ -675,18 +709,25 @@ return Playthrough.spec(function()
 				results = {},
 				coverage = {
 					lines = { ["src/A.luau"] = { 1, 2 }, ["src/C.luau"] = { 1, 2, 3 }, ["src/B.luau"] = { 1, 2, 3 } },
-					functions = { ["src/A.luau"] = { { name = "open", line = 1 } } },
-					branches = { ["src/B.luau"] = {} },
-					hits = { ["src/B.luau"] = "1:1", ["src/C.luau"] = "1:1" },
+					functions = { ["src/A.luau"] = uncalled },
+					branches = {
+						["src/B.luau"] = { { line = 1, block = 1, arm = 0 }, { line = 1, block = 1, arm = 1 } },
+					},
+					hits = { ["src/B.luau"] = "1:1,-1:1", ["src/C.luau"] = "1:1" },
 					sources = {},
 					threshold = 0,
 				},
 			})
 		)
-		local out = data("coverage_gaps", {})
-		expect(out.files[1].file).toBe("src/A.luau")
-		expect(out.files[2].file).toBe("src/B.luau")
-		expect(out.files[3].file).toBe("src/C.luau")
+		local lines = string.split((call("coverage_gaps", {})), "\n")
+		expect(lines[2]).toBe(
+			"src/A.luau 0% (0/2): never called f1:1, f2:2, f3:3, f4:4, f5:5, f6:6, f7:7, f8:8, f9:9, f10:10 and 1 more; lines never run 1-2"
+		)
+		expect(lines[3]).toBe("src/B.luau 33% (1/3): lines never run 2-3; one way only at 1")
+		expect(lines[4]).toMatch("^src/C%.luau")
+		expect((call("coverage_gaps", { limit = 1 }))).toContain(
+			"\n2 more files (coverage_gaps with a file or a higher limit)"
+		)
 	end)
 
 	test("flaky_tests lists equally unsteady tests by name, up to the limit", function()

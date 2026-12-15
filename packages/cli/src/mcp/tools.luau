@@ -15,6 +15,7 @@
 
 local fs = require("@lune/fs")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
+local answer = require("../generate/answer")
 local config = require("../config/config")
 local json = require("./json")
 local paths = require("../util/paths")
@@ -47,6 +48,7 @@ local tools = {}
 
 tools.MAX_FAILURES = 10 -- failures listed in a run's summary; get_failure has the rest
 tools.MESSAGE = 240 -- characters of a failure's message in a summary
+tools.LISTED = 10 -- items of each list in generate_tests' and coverage_gaps' answers
 
 local function mcpFolder(settings: config.Config): string
 	return paths.join(settings.report.folder, "mcp")
@@ -604,7 +606,7 @@ local TOOLS: { Tool } = {
 	{
 		name = "coverage_gaps",
 		title = "Coverage gaps",
-		description = "From the last runs with coverage (run_tests with coverage = true): the totals, then the files with the most not covered, each with its functions never called and the line ranges never run. Write a test of the behaviour those lines hold.",
+		description = "From the last runs with coverage (run_tests with coverage = true): the totals, then the files with the most not covered: functions never called, lines never run, and lines whose branches went one way only. generate_tests on a module says which condition and way.",
 		input = {
 			limit = { type = "integer", minimum = 1, maximum = 100, description = "Files listed at most (default 10)" },
 			file = { type = "string", description = "Only files whose path contains this" },
@@ -617,23 +619,52 @@ local TOOLS: { Tool } = {
 			end
 			local files = {}
 			for _, file in measured.built.files do
-				if #file.missed > 0 and (input.file == nil or string.find(file.file, input.file, 1, true)) then
-					local uncalled = {}
-					for _, fn in file.functions do
-						if fn.calls == 0 then
-							table.insert(uncalled, `{fn.name}:{fn.line}`)
-						end
+				local uncalled, oneWay = {}, {}
+				for _, fn in file.functions do
+					if fn.calls == 0 then
+						table.insert(uncalled, `{fn.name}:{fn.line}`)
 					end
-					local ranges = summary.ranges(file.missed, file.lines)
+				end
+				for _, branch in file.branches do
+					if
+						branch.taken == 0
+						and (file.hits[branch.line] or 0) > 0
+						and not table.find(oneWay, branch.line)
+					then
+						table.insert(oneWay, branch.line)
+					end
+				end
+				if
+					(#file.missed > 0 or #oneWay > 0)
+					and (input.file == nil or string.find(file.file, input.file, 1, true))
+				then
+					local parts = {}
+					if #uncalled > 0 then
+						local shown = { table.unpack(uncalled, 1, math.min(#uncalled, tools.LISTED)) }
+						local more = if #uncalled > tools.LISTED then ` and {#uncalled - tools.LISTED} more` else ""
+						table.insert(parts, `never called {table.concat(shown, ", ")}{more}`)
+					end
+					if #file.missed > 0 then
+						table.insert(
+							parts,
+							`lines never run {tools.firstLine(summary.ranges(file.missed, file.lines), 200)}`
+						)
+					end
+					if #oneWay > 0 then
+						table.insert(parts, `one way only at {tools.firstLine(table.concat(oneWay, ", "), 120)}`)
+					end
 					table.insert(files, {
+						text = string.format(
+							"%s %.0f%% (%d/%d): %s",
+							file.file,
+							file.percent,
+							file.covered,
+							file.total,
+							table.concat(parts, "; ")
+						),
 						file = file.file,
-						lines = string.format("%.0f%% (%d/%d)", file.percent, file.covered, file.total),
 						missed = #file.missed,
 						uncalled = #uncalled,
-						uncalledFunctions = if #uncalled > 0
-							then { table.unpack(uncalled, 1, math.min(#uncalled, 10)) }
-							else nil,
-						missedLines = if #ranges > 300 then string.sub(ranges, 1, 300) .. "..." else ranges,
 					})
 				end
 			end
@@ -644,12 +675,17 @@ local TOOLS: { Tool } = {
 				end
 				return if a.missed == b.missed then a.file < b.file else a.missed > b.missed
 			end)
-			local limit = input.limit or 10
-			return {
-				total = measured.total,
-				files = { table.unpack(files, 1, math.min(#files, limit)) },
-				moreFiles = if #files > limit then #files - limit else nil,
-			}
+			local total = measured.total
+			local lines = { `lines {total.lines}, functions {total.functions}, branches {total.branches}` }
+			local limit = input.limit or tools.LISTED
+			for index, file in files do
+				if index > limit then
+					table.insert(lines, `{#files - limit} more files (coverage_gaps with a file or a higher limit)`)
+					break
+				end
+				table.insert(lines, file.text)
+			end
+			return table.concat(lines, "\n")
 		end,
 	},
 	{
@@ -671,7 +707,7 @@ local TOOLS: { Tool } = {
 	{
 		name = "generate_tests",
 		title = "Write a module's tests",
-		description = "Writes a test for each function of a module no spec tests yet, into its spec (made at the level's mirror path if missing): typed arguments, edge cases per parameter, checks that run, and a TODO for each exact value. An existing spec only gains tests. Returns the spec's path and the tests' names, not their code: read the file to fill the TODOs.",
+		description = "Runs a module's untested functions and writes what they do as tests into its spec. Says what the module's unit specs cover before and after, and what is left: each branch no test reaches (the condition and the way it must go) and each code change no test catches. Write tests only for those, then call it again.",
 		input = {
 			module = { type = "string", description = "The module's path, inside the project" },
 			level = {
@@ -701,12 +737,26 @@ local TOOLS: { Tool } = {
 			if ran.code ~= 0 or not ok then
 				error(`generate failed (exit code {ran.code}):\n{table.concat(tail(ran.output, 12), "\n")}`, 0)
 			end
-			local names = {}
-			for _, written in generated.tests do
-				table.insert(names, written.name)
+			local members = {}
+			for _, made in generated.tests do
+				if not table.find(members, made.member) then
+					table.insert(members, made.member)
+				end
 			end
-			-- The file text and snippets stay out: the agent reads the spec only to fill its TODOs.
-			return { file = generated.file, written = generated.written, existed = generated.exists, tests = names }
+			local count = #generated.tests
+			local verb = if generated.written then "wrote" else "would write"
+			local lines = {
+				if count == 0
+					then `{generated.file}: no new tests`
+					else `{verb} {generated.file}: {plural(count, "test")} for {table.concat(members, ", ")}`,
+			}
+			local dropped = #(generated.dropped or {})
+			if dropped > 0 then
+				lines[1] ..= ` ({plural(dropped, "call")} left out)`
+			end
+			local listed = answer.lines(generated, tools.LISTED, ran.log)
+			table.move(listed, 1, #listed, 2, lines)
+			return table.concat(lines, "\n")
 		end,
 	},
 	{

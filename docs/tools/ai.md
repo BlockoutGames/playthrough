@@ -81,9 +81,9 @@ per-request `_meta`) and the earlier ones that start with `initialize` (2025-11-
 | `last_results`          | The last run of each level, as `run_tests` reports it, without running.       |
 | `get_failure`           | One failure in full: the error (without the runner's frames), the spec lines around it, the player's screen, the game's errors, steps, earlier attempts, the trace page, and the other tests that failed with the same message. |
 | `flaky_tests`           | Tests whose status changed over the runs in the report's history.             |
-| `coverage_gaps`         | Coverage totals, then the files missing most: functions never called and line ranges never run. |
+| `coverage_gaps`         | Coverage totals, then the files missing most, a line each: functions never called, line ranges never run, lines whose branches went one way only. |
 | `inspect_module`        | A module's exported functions with their types and lines, and which are tested ([`playthrough inspect`](../reference/cli.md#playthrough-inspect)). |
-| `generate_tests`        | Writes tests for a module's untested functions ([`playthrough generate`](../reference/cli.md#playthrough-generate)): the spec's path and the tests' names, not their code. |
+| `generate_tests`        | Writes tests for a module's untested functions ([`playthrough generate`](../reference/cli.md#playthrough-generate)), then says what the module's unit specs cover before and after (lines, branches, mutants caught) and what is left: each branch arm no test takes (its condition, the way it must go, the closest call tried), each function never called, each mutant no test catches, each call that crashed or hung; at most 10 of each, then the log with the rest. |
 | `get_config`            | The resolved `playthrough.toml`, a line per section; `*` marks what the file set, `(VAR)` what the environment set. |
 | `doctor`                | Ready or not, and each problem and warning with its fix.                      |
 | `survey_game`           | What the game has ([`playthrough survey`](../reference/cli.md#playthrough-survey)), in a few lines; reuses the last survey unless `refresh`. |
@@ -112,6 +112,18 @@ tests/unit/Shop.spec.luau
   43 stock › shields are in stock: same error as line 40
   46 stock › potions are in stock: same error as line 40
 log: .playthrough/mcp/run_tests.log
+```
+
+A `generate_tests` answer for a module no spec tested (408 characters): an agent writes one
+test, for `left`, and a check for the survivor, then calls it again to see both gone.
+
+```text
+would write tests/unit/Grade.spec.luau: 5 tests for of, label
+lines 0% -> 91% (11/12), branches 0% -> 83% (5/6), mutation 0% -> 75% (3/4)
+left 1 (no test reaches these: write a test for each):
+  line 13 Grade.label: make `name == string.rep("ab", 3)` true; closest call: Grade.label("", 1)
+survivors 1 (no test fails when the code changes so: check what it does):
+  line 7: < -> <= in `elseif score < 0 then`
 ```
 
 No tool runs a shell command or reads or writes outside the project: test filters and paths are

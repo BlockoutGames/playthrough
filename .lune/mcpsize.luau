@@ -35,10 +35,15 @@ local BUDGET: { [string]: number } = {
 	['demo generate_survey_specs {"dryRun":true}'] = 480,
 	["demo get_config"] = 1100,
 	["demo doctor"] = 380,
+	['demo generate_tests {"dryRun":true,"module":"src/Grade.luau"}'] = 470,
+	['demo generate_tests {"dryRun":true,"module":"src/Shop.luau"}'] = 330,
+	['demo run_tests {"coverage":true,"level":"unit"}'] = 1480,
+	["demo coverage_gaps"] = 650,
 	["repo list_tests"] = 4300,
 	['repo run_tests {"files":["tests/cli/util"],"level":"unit"}'] = 800,
 	["repo get_config"] = 1100,
 	["repo doctor"] = 420,
+	['repo generate_tests {"dryRun":true,"module":"packages/cli/src/util/glob.luau"}'] = 380,
 }
 local SHOW = table.find(process.args, "--show") ~= nil
 
@@ -122,6 +127,28 @@ return Playthrough.spec(function()
 end)
 ]]
 
+-- A module no spec tests: generate_tests writes its tests and says what is left.
+local GRADE = [[
+local Grade = {}
+function Grade.of(score: number): string
+	if score >= 90 then
+		return "A"
+	elseif score >= 75 then
+		return "B"
+	elseif score < 0 then
+		error("a score is 0 or more")
+	end
+	return "C"
+end
+function Grade.label(name: string, score: number): string
+	if name == string.rep("ab", 3) then
+		return "?"
+	end
+	return `{name}: {Grade.of(score)}`
+end
+return Grade
+]]
+
 local function setup()
 	if fs.isDir(DEMO) then
 		fs.removeDir(DEMO)
@@ -130,6 +157,7 @@ local function setup()
 	fs.copy("packages/runtime/src", `{DEMO}/DevPackages/Playthrough`)
 	fs.writeDir(`{DEMO}/tests/unit`)
 	fs.writeFile(`{DEMO}/src/Shop.luau`, SHOP)
+	fs.writeFile(`{DEMO}/src/Grade.luau`, GRADE)
 	fs.writeFile(`{DEMO}/tests/unit/Shop.spec.luau`, SPEC)
 	fs.writeFile(`{DEMO}/tests/unit/Broken.spec.luau`, "return Playthrough.spec(function()\n\ttest(\n")
 	fs.writeDir(`{DEMO}/.playthrough/data`)
@@ -216,12 +244,17 @@ local DEMO_CALLS: { Call } = {
 	{ name = "generate_survey_specs", arguments = { dryRun = true } },
 	{ name = "get_config" },
 	{ name = "doctor" },
+	{ name = "generate_tests", arguments = { module = "src/Grade.luau", dryRun = true } },
+	{ name = "generate_tests", arguments = { module = "src/Shop.luau", dryRun = true } },
+	{ name = "run_tests", arguments = { level = "unit", coverage = true } },
+	{ name = "coverage_gaps" },
 }
 local REPO_CALLS: { Call } = {
 	{ name = "list_tests" },
 	{ name = "run_tests", arguments = { level = "unit", files = { "tests/cli/util" } } },
 	{ name = "get_config" },
 	{ name = "doctor" },
+	{ name = "generate_tests", arguments = { module = "packages/cli/src/util/glob.luau", dryRun = true } },
 }
 
 local over = 0
