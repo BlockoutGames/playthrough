@@ -91,7 +91,9 @@ As IntelliJ does for JUnit. In a module, **Go to Test or Create Test** (in the e
 right-click menu) opens its spec, or offers to generate one. In a spec, it goes back to the module. Each exported function has a CodeLens: **N tests**
 lists them, **Generate test** writes its tests, with arguments built from its types, edge cases
 and a TODO for each exact value. In a spec, type `test` to insert a whole test for a function of
-the module that has none, its arguments as tab stops.
+the module that has none, its arguments as tab stops. What generation leaves, each branch no test
+takes and each code change no test catches, shows on its line with a quick fix that adds a test
+for it to the spec.
 </details>
 
 <details>

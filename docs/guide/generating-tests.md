@@ -327,7 +327,8 @@ with a message saying why. Run it again and it adds nothing.
 The [extension](../tools/vscode.md#generating-tests) does the same from the editor: **Go to Test or Create Test**
 goes between a module and its specs and offers to create one, a CodeLens over each function
 shows its tests or generates them, and typing `test` in a spec offers a whole test for each
-function of the module it requires that has none.
+function of the module it requires that has none. What is left shows on its line of the module,
+with a quick fix that adds a test for it to the spec.
 
 ## End-to-end specs
 
