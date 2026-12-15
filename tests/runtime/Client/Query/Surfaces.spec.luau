@@ -98,6 +98,26 @@ return Playthrough.spec(function()
 		expect(why(surface(world, sign, Enum.NormalId.Back))).toBe("is behind the camera")
 	end)
 
+	test("the player's own character does not block their view of a sign", function()
+		local world, Surfaces = scene()
+		local sign = part(world, "Board", CFrame.new(), Vector3.new(10, 10, 1))
+		local character = world.Instance.new("Model")
+		character.Name = "Player"
+		character.Parent = world.game.Workspace
+		local body = part(world, "Torso", CFrame.new(0, 0, 10), Vector3.new(4, 4, 1))
+		body.Parent = character
+		world:set(world.player, "Character", character)
+		world:stub("Workspace", "Raycast", function(_: any, _origin: any, _direction: any, params: any): any
+			for _, ignored in params.FilterDescendantsInstances do
+				if body == ignored or body:IsDescendantOf(ignored) then
+					return nil
+				end
+			end
+			return { Instance = body }
+		end)
+		expect(select(2, Surfaces.toScreen(surface(world, sign, Enum.NormalId.Back), WHOLE))).toBeNil()
+	end)
+
 	test("every face has its own axes, so a canvas reads the right way round on each", function()
 		local world, Surfaces = scene()
 		local camera = world.game.Workspace.CurrentCamera

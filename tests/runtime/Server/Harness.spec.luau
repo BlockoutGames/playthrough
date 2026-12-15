@@ -7,8 +7,14 @@ local session = require("../session")
 local test, expect = Playthrough.test, Playthrough.expect
 
 -- A place ready for a run: `body(P, server)` builds the spec with the server's own runtime `P`.
--- Returns the result the harness ended the test with, and the server world.
-local function run(args: { [string]: any }, body: ((P: any, server: any) -> any)?, clients: number?): (any, any)
+-- Returns the result the harness ended the test with, and the server world. `ready(server, clients)`
+-- runs once the client worlds are made.
+local function run(
+	args: { [string]: any },
+	body: ((P: any, server: any) -> any)?,
+	clients: number?,
+	ready: ((server: any, clients: { any }) -> ())?
+): (any, any)
 	local server, folder = session.place()
 	local ended = nil
 	server:stub("StudioTestService", "GetTestArgs", function()
@@ -23,8 +29,12 @@ local function run(args: { [string]: any }, body: ((P: any, server: any) -> any)
 		module.Parent = folder.Root
 		server:mock(module, body(server:require(`{session.RUNTIME}/init.luau`), server))
 	end
-	for _ = 1, clients or 0 do
-		session.client(server)
+	local made = {}
+	for index = 1, clients or 0 do
+		made[index] = session.client(server)
+	end
+	if ready then
+		ready(server, made)
 	end
 	server:require(`{session.RUNTIME}/Server/Harness.luau`).run(folder)
 	return ended, server
@@ -108,6 +118,44 @@ return Playthrough.spec(function()
 		expect(result.tests[1].error).toBe("the game logged an error (server): Shop broke")
 		expect(#result.logs).toBe(2)
 		expect(result.logs[2].level).toBe("warning")
+		local warned = run(ARGS, function(P: any, server: any)
+			return P.spec({ clients = 1, failOnErrors = true }, function()
+				P.test("warns", function()
+					server:fire(
+						server.game:GetService("LogService"),
+						"MessageOut",
+						"careful",
+						Enum.MessageType.MessageWarning
+					)
+				end)
+			end)
+		end, 1)
+		expect(warned.tests[1].status).toBe("passed")
+	end)
+
+	test("a test over a perf budget fails and says what grew; one within it passes", function()
+		local function measured(limits: any): any
+			return run(
+				ARGS,
+				function(P: any)
+					return P.spec({ clients = 1, budgets = limits }, function()
+						P.test("plays", function() end)
+					end)
+				end,
+				1,
+				function(_, clients)
+					local memory = 100
+					clients[1]:stub("Stats", "GetTotalMemoryUsageMb", function()
+						memory += 50
+						return memory
+					end)
+				end
+			).tests[1]
+		end
+		local over = measured({ memory = 10 })
+		expect(over.status).toBe("failed")
+		expect(over.error).toContain("client 1: memory grew")
+		expect(measured({ memory = 100000, frameTime = 1000 }).status).toBe("passed")
 	end)
 
 	test("with coverage on, the server's and each client's counts come back", function()
@@ -154,9 +202,21 @@ return Playthrough.spec(function()
 	end)
 
 	test("a survey reports the world and the first player's screen", function()
-		local result = run(with({ survey = true }), nil, 1)
-		expect(result.survey.world).never.toBeNil()
-		expect(result.survey.screen).toEqual({})
+		local result = run(with({ survey = true }), nil, 1, function(server, clients)
+			server:spawn(server.game:GetService("Players"):GetPlayers()[1])
+			-- the game builds its interface a moment after the player joins; the survey waits for it
+			local client, frames = clients[1], 0
+			local building
+			building = client.game:GetService("RunService").Heartbeat:Connect(function()
+				frames += 1
+				if frames == 60 then
+					building:Disconnect()
+					client.Instance.new("ScreenGui", client.player.PlayerGui).Name = "Shop"
+				end
+			end)
+		end)
+		expect(result.survey.world.modules).toEqual({})
+		expect(result.survey.screen).toEqual({ { name = "Shop", enabled = true, buttons = {}, inputs = {} } })
 		expect(result.survey.screenError).toBeNil()
 		local alone = run(with({ survey = true }))
 		expect(alone.error).toBe("only 0 of 1 clients joined within 90s")

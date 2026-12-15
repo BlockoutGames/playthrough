@@ -38,6 +38,8 @@ export type Scheduler = {
 	flush: () -> (),
 	raise: () -> (),
 	stats: () -> (number, number), -- threads waiting, timers pending
+	-- Waits and delays pending, and the seconds until the first and the last of them is due.
+	timers: () -> (number, number?, number?),
 }
 
 function scheduler.new(frame: (dt: number) -> ()): Scheduler
@@ -230,6 +232,14 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 				table.clear(errors)
 				error(`a world thread failed: {first}`, 0)
 			end
+		end,
+		timers = function(): (number, number?, number?)
+			local first, last = nil, nil
+			for _, timer in timers do
+				first = math.min(first or math.huge, timer.at - now)
+				last = math.max(last or -math.huge, timer.at - now)
+			end
+			return #timers, first, last
 		end,
 		stats = function(): (number, number)
 			local waiting, pending = 0, #deferred

@@ -51,7 +51,8 @@ local function noop() end
 
 -- A world for `context` (the unit run's), with the mocks of the runtime the spec loaded (`Mock`),
 -- so expect's call matchers know the stubs.
-function world.new(context: Context, given: Options?, Mock: any): any
+-- `Timers` is the spec's fake timers module: while they are on, they drive this world's clock.
+function world.new(context: Context, given: Options?, Mock: any, Timers: any): any
 	local options: Options = given or {}
 	for key in options :: any do
 		if not OPTIONS[key] then
@@ -128,6 +129,14 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	local globalSettings = roblox.Instance.new("GlobalSettings")
 	roblox.Instance.new("NetworkSettings").Parent = globalSettings
 	globalSettings:FindFirstChildOfClass("NetworkSettings").Name = "Network"
+	if options.plugin then
+		-- and settings().Studio, as Studio gives a plugin: its Theme (stub StudioTheme's GetColor)
+		-- and ThemeChanged to fire.
+		local studio = roblox.Instance.new("Studio")
+		studio.Name = "Studio"
+		studio.Theme = roblox.Instance.new("StudioTheme")
+		studio.Parent = globalSettings
+	end
 	local wrappedSettings = membrane.wrap(globalSettings)
 	local function writer(kind: string): (...any) -> ()
 		return function(...: any)
@@ -210,6 +219,7 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	self.game = game
 	self.Instance = Instance
 	self.plugin = plugin
+	self.settings = wrappedSettings
 
 	-- Loads a project file with this world's engine, its own module cache, and the mocks given.
 	function self.require(_: any, path: string): any
@@ -404,6 +414,16 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		finish()
 	end
 	self[INTERNALS] = { engine = engine, api = api }
+	if Timers then
+		Timers.attach(self, {
+			id = scheduler,
+			advance = function(seconds: number)
+				scheduler.advance(seconds)
+				finish()
+			end,
+			timers = scheduler.timers,
+		})
+	end
 	return table.freeze(self)
 end
 

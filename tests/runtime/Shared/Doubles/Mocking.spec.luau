@@ -287,4 +287,35 @@ return Playthrough.spec(function()
 			expect(target.add).toBe(original)
 		end)
 	end)
+
+	describe("jest's mock functions", function()
+		test("an implementation once comes before the default, and the default can be read back", function()
+			local fn = Playthrough.jestGlobals().jest.fn()
+			local function default()
+				return "default"
+			end
+			fn.mockImplementation(default)
+			fn.mockImplementationOnce(function()
+				return "once"
+			end)
+			expect(fn()).toBe("once")
+			expect(fn()).toBe("default")
+			expect(fn.getMockImplementation()).toBe(default)
+		end)
+
+		test("spyOn needs a function, and clear and reset all reach every mock", function()
+			local jest = Playthrough.jestGlobals().jest
+			expect(function()
+				jest.spyOn({ price = 5 }, "price")
+			end).toThrow("spyOn: price is not a function")
+			local fn = jest.fn(function()
+				return 1
+			end)
+			fn()
+			jest.clearAllMocks()
+			expect(fn).never.toHaveBeenCalled()
+			jest.resetAllMocks()
+			expect(fn()).toBeNil()
+		end)
+	end)
 end)

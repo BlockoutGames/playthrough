@@ -181,6 +181,9 @@ end)
 In a unit spec, `Playthrough.timers` takes over time for the modules the spec requires:
 `task.delay`, `task.wait`, `task.defer`, `os.clock` and `os.time` follow a clock the test moves,
 so code that waits runs at once. Times are seconds. Every test starts with real time.
+While fake time is on, it moves each [world](../../guide/world.md) the test made as well:
+`advance` advances the world's clock, `runAll` and `runOnlyPending` run its waits and delays,
+and `pending` counts them (worlds on one cloud share one clock, moved once).
 
 | Call                            | Does                                                            |
 | ------------------------------- | --------------------------------------------------------------- |

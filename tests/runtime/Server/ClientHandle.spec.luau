@@ -129,6 +129,10 @@ return Playthrough.spec(function()
 		}).Parent =
 			client.player.PlayerGui
 		expect(player:snapshot()).toBe('- ScreenGui Shop\n  - TextLabel "Coins: 5" #Coins\n  - TextButton "Buy" #Buy')
+		-- what toMatchScreenSnapshot compares with the saved file: the element's own outline
+		local shot = player:getByName("Buy"):_screenSnapshot(nil, 1)
+		expect(shot.pass).toBe(true)
+		expect(shot.value).toContain('TextButton "Buy" #Buy')
 	end)
 
 	test("call runs a client function on that client and returns all it returned", function()
@@ -204,6 +208,27 @@ return Playthrough.spec(function()
 		end).toThrow("remote events are not recorded in this spec (recordRemotes = false)")
 	end)
 
+	test("a client starts once its game has loaded, and passes over messages that are not commands", function()
+		local player, server = joined(function(world: any)
+			world:stub("DataModel", "IsLoaded", function()
+				return false
+			end)
+			local frames = 0
+			local loading
+			loading = world.game:GetService("RunService").Heartbeat:Connect(function()
+				frames += 1
+				if frames == 3 then
+					loading:Disconnect()
+					world:fire(world.game, "Loaded")
+				end
+			end)
+		end)
+		local channel = server.game:GetService("ReplicatedStorage").Playthrough.Channel
+		channel:FireClient(player.player, "hello")
+		channel:FireClient(player.player, { kind = "log" })
+		expect(player:snapshot()).toBe("(nothing on screen)")
+	end)
+
 	test("leave disconnects the player, unless Studio says it cannot leave yet", function()
 		local player, server, client = joined()
 		local can = false
@@ -211,7 +236,16 @@ return Playthrough.spec(function()
 			return can
 		end)
 		client:stub("StudioTestService", "LeaveTest", function()
-			server:leave(player.player)
+			-- the server sees the player go half a second later, as over a network
+			local frames = 0
+			local going
+			going = server.game:GetService("RunService").Heartbeat:Connect(function()
+				frames += 1
+				if frames == 30 then
+					going:Disconnect()
+					server:leave(player.player)
+				end
+			end)
 		end)
 		expect(function()
 			player:leave()
@@ -365,7 +399,7 @@ return Playthrough.spec(function()
 		s:startRecording()
 		local player = s:client(1)
 		local remote = remotes(server)
-		remotes(client)
+		local clientRemote = remotes(client)
 		local logs = server.game:GetService("LogService")
 		local trusting = remote.OnServerEvent:Connect(function(from: any, item: any)
 			if item == nil then
@@ -393,6 +427,23 @@ return Playthrough.spec(function()
 			end,
 		})
 		expect(custom.skipped).toBe(0)
+		local character = server:spawn(s:client(2).player)
+		local copy = client.Instance.new("Model") -- player 2's character, as replication brings it to client 1
+		copy.Name = character.Name
+		copy.Parent = client.game.Workspace
+		local got = {}
+		local listening = remote.OnServerEvent:Connect(function(_: any, item: any)
+			table.insert(got, item)
+		end)
+		player:fuzzServer("Buy", { unchanged = false, settle = 0 })
+		listening:Disconnect()
+		expect(table.find(got, character)).never.toBeNil()
+		client:stub(clientRemote, "FireServer", function()
+			error("Roblox will not carry this", 0)
+		end)
+		local refused = player:fuzzServer("Buy", { unchanged = false })
+		expect(refused.fired).toBe(0)
+		expect(refused.skipped).toBeGreaterThan(20)
 		expect(function()
 			player:fuzzServer("Missing")
 		end).toThrow('no RemoteEvent named "Missing"')

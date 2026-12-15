@@ -31,14 +31,17 @@ expect(player:GetAttribute("Coins")).toBe(90)
   tree order; a label's `ContentText` is its `Text` as a player reads it (rich text tags out); a
   ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does), and
   `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` has Roblox's
-  defaults (unit specs have no physics: stub the `Raycast`). `settings()` is Studio's
-  GlobalSettings, with its `Network` settings.
+  defaults (unit specs have no physics: stub the `Raycast`). `settings()` (also `world.settings`) is
+  Studio's GlobalSettings, with its `Network` settings, and in a `plugin = true` world its
+  `Studio` settings: stub `StudioTheme`'s `GetColor` for `settings().Studio.Theme`, and
+  `world:fire` its `ThemeChanged`.
 - **Time that moves only when you say.** `world:advance(seconds)` runs 60 Hz frames:
   RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the
   `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
   `time` and `DateTime.now` read the world's clock. A wait on the spec's own thread
   (`task.wait`, a signal's `Wait`, `WaitForChild`, `InvokeServer`) moves the clock until it is
-  answered, so a spec can call code that waits.
+  answered, so a spec can call code that waits. Fake timers (`Playthrough.timers`,
+  `jest.useFakeTimers`) move the clock of each world the test made with their own: `advance(2)` is `world:advance(2)`.
 - **A short list of services**, each in its own file under
   [`packages/cli/src/unit/world/builtins`](../../packages/cli/src/unit/world/builtins) with what it
   keeps and what it does not claim: Players (join, leave, spawn, `PlayerAdded`, `LocalPlayer`,

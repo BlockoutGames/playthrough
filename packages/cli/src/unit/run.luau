@@ -60,7 +60,7 @@ local function environment(options: Options): Environment
 	-- Playthrough.world: each world gets the run's sources (instrumented with --coverage) and _G.
 	globals[Protocol.WORLD_GLOBAL] = table.freeze({
 		cloud = world.cloud,
-		world = function(given: any, Mock: any): any
+		world = function(given: any, Mock: any, Timers: any): any
 			return world.new({
 				runtime = options.runtime,
 				runtimeFiles = options.runtimeFiles,
@@ -68,7 +68,7 @@ local function environment(options: Options): Environment
 				globals = globals,
 				tree = options.tree,
 				treeProblem = options.treeProblem,
-			}, given, Mock)
+			}, given, Mock, Timers)
 		end,
 	})
 	local function fromRuntime(path: string, fallback: any): any

@@ -40,6 +40,27 @@ local function remoGame(): Instance
 end
 
 return Playthrough.spec(function()
+	test("recording keeps the first 2000 events, so a remote fired every frame cannot fill memory", function()
+		local world = Playthrough.world()
+		local storage = world.game:GetService("ReplicatedStorage")
+		local remote = world.Instance.new("RemoteEvent")
+		remote.Name = "Ping"
+		remote.Parent = storage
+		local Recorder = world:require("packages/runtime/src/Roblox/Network.luau")
+		local recorder = Recorder.record(storage, function(watched: any)
+			return watched.OnServerEvent
+		end, function(_: any, ...: any)
+			return 1, table.pack(...)
+		end)
+		local player = world:join()
+		for index = 1, 2001 do
+			world:fire(remote, "OnServerEvent", player, index)
+		end
+		world:advance(0)
+		expect(#recorder.events).toBe(2000)
+		expect(recorder.events[2000].args).toEqual({ 2000 })
+	end)
+
 	test("a Remo name finds the remote Remo made for it, events and functions alike", function()
 		local root = remoGame()
 		expect(Network.find("shop.buy", nil, root):GetFullName()).toBe("Game.ReplicatedStorage.remo.container.shop.buy")
