@@ -29,7 +29,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   when it says nothing, as on Roblox); `backstage({ signals = "immediate" })` overrides it.
 - **Roblox's rules where Lune is looser or stricter.** `Destroy` leaves an instance readable with
   its `Parent` locked and its connections gone; read-only properties refuse writes; a callback
-  (`OnServerInvoke`) cannot be read back; `Text = 5` becomes `"5"`; `Material = "Neon"` becomes
+  (`OnServerInvoke`) cannot be read back; `Text = 5` becomes `"5"`; an attribute keeps a whole number whole (a Unix time, `2 ^ 40`), where
+  Lune's own would round it; `Material = "Neon"` becomes
   the Enum item; a part's `Position` moves its `CFrame`; a reference (`Adornee`) goes back to
   `nil`; each EnumItem is one value, so a table keyed by one finds it, and belongs to its Enum
   (`item.EnumType == Enum.SortDirection`, `item:IsA("SortDirection")`). The stage's code holds
@@ -38,7 +39,9 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `stage.Enum`'s (`stage.Enum.KeyCode.E`), which is the Enum the stage's code sees. Lune's own
   datatypes' fields (`font.Weight`) give Lune's. `GetDescendants` is in
   tree order; a label's `ContentText` is its `Text` as a player reads it (rich text tags out); a
-  ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does), and
+  ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does); the game is an unpublished
+  place (`PlaceId`, `GameId`, `CreatorId`, `PlaceVersion` 0, `PrivateServerId` `""`) until `stage:set`
+  says otherwise; and
   `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` has Roblox's
   defaults (unit specs have no physics: stub the `Raycast`). `settings()` (also `stage.settings`) is
   Studio's GlobalSettings, with its `Network` settings, and in a `plugin = true` stage its
@@ -95,6 +98,7 @@ it at the integration level.
 | `stage:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
 | `stage:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none. |
 | `stage.Enum` | The Enum the stage's code sees: its EnumItems for a spec to pass straight to the stage's modules. |
+| `stage.task` | The stage's `task` (`spawn`, `defer`, `delay`, `wait`, `cancel`), for a spec to run code in a stage thread as the engine would: `stage.task.spawn(Service.start)` runs a service's loop, which then waits on the stage's clock. `spawn` and `wait` end as a stage call does; `defer` and `delay` only queue. |
 | `stage.plugin` | In a stage made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `stage:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the stage; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
 | `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. |
 | `stage:advance(seconds)` | Moves the clock on in 60 Hz frames. `advance(0)` runs what is deferred. |

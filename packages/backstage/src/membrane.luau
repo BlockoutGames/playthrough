@@ -12,8 +12,9 @@
 --   where Lune is stricter (a number for a string, an Enum item's name or value for an Enum, a
 --   reference set to nil); a
 --   BasePart's Position read and written through its CFrame; a text object's ContentText read
---   from its Text (RichText tags out, line breaks and the five escapes in); a method with no
---   stand-in errors and names stage:stub.
+--   from its Text (RichText tags out, line breaks and the five escapes in); an attribute's number
+--   kept whole (Lune stores a whole number as a 32-bit integer read back as a float); a method
+--   with no stand-in errors and names stage:stub.
 -- Does not claim physics, rendering, replication or Roblox's thread-safety and security checks.
 
 local roblox: any = require("@lune/roblox")
@@ -97,6 +98,8 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 	local propertySignals: { [any]: { [string]: any } } = weak()
 	local attributeSignals: { [any]: { [string]: any } } = weak()
 	local owned: { [any]: { [string]: any } } = weak() -- engine values Lune cannot hold
+	-- Attribute numbers Lune would not give back as set, by instance then name: Roblox keeps a double.
+	local exact: { [any]: { [string]: number } } = weak()
 	local callbacks: { [any]: { [string]: any } } = weak()
 	local destroyed: { [any]: boolean } = weak()
 	local nativeMethods: { [string]: Method } = {}
@@ -353,7 +356,37 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end
 	end
 
-	-- Instance members the membrane itself stands in for: those that fire events or wait.
+	local function attribute(real: any, name: string): any
+		local numbers = exact[real]
+		local value = numbers and numbers[name]
+		if value ~= nil then
+			return value
+		end
+		return real:GetAttribute(name)
+	end
+
+	-- Copies the exact attribute numbers of `from`'s tree onto its clone `to`.
+	local function copyExact(from: any, to: any)
+		if exact[from] then
+			exact[to] = table.clone(exact[from])
+		end
+		local copies = to:GetChildren()
+		for index, child in from:GetChildren() do
+			copyExact(child, copies[index])
+		end
+	end
+
+	-- The instance a method of `member` was called on, refusing a call made with '.'.
+	local function selfOf(proxy: any, member: string): any
+		local real = reals[proxy]
+		if real == nil then
+			error(`Expected ':' not '.' calling member function {member}`, 3)
+		end
+		return real
+	end
+
+	-- Instance members the membrane itself stands in for: those that fire events, wait, or keep
+	-- what Lune would lose.
 	local instanceMethods: { [string]: Method } = {
 		Destroy = function(proxy)
 			destroy(proxy)
@@ -371,12 +404,34 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end,
 		SetAttribute = function(proxy, name: string, value: any)
 			local real = realOf(proxy)
-			local old = real:GetAttribute(name)
-			real:SetAttribute(name, unwrap(value))
-			if real:GetAttribute(name) ~= old then
+			local old = attribute(real, name)
+			local raw = unwrap(value)
+			real:SetAttribute(name, raw)
+			local numbers = exact[real] or {}
+			exact[real] = numbers
+			numbers[name] = if type(raw) == "number" and real:GetAttribute(name) ~= raw then raw else nil
+			if attribute(real, name) ~= old then
 				fireIn(events, real, "AttributeChanged", name)
 				fireIn(attributeSignals, real, name)
 			end
+		end,
+		GetAttribute = function(proxy, name: string): any
+			return wrap(attribute(selfOf(proxy, "GetAttribute"), name))
+		end,
+		GetAttributes = function(proxy): { [string]: any }
+			local real = selfOf(proxy, "GetAttributes")
+			local all = real:GetAttributes()
+			local numbers: { [string]: number } = exact[real] or {}
+			for name, value in numbers do
+				all[name] = value
+			end
+			return wrap(all)
+		end,
+		Clone = function(proxy): any
+			local real = selfOf(proxy, "Clone")
+			local copy = real:Clone()
+			copyExact(real, copy)
+			return wrap(copy)
 		end,
 		AddTag = function(proxy, tag: string)
 			local real = realOf(proxy)
