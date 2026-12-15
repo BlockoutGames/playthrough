@@ -9,7 +9,7 @@
 --
 -- Code written for Roblox requires instances instead: with the project's sourcemap (`tree`),
 -- each module gets `script` and `game`, and `require(script.Parent.Module)` loads the file the
--- instance was built from. A require of JestGlobals, by instance or by path, gets `jest()`:
+-- instance was built from (in a world, a ModuleScript the code made runs its Source). A require of JestGlobals, by instance or by path, gets `jest()`:
 -- Jest-Lua's globals on Playthrough's runner; one of TestEZ gets `testEZ()`. Every module also gets Roblox's datatypes
 -- (engine.luau), and `task` and `os` from the runtime's Timers, so a spec's fake timers reach
 -- the code it requires; the runtime's own modules keep the real ones.
@@ -45,8 +45,9 @@ export type Options = {
 export type Loader = {
 	-- Loads a file by its path from the project root; `extra` adds globals for that file alone.
 	require: (path: string, extra: { [string]: any }?) -> any,
-	-- Makes every later require of a file (a path with or without its extension) return `value`.
-	mock: (path: string, value: any) -> (),
+	-- Makes every later require of a file (a path with or without its extension), or of a
+	-- ModuleScript instance, return `value`.
+	mock: (path: any, value: any) -> (),
 	loaded: () -> number, -- modules loaded so far
 }
 
@@ -72,15 +73,20 @@ local function collapse(path: string): string
 	return table.concat(out, "/")
 end
 
+-- init.luau, and Rojo's init.server.luau and init.client.luau: each stands for its folder.
 local function isInit(file: string): boolean
 	local name = paths.segments(file)
-	local last = name[#name]
-	return last == "init.luau" or last == "init.lua"
+	local stem = string.match(name[#name], "^(.-)%.luau?$")
+	return stem == "init" or stem == "init.server" or stem == "init.client"
 end
 
 function loader.new(options: Options): Loader
 	local runtimeRoot = collapse(options.runtime)
 	local cache: { [string]: { value: any } } = {}
+	-- Mocked modules and modules made at run time, by instance. Held strongly: the instance stays
+	-- the same value for as long as the loader lives.
+	local instanceMocks: { [any]: { value: any } } = {}
+	local madeCount = 0 -- modules made at run time, each loaded under a name of its own
 	local loading: { [string]: boolean } = {}
 	local shared = options.globals or {}
 	local timers: any = nil -- the Timers module, once a module outside the runtime needs it
@@ -183,17 +189,30 @@ function loader.new(options: Options): Loader
 		return function(path: any): any
 			local tree = options.tree
 			if type(path) ~= "string" then
-				if tree and tree.nameOf(path) == "JestGlobals" and options.jest then
+				if instanceMocks[path] then
+					return instanceMocks[path].value
+				elseif tree and tree.nameOf(path) == "JestGlobals" and options.jest then
 					return options.jest()
 				elseif tree and tree.nameOf(path) == "TestEZ" and options.testEZ then
 					return options.testEZ()
 				end
 				local target = if tree then tree.fileOf(path) else nil
 				local source = if target then read(target) else nil
-				if not target or not source then
+				if target and source then
+					return load(target, source)
+				end
+				-- A module the code made at run time runs its Source, once, with itself as `script`.
+				local name, made = nil, nil
+				if tree and tree.sourceOf then
+					name, made = tree.sourceOf(path)
+				end
+				if not name or not made then
 					error(`{file}: cannot require {tostring(path)}: no module file behind it in the sourcemap`, 2)
 				end
-				return load(target, source)
+				madeCount += 1
+				local value = load(`{name}#{madeCount}`, made, { script = path })
+				instanceMocks[path] = { value = value }
+				return value
 			end
 			local segments = string.split(path, "/")
 			if segments[#segments] == "JestGlobals" and options.jest then
@@ -309,7 +328,11 @@ function loader.new(options: Options): Loader
 			local file, source = resolve(path)
 			return load(file, source, extra)
 		end,
-		mock = function(path: string, value: any)
+		mock = function(path: any, value: any)
+			if type(path) ~= "string" then
+				instanceMocks[path] = { value = value }
+				return
+			end
 			local file = resolve(path)
 			cache[file] = { value = value }
 		end,

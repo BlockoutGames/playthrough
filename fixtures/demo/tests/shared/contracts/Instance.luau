@@ -246,4 +246,69 @@ return function(test: any, expect: any, engine: () -> Engine)
 		end).toThrow("would result in circular reference")
 		folder:Destroy()
 	end)
+
+	test("Instance: GetDescendants lists the tree in order, each child before what is inside it", function()
+		local e, folder = scene()
+		for _, name in { "A", "B" } do
+			local child = e.Instance.new("Folder")
+			child.Name = name
+			e.Instance.new("Folder", child).Name = `{name}1`
+			child.Parent = folder
+		end
+		local names = {}
+		for _, item in folder:GetDescendants() do
+			table.insert(names, item.Name)
+		end
+		expect(names).toEqual({ "A", "A1", "B", "B1" })
+		folder:Destroy()
+	end)
+
+	test("Instance: a reference goes back to nil, and an EnumItem read is the one Enum names", function()
+		local e, folder = scene()
+		local part = e.Instance.new("Part", folder)
+		local sign = e.Instance.new("SurfaceGui", folder)
+		sign.Adornee = part
+		sign.Adornee = nil
+		expect(sign.Adornee).toBeNil()
+		sign.Face = Enum.NormalId.Top
+		local faces = { [Enum.NormalId.Top] = "top" }
+		expect(faces[sign.Face]).toBe("top")
+		local listed = nil
+		for _, item in Enum.NormalId:GetEnumItems() do
+			if item.Name == "Top" then
+				listed = item
+			end
+		end
+		expect(faces[listed :: any]).toBe("top")
+		folder:Destroy()
+	end)
+
+	test("Instance: ContentText is the Text a player reads", function()
+		local e = engine()
+		local label = e.Instance.new("TextLabel")
+		label.Text = "<b>Coins</b> &lt;5&gt;<br/>left"
+		expect(label.ContentText).toBe("<b>Coins</b> &lt;5&gt;<br/>left")
+		label.RichText = true
+		expect(label.ContentText).toBe("Coins <5>\nleft")
+	end)
+
+	test("Instance: a server's game says it is not loaded, and its clock is Unix time that moves on", function()
+		local e = engine()
+		expect(e.game:IsLoaded()).toBe(false)
+		local workspace = e.game:GetService("Workspace")
+		local before = workspace:GetServerTimeNow()
+		expect(math.abs(before - os.time())).toBeLessThan(5)
+		e.advance(0.5)
+		expect(workspace:GetServerTimeNow() - before).toBeGreaterThanOrEqual(0.4)
+	end)
+
+	test("RaycastParams: a new one has Roblox's defaults", function()
+		local params = RaycastParams.new()
+		expect(typeof(params)).toBe("RaycastParams")
+		expect(params.FilterType).toBe(Enum.RaycastFilterType.Exclude)
+		expect(#params.FilterDescendantsInstances).toBe(0)
+		expect(params.IgnoreWater).toBe(false)
+		expect(params.CollisionGroup).toBe("Default")
+		expect(params.RespectCanCollide).toBe(false)
+	end)
 end

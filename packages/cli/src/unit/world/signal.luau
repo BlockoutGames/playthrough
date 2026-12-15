@@ -1,6 +1,7 @@
 --!strict
 -- RBXScriptSignal and RBXScriptConnection for a world: Connect, Once, Wait and ConnectParallel
--- (which connects as Connect does), Disconnect and Connected. Handlers run in their own world
+-- (which connects as Connect does), Disconnect and Connected; a Wait on the spec's own thread
+-- moves the clock until the signal fires. Handlers run in their own world
 -- threads, now under SignalBehavior Immediate or at the next resumption point under Deferred
 -- (a handler disconnected meanwhile does not run). Only the world fires them: code sees no Fire.
 -- Every connection still connected counts in `live`. Does not claim parallel Luau.
@@ -69,12 +70,24 @@ function signal.hub(scheduler: Scheduler.Scheduler, immediate: () -> boolean): H
 	end
 	function methods.Wait(self: any): ...any
 		local thread = coroutine.running()
+		local what = `{states[self].name}:Wait()`
 		local connection: Connection
+		if not scheduler.owns(thread) then
+			local got: { n: number, [number]: any }? = nil
+			connection = connect(self, function(...: any)
+				got = table.pack(...)
+			end, true)
+			scheduler.block(what, function()
+				return got ~= nil
+			end)
+			local values = got :: { n: number, [number]: any }
+			return table.unpack(values, 1, values.n)
+		end
 		connection = connect(self, function(...: any)
 			connection:Disconnect()
 			scheduler.resume(thread, ...)
 		end, true)
-		return scheduler.suspend(`{states[self].name}:Wait()`)
+		return scheduler.suspend(what)
 	end
 
 	local hub: Hub

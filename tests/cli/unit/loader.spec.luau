@@ -10,6 +10,8 @@ local ROOT = "build/loader-fixture"
 local FILES: { [string]: string } = {
 	["src/Shop/init.luau"] = 'return { price = require("@self/Price").price, sibling = require("./Other").name }',
 	["src/Shop/Price.luau"] = "return { price = 10 }",
+	["src/Boot/init.server.luau"] = 'return { price = require("@self/Price").price, sibling = require("./Other").name }',
+	["src/Boot/Price.luau"] = "return { price = 20 }",
 	["src/Other.luau"] = 'return { name = "other" }',
 	["src/Counter.luau"] = "local count = 0\nreturn function() count += 1 return count end",
 	["src/Uses.luau"] = 'local a = require("./Counter")\nlocal b = require("./Counter")\nreturn a == b',
@@ -68,11 +70,17 @@ local function make(): any
 end
 
 return Playthrough.spec(function()
-	test("an init module reaches its children with @self and its siblings with ./", function()
-		local shop = make().require(`{ROOT}/src/Shop/init.luau`)
-		expect(shop.price).toBe(10)
-		expect(shop.sibling).toBe("other")
-	end)
+	test(
+		"an init module, or Rojo's init.server script, reaches its children with @self and its siblings with ./",
+		function()
+			local shop = make().require(`{ROOT}/src/Shop/init.luau`)
+			expect(shop.price).toBe(10)
+			expect(shop.sibling).toBe("other")
+			local boot = make().require(`{ROOT}/src/Boot/init.server.luau`)
+			expect(boot.price).toBe(20)
+			expect(boot.sibling).toBe("other")
+		end
+	)
 
 	test("a module loads once and is shared", function()
 		expect(make().require(`{ROOT}/src/Uses.luau`)).toBe(true)

@@ -7,13 +7,17 @@
 --   AncestryChanged, Destroying, AttributeChanged, GetAttributeChangedSignal), fired by writes
 --   made through a proxy; callbacks (OnServerInvoke...) kept for world:callback; read-only
 --   properties refused; Destroy as Roblox does it (Parent nil and locked, connections gone, the
---   instance still readable); WaitForChild that waits on a world thread; Roblox's conversions
---   where Lune is stricter (a number for a string, an Enum item's name or value for an Enum); a
---   BasePart's Position read and written through its CFrame; a method with no stand-in errors
---   and names world:stub.
+--   instance still readable); WaitForChild that waits on a world thread (on the spec's own, the
+--   clock moves until the child comes); Roblox's conversions
+--   where Lune is stricter (a number for a string, an Enum item's name or value for an Enum, a
+--   reference set to nil); a
+--   BasePart's Position read and written through its CFrame; a text object's ContentText read
+--   from its Text (RichText tags out, line breaks and the five escapes in); a method with no
+--   stand-in errors and names world:stub.
 -- Does not claim physics, rendering, replication or Roblox's thread-safety and security checks.
 
 local roblox: any = require("@lune/roblox")
+local datatypes = require("../engine")
 local Scheduler = require("./scheduler")
 local Signal = require("./signal")
 local reflection = require("./reflection")
@@ -33,6 +37,8 @@ export type Membrane = {
 	-- puts stubs in `stubs`, the built-ins in `builtins`.
 	stubs: { [any]: { [string]: Method } }, -- by Lune instance or class name
 	builtins: { [string]: { [string]: Method } }, -- by class name
+	-- world:set(className, ...): a value for every instance of the class the engine gave none.
+	classValues: { [string]: { [string]: any } },
 	original: (instance: any, member: string) -> Method?, -- the member without stubs
 	onParented: { (instance: any, moved: { any }, wasInGame: boolean, inGame: boolean) -> () },
 	onTagged: { (instance: any, tag: string, added: boolean) -> () },
@@ -47,6 +53,22 @@ local function noStandIn(class: string, member: string): Method
 	return function()
 		error(`{class}:{member} has no stand-in in unit specs: world:stub it, or test this at the integration level`, 2)
 	end
+end
+
+-- What `owned` holds for a reference set to nil, which Lune cannot do.
+local NONE = table.freeze({})
+
+local ESCAPES = { lt = "<", gt = ">", amp = "&", quot = '"', apos = "'" }
+
+-- A text object's Text as the player reads it, as ContentText gives it.
+local function contentText(real: any): string
+	local text = real.Text
+	if not real.RichText then
+		return text
+	end
+	text = string.gsub(text, "<br%s*/?>", "\n")
+	text = string.gsub(text, "<[^>]*>", "")
+	return (string.gsub(text, "&(%a+);", ESCAPES))
 end
 
 -- `value` as Roblox would convert it for a property of type `datatype`, or nil.
@@ -94,6 +116,8 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				reals[proxy] = value
 			end
 			return proxy
+		elseif typeof(value) == "EnumItem" then
+			return datatypes.enumItem(value)
 		elseif type(value) == "table" and reals[value] == nil then
 			local out = {}
 			for key, item in value do
@@ -150,13 +174,24 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 	local function read(real: any, key: string): (boolean, any)
 		local over = owned[real]
 		if over and over[key] ~= nil then
-			return true, over[key]
+			return true, if over[key] == NONE then nil else over[key]
 		elseif key == "Position" and real:IsA("BasePart") then
 			return true, real.CFrame.Position
+		elseif key == "ContentText" and (real:IsA("TextLabel") or real:IsA("TextButton") or real:IsA("TextBox")) then
+			return true, contentText(real)
 		end
-		return pcall(function()
+		local ok, value = pcall(function()
 			return real[key]
 		end)
+		if not ok and string.find(tostring(value), "missing default value", 1, true) then
+			for _, class in reflection.lineage(real.ClassName) do
+				local given = self.classValues[class]
+				if given and given[key] ~= nil then
+					return true, given[key]
+				end
+			end
+		end
+		return ok, value
 	end
 
 	local function changed(real: any, key: string, value: any)
@@ -168,6 +203,17 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			fireIn(events, real, "Changed", key)
 		end
 		fireIn(propertySignals, real, key)
+	end
+
+	-- `real`'s descendants in tree order, each child before what is inside it, as Roblox lists
+	-- them (Lune lists them level by level).
+	local function descendants(real: any, into: { any }?): { any }
+		local out = into or {}
+		for _, child in real:GetChildren() do
+			table.insert(out, child)
+			descendants(child, out)
+		end
+		return out
 	end
 
 	local function inGame(real: any): boolean
@@ -193,8 +239,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				3
 			)
 		end
-		local moved = real:GetDescendants()
-		table.insert(moved, 1, real)
+		local moved = descendants(real, { real })
 		local wasInGame = inGame(real)
 		-- An ancestor of both the old and the new parent keeps the instance: Roblox tells only the
 		-- ancestors it leaves and the ones it joins.
@@ -255,13 +300,22 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 					end)
 				end
 			end
-			if not ok and not engine then
+			local over = owned[real]
+			local datatype = reflection.datatype(real.ClassName, key)
+			if ok then
+				if over then
+					over[key] = nil
+				end
+			elseif engine or (raw == nil and datatype == "Ref") then
+				-- An engine value Lune cannot hold (a property newer than its reflection database),
+				-- or a reference set back to nil.
+				if over == nil then
+					over = {}
+					owned[real] = over
+				end
+				over[key] = if raw == nil then NONE else raw
+			else
 				error(problem, 3)
-			elseif not ok then
-				-- An engine value Lune cannot hold: a property newer than its reflection database.
-				local over = owned[real] or {}
-				owned[real] = over
-				over[key] = raw
 			end
 		end
 		local _, new = read(real, key)
@@ -305,6 +359,9 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end,
 		Remove = function(proxy)
 			remove(realOf(proxy))
+		end,
+		GetDescendants = function(proxy): { any }
+			return wrap(descendants(realOf(proxy)))
 		end,
 		ClearAllChildren = function(proxy)
 			for _, child in realOf(proxy):GetChildren() do
@@ -354,10 +411,12 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			if child then
 				return wrap(child)
 			elseif not scheduler.owns(coroutine.running()) then
-				error(
-					`{name} is not a child of {real:GetFullName()}, and nothing can add it while the spec's own thread waits`,
-					2
-				)
+				local deadline = if timeout then scheduler.now() + timeout else math.huge
+				scheduler.block(`WaitForChild("{name}")`, function()
+					child = real:FindFirstChild(name)
+					return child ~= nil or scheduler.now() >= deadline - 1e-9
+				end)
+				return wrap(child)
 			end
 			local thread = coroutine.running()
 			local timer: thread? = nil
@@ -433,7 +492,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 	local function index(real: any, key: string): any
 		local over = owned[real]
 		if over and over[key] ~= nil then
-			return wrap(over[key])
+			return if over[key] == NONE then nil else wrap(over[key])
 		end
 		local method = stubbed(real, key) or original(real, key)
 		if method then
@@ -452,7 +511,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		if ok then
 			return wrap(value)
 		elseif string.find(tostring(value), "missing default value", 1, true) then
-			error(`{class}.{key} has no value in unit specs until the engine sets one: world:set it`, 3)
+			error(`{class}.{key} has no value in unit specs until the engine sets one: world:set it, or its class`, 3)
 		end
 		error(`{key} is not a valid member of {class} "{real:GetFullName()}"`, 3)
 	end
@@ -510,6 +569,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end,
 		stubs = weak(),
 		builtins = {},
+		classValues = {},
 		original = original,
 		onParented = {},
 		onTagged = {},

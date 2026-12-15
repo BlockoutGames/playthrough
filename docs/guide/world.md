@@ -26,11 +26,19 @@ expect(player:GetAttribute("Coins")).toBe(90)
 - **Roblox's rules where Lune is looser or stricter.** `Destroy` leaves an instance readable with
   its `Parent` locked and its connections gone; read-only properties refuse writes; a callback
   (`OnServerInvoke`) cannot be read back; `Text = 5` becomes `"5"`; `Material = "Neon"` becomes
-  the Enum item; a part's `Position` moves its `CFrame`.
+  the Enum item; a part's `Position` moves its `CFrame`; a reference (`Adornee`) goes back to
+  `nil`; each EnumItem is one value, so a table keyed by one finds it; `GetDescendants` is in
+  tree order; a label's `ContentText` is its `Text` as a player reads it (rich text tags out); a
+  ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does), and
+  `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` has Roblox's
+  defaults (unit specs have no physics: stub the `Raycast`). `settings()` is Studio's
+  GlobalSettings, with its `Network` settings.
 - **Time that moves only when you say.** `world:advance(seconds)` runs 60 Hz frames:
   RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the
   `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
-  `time` and `DateTime.now` read the world's clock.
+  `time` and `DateTime.now` read the world's clock. A wait on the spec's own thread
+  (`task.wait`, a signal's `Wait`, `WaitForChild`, `InvokeServer`) moves the clock until it is
+  answered, so a spec can call code that waits.
 - **A short list of services**, each in its own file under
   [`packages/cli/src/unit/world/builtins`](../../packages/cli/src/unit/world/builtins) with what it
   keeps and what it does not claim: Players (join, leave, spawn, `PlayerAdded`, `LocalPlayer`,
@@ -55,7 +63,8 @@ Humanoid:MoveTo has no stand-in in unit specs: world:stub it, or test this at th
 ```
 
 A property the engine owns and Lune has no value for (`Humanoid.Health`, `AbsoluteSize`,
-`Player.UserId`) errors until the spec gives it one with `world:set`. A world has no physics,
+`Player.UserId`) errors until the spec gives it one with `world:set`; for instances the code makes
+itself, set the class: `world:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))`. A world has no physics,
 rendering, replication, pathfinding, sound or web services: stub what your module calls, or test
 it at the integration level.
 
@@ -63,16 +72,17 @@ it at the integration level.
 
 | Call | Does |
 | ---- | ---- |
-| `Playthrough.world(options?)` | A new world. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`; `cloud`: a `Playthrough.cloud()` to share; `server`: the server world a client world joins. |
+| `Playthrough.world(options?)` | A new world. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`; `cloud`: a `Playthrough.cloud()` to share; `server`: the server world a client world joins; `plugin = true`: code gets Studio's `plugin` global (below). |
 | `Playthrough.cloud()` | What several worlds share: one clock (advancing any world runs every world's frames), DataStores, MessagingService, MemoryStoreService. |
 | `world.game`, `world.Instance` | The world's `game` and `Instance.new`. |
 | `world.player` | The client's own player (client side only). |
 | `world:require(path)` | A project file run in this world, with `script` and `game` from its tree; instrumented with `--coverage`. |
-| `world:mock(path, value)` | Every later require of that file in this world gets `value`. |
+| `world:mock(path, value)` | Every later require of that file in this world gets `value`. A ModuleScript of the world in place of `path` stands in for a module the code makes at run time, which has no file. |
 | `world:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance, and the built-in as `(instance, ...)` for an `fn` that acts and then lets the engine answer. Without `fn`, a spy on the built-in. |
 | `world:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... |
 | `world:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
-| `world:set(instance, property, value)` | Sets a value the engine owns, firing its change events. |
+| `world:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none. |
+| `world.plugin` | In a world made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `world:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the world; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
 | `world:join(userId?)`, `world:leave(player)`, `world:spawn(player)` | Players come and go; `spawn` gives a character and returns it. |
 | `world:advance(seconds)` | Moves the clock on in 60 Hz frames. `advance(0)` runs what is deferred. |
 | `world:close()` | Every player leaves, `BindToClose` runs and the clock moves until it returns (30 seconds at most), then the world's frames stop. A client world closing leaves its server. |
