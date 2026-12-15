@@ -380,6 +380,7 @@ return Playthrough.spec(function()
 						J.it.skip.each({ { 1 } })("skips %s", function() end)
 						J.xit("is skipped", function() end)
 						J.it.todo("pays")
+						J.it("has no body yet")
 						J.it("waits on fake timers", function()
 							jest.useFakeTimers()
 							local fired = jest.fn()
@@ -442,6 +443,7 @@ return Playthrough.spec(function()
 			[`cart{S}skips 1`] = "skipped",
 			[`cart{S}is skipped`] = "skipped",
 			[`cart{S}pays`] = "skipped",
+			[`cart{S}has no body yet`] = "passed",
 			[`cart{S}waits on fake timers`] = "passed",
 			[`cart{S}refuses what jest does not have here`] = "passed",
 			[`in red{S}paints`] = "passed",
