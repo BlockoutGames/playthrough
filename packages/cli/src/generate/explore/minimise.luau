@@ -18,7 +18,7 @@ local PER_MUTANT = 40 -- calls run against one mutant at most
 
 -- What the specs already hold: the counters they reach, and the mutants (by their place in
 -- mutants.of) they catch.
-export type Held = { hits: { [number]: number }, caught: { [number]: boolean } }
+export type Held = { hits: { [number]: number }, held: { [number]: boolean } }
 
 -- The calls to write, in the order given: none only for what the specs hold already.
 function minimise.select(context: sandbox.Context, source: string, entries: { Entry }, specs: Held?): { Entry }
@@ -80,7 +80,7 @@ function minimise.select(context: sandbox.Context, source: string, entries: { En
 		for key in specs.hits do
 			held[`l{key}`] = true
 		end
-		for number in specs.caught do
+		for number in specs.held do
 			held[`m{number}`] = true
 		end
 	end

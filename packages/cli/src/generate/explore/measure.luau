@@ -36,7 +36,9 @@ export type Result = {
 	left: { Left },
 	survivors: { Survivor },
 	hits: { [number]: number }, -- the counters the specs reached, as instrument numbers them
-	caught: { [number]: boolean }, -- the mutants caught, by their place in mutants.of
+	-- The mutants the specs hold, by their place in mutants.of: each on a line they run that was
+	-- not seen to survive (one not tried is taken as caught, so no test is written only for it).
+	held: { [number]: boolean },
 }
 export type Entry = { candidate: sandbox.Candidate, observation: sandbox.Observation }
 
@@ -218,7 +220,7 @@ function measure.module(
 
 	-- Mutants, picked evenly. One on a line no test runs is counted but not run, and is no
 	-- survivor: what is left says so.
-	local result: Result = { score = score, left = {}, survivors = {}, hits = hits, caught = {} }
+	local result: Result = { score = score, left = {}, survivors = {}, hits = hits, held = {} }
 	local described, bodies = arms(raw)
 	local tokens = lexer.tokenize(raw)
 	local lines = string.split(raw, "\n")
@@ -243,6 +245,7 @@ function measure.module(
 	local step = math.max(1, #all / measure.MUTANTS)
 	local position = 1
 	local named: { [string]: boolean } = {}
+	local lost: { [number]: boolean } = {}
 	while position <= #all and os.clock() - started < measure.BUDGET do
 		local number = math.floor(position)
 		local mutant = all[number]
@@ -258,8 +261,8 @@ function measure.module(
 		end
 		if caught then
 			score.killed += 1
-			result.caught[number] = true
 		else
+			lost[number] = true
 			-- The same change twice on a line (two `or`s) is named once.
 			local change = if mutant.to == "" then `drop {mutant.from}` else `{mutant.from} -> {mutant.to}`
 			if not named[`{mutant.line} {change}`] then
@@ -271,6 +274,12 @@ function measure.module(
 					likely = measure.likely(tokens, mutant),
 				})
 			end
+		end
+	end
+
+	for number, mutant in all do
+		if next(passed) ~= nil and reached(mutant.line) and not lost[number] then
+			result.held[number] = true
 		end
 	end
 

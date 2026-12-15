@@ -69,7 +69,7 @@ return Playthrough.spec(function()
 			left = {},
 			survivors = {},
 			hits = {},
-			caught = {},
+			held = {},
 		})
 	end)
 
@@ -142,5 +142,18 @@ end)
 			{ line = 28, change = "or -> and", code = "return m < 1 or m > 12 or m == 7" },
 			{ line = 28, change = "> -> >=", code = "return m < 1 or m > 12 or m == 7" },
 		})
+	end)
+
+	test("the specs hold each mutant on a line they run that was not seen to survive", function()
+		local result = measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES)
+		local held = {}
+		for number, mutant in (mutants.of(RAW)) do
+			if result.held[number] then
+				held[`{mutant.line} {mutant.from}`] = true
+			end
+		end
+		expect(held["6 >"]).toBeNil() -- a survivor
+		expect(held["11 not"]).toBeNil() -- in never(), which no spec runs
+		expect(held["4 =="]).toBe(true)
 	end)
 end)
