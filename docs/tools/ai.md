@@ -54,9 +54,12 @@ missing or outdated. They are `warn` lines: a run does not need them.
 ## MCP server
 
 `playthrough mcp` serves Playthrough's tools over the [Model Context Protocol](https://modelcontextprotocol.io)
-(stdio). An agent calls a tool and gets a few lines back: counts, each failure with its message
-and `file:line`, and paths to the full log or report to read only when it needs them. It never
-gets a whole run's output.
+(stdio). An agent pays for every character it reads, so each tool answers in plain text with as
+little as answers the usual question: counts, then only what failed, each with its message,
+`file:line` and the source lines around it. A failure with the same message as one already
+listed is named, not repeated, and long lists stop with how many more there are and where to
+find them. It never gets a whole run's output. `lune run mcpsize`, in Playthrough's repository,
+measures every answer on a real project and fails when one grows past its budget.
 
 `init` writes the configs above. For another client, the server is the command `playthrough`
 with the argument `mcp`:
@@ -72,26 +75,43 @@ per-request `_meta`) and the earlier ones that start with `initialize` (2025-11-
 
 | Tool                    | Returns                                                                       |
 | ----------------------- | ----------------------------------------------------------------------------- |
-| `list_tests`            | Tests per level, then one line per test: `level file:line name`. Nothing runs. |
-| `run_tests`             | Runs `playthrough test` (level, files, grep, test, lastFailed, coverage, headed): passed, failed, flaky, skipped, files that did not run, up to 10 failures (file, line, test, first line of the error), the exit code and the paths of the log, the JSON results and the report. |
+| `list_tests`            | Each spec file and its tests with their lines (`files`, `grep`, `level` narrow it). Over 50 tests: the files and their counts. Nothing runs. |
+| `run_tests`             | Runs `playthrough test` (level, files, grep, test, lastFailed, onlyChanged, coverage, headed): one line of counts, then each failure (at most 10) with its message and the 3 source lines around it. The log's path when the run failed. |
 | `rerun_failed`          | `run_tests` with `--last-failed`.                                              |
-| `last_results`          | The last run of each level, summarised as `run_tests` does, without running.  |
-| `get_failure`           | One failure in full: the error, the spec lines around it, the player's screen, the game's errors, steps, earlier attempts, the trace page. |
+| `last_results`          | The last run of each level, as `run_tests` reports it, without running.       |
+| `get_failure`           | One failure in full: the error (without the runner's frames), the spec lines around it, the player's screen, the game's errors, steps, earlier attempts, the trace page, and the other tests that failed with the same message. |
 | `flaky_tests`           | Tests whose status changed over the runs in the report's history.             |
 | `coverage_gaps`         | Coverage totals, then the files missing most: functions never called and line ranges never run. |
 | `inspect_module`        | A module's exported functions with their types and lines, and which are tested ([`playthrough inspect`](../reference/cli.md#playthrough-inspect)). |
 | `generate_tests`        | Writes tests for a module's untested functions ([`playthrough generate`](../reference/cli.md#playthrough-generate)): the spec's path and the tests' names, not their code. |
-| `get_config`            | The resolved `playthrough.toml`, and which keys the file or environment set.  |
-| `doctor`                | Ready or not, and each problem.                                               |
+| `get_config`            | The resolved `playthrough.toml`, a line per section; `*` marks what the file set, `(VAR)` what the environment set. |
+| `doctor`                | Ready or not, and each problem and warning with its fix.                      |
 | `survey_game`           | What the game has ([`playthrough survey`](../reference/cli.md#playthrough-survey)), in a few lines; reuses the last survey unless `refresh`. |
 | `generate_survey_specs` | Writes the specs from the survey (`dryRun` to see the list), never over an edited file. |
-| `e2e_targets`           | The survey's elements as e2e spec code: a locator per button and text box (hidden ones marked), the call per remote, prompt and click target; `withTests` adds a whole test each. |
-| `read_log`              | Lines of a file in the project: those matching `grep`, or the last `tail`, at most 100. |
+| `e2e_targets`           | The survey's elements as e2e spec code: a locator per button and text box under its parent's path (hidden ones marked), the call per remote, prompt and click target; `withTests` adds a whole test each. |
+| `read_log`              | Lines of a file in the project: those matching `grep`, or the last `tail` (30), at most 100. |
 
-A `run_tests` answer, for a run with one failure, is about 600 bytes:
+Part of a `run_tests` answer for a unit run with six failures (the whole answer is 1,204
+characters; the JSON it replaced took 1,321 without any source lines):
 
-```json
-{"didNotRun":0,"exitCode":1,"failed":1,"failures":[{"error":"client 1: expect(getByTestId(\"open-shop\")).toBeAccessible(): after 5s, got 1 issue:","file":"e2e/generated/interface/Interface.e2e.luau","line":64,"test":"the Shop button (ShopButton) is accessible and takes a click"}],"flaky":0,"log":".playthrough/mcp/run_tests.log","passed":4,"report":".playthrough/index.html","results":".playthrough/mcp/run_tests.json","seconds":71.4,"skipped":0}
+```text
+6 failed, 16 passed, 1 did not run (exit 1, 0.4s)
+
+tests/unit/Broken.spec.luau
+  did not run: the spec failed to load: syntax error: tests/unit/Broken.spec.luau:3: Expected identifier when parsing expression, got <eof>
+
+tests/unit/Shop.spec.luau
+  18 prices › a shield costs twelve: expected 15 to be 12
+    17| test("a shield costs twelve", function()
+    18> 	expect(Shop.price("shield")).toBe(12)
+    19| end)
+  40 stock › swords are in stock: tests/unit/Shop.spec.luau:8: the inventory is not set up: call Inventory.load first
+    39| test("swords are in stock", function()
+    40> 	expect(stock("sword")).toBe(5)
+    41| end)
+  43 stock › shields are in stock: same error as line 40
+  46 stock › potions are in stock: same error as line 40
+log: .playthrough/mcp/run_tests.log
 ```
 
 No tool runs a shell command or reads or writes outside the project: test filters and paths are
