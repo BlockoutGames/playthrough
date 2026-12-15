@@ -223,4 +223,123 @@ return Playthrough.spec(function()
 			player:press("E")
 		end).toThrow(`client 1 ({player.player.Name}) has left the test`)
 	end)
+
+	test("locators start from the whole screen; waits, assertions and reads are the client's", function()
+		local player, _, client = joined()
+		local ui = session.builder(client)
+		local buy = ui("TextButton", { Name = "Buy", Text = "Buy", AbsolutePosition = Vector2.new(0, 100) })
+		buy:SetAttribute("TestId", "shop.buy")
+		ui("ScreenGui", { Name = "Shop" }, { buy, ui("TextLabel", { Name = "Title", Text = "Shop" }) }).Parent =
+			client.player.PlayerGui
+		client:stub("Instance", "QueryDescendants", function()
+			return { buy }
+		end)
+		expect(player:locator("TextButton#Buy"):count()).toBe(1)
+		expect(player:getByTestId("shop.buy"):textContent()).toBe("Buy")
+		expect(player:getByRole("text", { name = "shop" }):isVisible()).toBe(true)
+		expect(player:getByName("Buy"):getAttribute("TestId")).toBe("shop.buy")
+		player:getByName("Buy"):waitFor({ state = "attached" })
+		expect(player:getByName("Buy")).toHaveText("Buy")
+		expect(function()
+			expect(player:getByName("Buy")).toHaveText("Sell", { timeout = 0.1 })
+		end).toThrow('client 1: expect(getByName("Buy")).toHaveText("Sell"): got "Buy" after 0.1s')
+	end)
+
+	test("a failed assertion comes with the screen, a refused command with its snapshot", function()
+		local player = joined()
+		local ok, failure = pcall(function()
+			expect(player:getByName("Buy")).toBeVisible({ timeout = 0.1 })
+		end)
+		expect(ok).toBe(false)
+		expect(failure.message).toContain("got no element matches")
+		expect(failure.snapshot).toBe("(nothing on screen)")
+		ok, failure = pcall(function()
+			player:getByName("Buy"):click({ timeout = 0.1 })
+		end)
+		expect(ok).toBe(false)
+		expect(failure.message).toContain('click getByName("Buy"): waited 0.1s; no element matches')
+		expect(failure.snapshot).toBe("(nothing on screen)")
+	end)
+
+	test("moveTo, triggerPrompt and clickPart are carried out on the client, on its copy of the part", function()
+		local player, server, client, sent = joined()
+		local character = client:spawn(client.player)
+		local root = character.HumanoidRootPart
+		client:stub("Model", "GetPivot", function()
+			return root.CFrame
+		end)
+		client:stub("Humanoid", "MoveTo", function(_: any, goal: Vector3)
+			root.CFrame = CFrame.new(goal)
+		end)
+		client:stub("Camera", "WorldToScreenPoint", function()
+			return Vector3.new(640, 331, 10), true
+		end)
+		client:stub("Workspace", "Raycast", function()
+			return nil
+		end)
+		-- The kiosk as the server has it and as it replicated to the client.
+		local kiosk, prompt
+		for _, world in { client, server } do
+			kiosk = world.Instance.new("Part")
+			kiosk.Name = "Kiosk"
+			kiosk.Position = Vector3.new(3, 0, 0)
+			kiosk.Parent = world.game.Workspace
+			prompt = world.Instance.new("ProximityPrompt", kiosk)
+			if world == client then
+				local own = prompt
+				client:stub(own, "InputHoldBegin", function() end)
+				client:stub(own, "InputHoldEnd", function()
+					client:fire(own, "Triggered", client.player)
+				end)
+			end
+		end
+		player:moveTo(Vector3.new(0, 0, 10))
+		expect(root.Position).toBe(Vector3.new(0, 0, 10))
+		player:moveTo(Vector3.new(3, 0, 0), { timeout = 2 })
+		player:triggerPrompt(prompt)
+		player:triggerPrompt(prompt, { timeout = 1 })
+		player:clickPart(kiosk, { button = "right" })
+		expect(sent[#sent].args[2]).toBe(Enum.UserInputType.MouseButton2)
+	end)
+
+	test("fuzzServer fires hostile arguments and fails on what they break", function()
+		local server, s = session.server()
+		local client = session.client(server)
+		session.client(server)
+		s:waitForClients(2, 10)
+		s:startRecording()
+		local player = s:client(1)
+		local remote = remotes(server)
+		remotes(client)
+		local logs = server.game:GetService("LogService")
+		local trusting = remote.OnServerEvent:Connect(function(from: any, item: any)
+			if item == nil then
+				-- The engine logs an error a handler raises; this one logs it as the engine would.
+				server:fire(logs, "MessageOut", "Buy: no item", Enum.MessageType.MessageError)
+			elseif type(item) ~= "string" then
+				from:SetAttribute("Coins", (from:GetAttribute("Coins") or 0) - 1) -- trusts the client
+			end
+		end)
+		local ok, failure = pcall(player.fuzzServer, player, "Buy", { args = { "sword" }, settle = 0 })
+		expect(ok).toBe(false)
+		local message = failure.message
+		expect(message).toContain("Buy trusts a modified client: ")
+		expect(message).toContain("argument 1 = nil: the server logged an error: Buy: no item")
+		expect(message).toContain("argument 1 = true: changed  → Coins = -1")
+		expect(message).toContain("argument 1 = false: changed Coins = -1 → Coins = -2")
+		expect(message).toContain(" more")
+		trusting:Disconnect()
+		local quiet = player:fuzzServer("Buy", { unchanged = false })
+		expect(quiet.fired).toBeGreaterThan(20)
+		expect(#quiet.findings).toBe(0)
+		local custom = player:fuzzServer("Buy", {
+			unchanged = function()
+				return 1
+			end,
+		})
+		expect(custom.skipped).toBe(0)
+		expect(function()
+			player:fuzzServer("Missing")
+		end).toThrow('no RemoteEvent named "Missing"')
+	end)
 end)

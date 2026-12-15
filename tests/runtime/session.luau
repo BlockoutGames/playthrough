@@ -28,18 +28,17 @@ function session.place(): (any, any)
 	return world, folderIn(world)
 end
 
--- A server world and its session, before any client joins. `logs` collects what onLog hears.
-function session.server(specPath: { string }?): (any, any, { { any } })
+-- A server world and its session, before any client joins, logging as the server harness does.
+-- Returns the world, the session and the log's entries.
+function session.server(specPath: { string }?): (any, any, { any })
 	local world, folder = session.place()
 	local Session = world:require(`{session.RUNTIME}/Server/Session.luau`)
+	local logs = world:require(`{session.RUNTIME}/Server/Logs.luau`).start()
 	local channel = world.Instance.new("RemoteEvent")
 	channel.Name = "Channel"
-	local heard: { { any } } = {}
-	local made = Session.new(channel, specPath or { "Spec" }, function(...: any)
-		table.insert(heard, { ... })
-	end)
+	local made = Session.new(channel, specPath or { "Spec" }, logs.add, logs.entries)
 	channel.Parent = folder
-	return world, made, heard
+	return world, made, logs.entries
 end
 
 -- Builds GUI in a client world: `ui(class, properties, children)`. Engine-owned values
