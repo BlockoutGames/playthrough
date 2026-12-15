@@ -48,6 +48,10 @@ function Search.cap(options): number
 	return math.min(options.max, 10)
 end
 
+function Search.lookup(name: string): number
+	error(`{name} is not a setting`, 0)
+end
+
 local function extend(module: any)
 	module.double = function(value: number): number
 		return value * 2

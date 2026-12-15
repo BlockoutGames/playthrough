@@ -108,8 +108,10 @@ return Playthrough.spec(function()
 			trace.blame(state, case.message)
 			expect(value()).toEqual({ size = case.kind })
 		end
+		local _, alone, itself = recorder()
+		trace.blame(alone, "attempt to compare table < number") -- nothing read yet: the value itself
+		expect(itself()).toBe(1)
 		local holder: any, state, value = recorder()
-		trace.blame(state, "attempt to compare table < number") -- nothing read yet
 		local _ = holder.size.width
 		local _ = holder.size
 		trace.blame(state, "attempt to compare table < number") -- size has fields: not a number

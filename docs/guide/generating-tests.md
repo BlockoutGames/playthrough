@@ -67,8 +67,9 @@ folder is inside another level's, the file gets the level's suffix instead
 
 Each untested function is called with arguments built from its parameter types
 ([the table below](#arguments)): once with an example of each, then once per edge case of each
-parameter. A method is called on an object from the module's `new`. Each call that finishes
-becomes a test named after the call and what it did:
+parameter. A method is called on an object from the module's `new`. The first call becomes a
+test; an edge case becomes one when it does something else (another value, error or change).
+Each test is named after the call and what it did:
 
 ```luau
 test("price(2) returns 20", function()
@@ -123,6 +124,18 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   	local counter = Search.counter()
   	counter.add(1)
   	expect(counter.get()).toBe(1)
+  end)
+  ```
+
+- **Values one function makes and another takes.** When a function returns a table of a type
+  another function's parameter has (`Timer.start(...): State`, `Timer.tick(state: State, ...)`),
+  the second is called with what the first returned, and the test checks what it changed:
+
+  ```luau
+  test("tick(state, 1) returns true", function()
+  	local state = Timer.start(1)
+  	expect(Timer.tick(state, 1)).toBe(true)
+  	expect(state).toEqual({ done = true, left = 0 })
   end)
   ```
 

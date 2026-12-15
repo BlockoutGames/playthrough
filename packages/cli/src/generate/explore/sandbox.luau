@@ -48,6 +48,7 @@ export type Candidate = {
 	alone: string?, -- following another call: the code of this call alone, to tell what the other changed
 	boundary: string?, -- changed to a number the source holds: the path of the call it came from
 	seed: boolean?, -- written whatever it covers
+	edge: boolean?, -- an edge case of a seed: a crash is a finding, as a seed's is
 }
 
 -- What a recording proxy learns, kept from one call to the next.

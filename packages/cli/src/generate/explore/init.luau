@@ -30,6 +30,7 @@ local RUNS = 2 -- times the written spec must pass whole
 local ROUNDS = 8 -- rounds of the search at most
 local POOL = 400 -- calls in one round at most
 local VARIANTS = 40 -- changed copies of one kept call at most
+local PER_MEMBER = 12 -- calls kept for one member at most (its first is kept whatever the count)
 
 export type Options = {
 	runtime: string,
@@ -181,6 +182,23 @@ local function fenceName(library: string, alias: string): string
 	return if name == alias then name .. "Mock" else name
 end
 
+-- The type a parameter or return is, as a name another member's parameter can share: "System"
+-- for `System?`, "Result.Result" for `Result.Result<Page>`; nil for a built-in or a table type.
+local PRIMITIVE = { number = true, string = true, boolean = true, any = true, ["nil"] = true, unknown = true }
+local function typeName(text: string?): string?
+	local name = string.match(text or "", "^%s*([%a_][%w_%.]*)%s*<?.-%??%s*$")
+	return if name and not PRIMITIVE[name] then name else nil
+end
+
+-- A call's code, to tell calls apart (an argument a proxy stands for shows as `?`).
+local function code(candidate: sandbox.Candidate): string
+	local shown = table.clone(candidate.args)
+	for at in candidate.learn or ({} :: { [number]: sandbox.Learner }) do
+		shown[at] = "?"
+	end
+	return `{table.concat(candidate.setup, "\n")}\n{candidate.target}({table.concat(shown, ", ")})`
+end
+
 -- A call that passes recording proxies where `candidate` passes a table it built blind (`{}` for a
 -- type it could not read, a record that may lack fields), so the next calls get the real shape.
 local function learnerOf(candidate: sandbox.Candidate): sandbox.Candidate?
@@ -194,7 +212,7 @@ local function learnerOf(candidate: sandbox.Candidate): sandbox.Candidate?
 		return nil
 	end
 	local learner = table.clone(candidate)
-	learner.seed, learner.label, learner.learn = nil, nil, learn
+	learner.seed, learner.edge, learner.alone, learner.label, learner.learn = nil, nil, nil, nil, learn
 	return learner
 end
 
@@ -220,8 +238,11 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 	local pool = {}
 	for _, member in report.members do
 		if #member.tests == 0 and (options.member == nil or options.member == member.name) then
-			for _, each in seeds(member, alias, report) do
-				each.seed = true
+			local list = seeds(member, alias, report)
+			for index, each in list do
+				-- The first call is written; an edge case only when it does other than the first.
+				each.seed, each.edge = index == 1, index > 1
+				each.alone = if index > 1 then code(list[1]) else nil
 				table.insert(pool, each)
 			end
 		end
@@ -252,8 +273,29 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 		known[member.name] = true
 	end
 
+	-- Module-style objects: what each member returns, by type name, and the calls that take one.
+	local returns: { [string]: string? } = {}
+	local takers: { [string]: { { seed: sandbox.Candidate, at: number } } } = {}
+	local params: { [string]: { inspect.Param } } = {}
+	for _, member in report.members do
+		returns[member.name], params[member.name] = typeName(member.returns), member.params
+	end
+	for _, each in pool do
+		if each.seed and not each.label and not each.subject then
+			for at, param in params[each.member] do
+				local name = typeName(param.type)
+				if name and at <= #each.args then
+					takers[name] = takers[name] or {}
+					table.insert(takers[name], { seed = each, at = at })
+				end
+			end
+		end
+	end
+	local chained: { [string]: boolean } = {}
+
 	local kept: { { candidate: sandbox.Candidate, observation: sandbox.Observation } } = {}
 	local covered: { [number]: boolean } = {}
+	local perMember: { [string]: number } = {} -- calls kept, by member
 	local messages: { [string]: boolean } = {} -- member and error message, of kept calls
 	local tried: { [string]: boolean } = {} -- each call tried, by its code
 	local findings: { [string]: boolean } = {}
@@ -279,13 +321,6 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 		end
 		table.sort(keys)
 		return `{observation.error or ""}\0{table.concat(keys, " ")}`
-	end
-	local function code(candidate: sandbox.Candidate): string
-		local shown = table.clone(candidate.args)
-		for at in candidate.learn or ({} :: { [number]: sandbox.Learner }) do
-			shown[at] = "?"
-		end
-		return `{table.concat(candidate.setup, "\n")}\n{candidate.target}({table.concat(shown, ", ")})`
 	end
 	local function find(text: string)
 		if not findings[text] then
@@ -385,7 +420,7 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 				find(`{call} never finished: {observation.error}`)
 				continue
 			elseif observation.crash then
-				if candidate.seed then
+				if candidate.seed or candidate.edge then
 					find(`{call} crashed: {observation.error}`)
 				end
 				continue
@@ -398,22 +433,39 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 				table.insert(plan.dropped, `{call} calls Lune's libraries, which {specFile} does not mock`)
 				continue
 			end
-			local did = `{observation.error or ""}\0{literal.write(observation.values) or "?"}`
+			-- What it gave and changed (an object that holds itself writes as `?`, so whether it changed).
+			local did = table.concat({
+				observation.error or "",
+				literal.write(observation.values) or "?",
+				literal.write(observation.changed) or "?",
+				if observation.subjectChanged then literal.write(observation.subject) or "?" else "",
+			}, "\0")
 			outcomes[code(candidate)] = did
 			local novel = false
 			for key in observation.hits do
 				novel = novel or not covered[key]
 			end
-			local message = if observation.ok then nil else `{candidate.member}\0{observation.error}`
+			-- An error is new by its words, without the arguments' text it repeats ("text: unknown setting").
+			local message = nil
+			if not observation.ok then
+				local words = observation.error or ""
+				for _, value in candidate.values or ({} :: { [number]: any }) do
+					if type(value) == "string" and value ~= "" then
+						words = string.gsub(words, string.gsub(value, "%p", "%%%0"), "")
+					end
+				end
+				message = `{candidate.member}\0{words}`
+			end
 			novel = novel or (message ~= nil and not messages[message])
 			-- At a number the source holds, a call that runs other code than the one it came from: a
 			-- boundary, whose test fails when the comparison moves (`>=` to `>`).
 			novel = novel or (candidate.boundary ~= nil and candidate.boundary ~= path(observation))
 			-- After another call, one that gives other than it does alone: the other changed the object.
 			novel = novel or (candidate.alone ~= nil and outcomes[candidate.alone] ~= did)
-			if not (novel or candidate.seed) then
+			if not candidate.seed and (not novel or (perMember[candidate.member] or 0) >= PER_MEMBER) then
 				continue
 			end
+			perMember[candidate.member] = (perMember[candidate.member] or 0) + 1
 			for key in observation.hits do
 				covered[key] = true
 			end
@@ -424,17 +476,22 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 			if os.clock() - started > explore.BUDGET then
 				continue
 			end
-			-- Each plain argument changed one way at a time.
-			local changes = {}
+			-- Each plain argument changed one way at a time, the arguments taking turns.
+			local byArg, longest = {}, 0
 			for at, arg in candidate.args do
 				local given = candidate.values or {}
 				local plain, value = given[at] ~= nil, given[at]
 				if not plain then
 					plain, value = search.value(arg)
 				end
-				if plain then
-					for _, variant in search.variants(value, constants) do
-						table.insert(changes, { at = at, value = variant })
+				byArg[at] = if plain then search.variants(value, constants) else {}
+				longest = math.max(longest, #byArg[at])
+			end
+			local changes = {}
+			for turn = 1, longest do
+				for at in candidate.args do
+					if byArg[at][turn] ~= nil then
+						table.insert(changes, { at = at, value = byArg[at][turn] })
 					end
 				end
 			end
@@ -443,7 +500,7 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 					break
 				end
 				local changed = table.clone(candidate)
-				changed.seed, changed.label, changed.alone = nil, nil, nil
+				changed.seed, changed.edge, changed.label, changed.alone = nil, nil, nil, nil
 				local made: { [number]: any } = table.clone(candidate.values or {})
 				made[change.at] = change.value
 				changed.values, changed.args = made, table.clone(candidate.args)
@@ -452,6 +509,25 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 					else nil
 				changed.args[change.at] = literal.write(change.value) or "nil"
 				add(changed)
+			end
+			-- What it returned, passed to the calls that take its type: `emit(system)` after `new()`.
+			local returned = returns[candidate.member]
+			if returned and observation.ok and type(observation.values[1]) == "table" and not candidate.subject then
+				local holder = spec.instanceName(string.match(returned, "[%w_]+$") :: string)
+				for _, taker in takers[returned] or ({} :: { { seed: sandbox.Candidate, at: number } }) do
+					local key = `{returned}\0{taker.seed.member}\0{taker.at}`
+					if not chained[key] and taker.seed.member ~= candidate.member then
+						chained[key] = true
+						local passing = table.clone(taker.seed)
+						passing.seed, passing.subject = nil, holder
+						passing.setup = table.clone(candidate.setup)
+						table.move(taker.seed.setup, 1, #taker.seed.setup, #passing.setup + 1, passing.setup)
+						table.insert(passing.setup, `local {holder} = {call}`)
+						passing.args = table.clone(taker.seed.args)
+						passing.args[taker.at] = holder
+						add(passing)
+					end
+				end
 			end
 			-- An object it returned: its methods, called on it.
 			local methods = observation.methods
@@ -475,7 +551,7 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 				for _, other in bySubject[candidate.subject] do
 					if other.member ~= candidate.member and table.concat(other.setup, "\n") == made then
 						local followed = table.clone(other)
-						followed.setup, followed.after, followed.seed = setup, short, nil
+						followed.setup, followed.after, followed.seed, followed.edge = setup, short, nil, nil
 						followed.alone, followed.boundary = code(other), nil
 						add(followed)
 					end

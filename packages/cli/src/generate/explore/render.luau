@@ -110,10 +110,13 @@ function render.test(
 		return name
 	end
 	local names = candidate.names or {}
-	-- Arguments the call changes are checked afterwards, so they need a name.
+	-- Arguments the call changes are checked afterwards, so they need a name; the subject has one,
+	-- and is checked as the subject.
 	local hoisted: { [number]: string } = {}
 	for index in observation.changed do
-		hoisted[index] = nameFor(names[index], index)
+		if args[index] ~= candidate.subject then
+			hoisted[index] = nameFor(names[index], index)
+		end
 	end
 	local function call(): string
 		local shown = {}
@@ -124,8 +127,10 @@ function render.test(
 	end
 	-- Too wide (inside the widest wrapper it may get): every argument gets a line of its own.
 	if not fits(call(), 30) then
-		for index in args do
-			hoisted[index] = hoisted[index] or nameFor(names[index], index)
+		for index, code in args do
+			if code ~= candidate.subject then
+				hoisted[index] = hoisted[index] or nameFor(names[index], index)
+			end
 		end
 	end
 	for index, code in args do

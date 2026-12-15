@@ -129,8 +129,10 @@ function proxy(node: Node, state: State): any
 	})
 end
 
--- A fresh proxy for `node`, recording into `state`.
+-- A fresh proxy for `node`, recording into `state`. Until a field is read, an error blames the
+-- value itself (`amount >= 1` with `amount` a proxy).
 function trace.proxy(node: Node, state: State): any
+	state.last = node
 	return instance(node, state)
 end
 

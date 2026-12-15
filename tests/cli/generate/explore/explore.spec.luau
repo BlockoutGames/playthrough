@@ -98,8 +98,8 @@ return Playthrough.spec(function()
 		end)
 
 		test("an argument named like a local of the test gets a name of its own", function()
-			expect(code(shop, "fill({}) changes resultValue")).toContain(
-				"local resultValue = {}\n\tShop.fill(resultValue)\n\texpect(resultValue).toEqual({ 1 })"
+			expect(code(shop, "fill({ 1 }) changes resultValue")).toContain(
+				"local resultValue = { 1 }\n\tShop.fill(resultValue)\n\texpect(resultValue).toEqual({ 1, 1 })"
 			)
 		end)
 
@@ -192,6 +192,31 @@ return Playthrough.spec(function()
 					.. "\tcounter.add(1)\n"
 					.. "\texpect(counter.get()).toBe(1)\nend)"
 			)
+		end)
+
+		test("passes what one function makes to the functions that take its type", function()
+			local timer = plan(`{FIXTURES}/Timer.luau`)
+			expect(code(timer, "tick(state, 1) returns true")).toBe(
+				'test("tick(state, 1) returns true", function()\n'
+					.. "\tlocal state = Timer.start(1)\n"
+					.. "\texpect(Timer.tick(state, 1)).toBe(true)\n"
+					.. "\texpect(state).toEqual({ done = true, left = 0 })\nend)"
+			)
+		end)
+
+		test("writes an edge case only when it does other than the first call", function()
+			local timer = plan(`{FIXTURES}/Timer.luau`)
+			expect(code(timer, "start(0) returns { done = false, left = 0 }")).never.toBeNil()
+			expect(code(timer, "tick({ left = 1, done = true }, 0) returns false")).toBeNil()
+		end)
+
+		test("an error that only repeats an argument's text is not a new one", function()
+			local lookups = 0
+			for _, each in found.tests do
+				lookups += if each.member == "lookup" then 1 else 0
+			end
+			expect(lookups).toBe(3) -- the first call and its two edge cases, "" and a long string
+			expect(code(found, 'lookup("A") errors with "A is not a setting"')).toBeNil()
 		end)
 
 		test("tests functions the module only gains as it runs", function()
