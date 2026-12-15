@@ -187,6 +187,20 @@ return Playthrough.spec(function()
 		})
 	end)
 
+	test("press clicks into a TextBox that is not focused before it sends the key", function()
+		local world, ui, sent = session.screen()
+		local box = ui("TextBox", { Name = "Box" })
+		ui("ScreenGui", {}, { box }).Parent = world.player.PlayerGui
+		world:stub(box, "IsFocused", function()
+			return #sent > 0
+		end)
+		local Actions = world:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
+		Actions.run("press", BOX, { key = "Return" }, 1)
+		local done = log(sent)
+		expect(done[2]).toContain("SendMouseButton")
+		expect(done[#done]).toBe("SendKey false Enum.KeyCode.Return false")
+	end)
+
 	test("focus captures a TextBox and selects anything else; hover, wheel and scrollIntoView", function()
 		local world, ui, sent = session.screen()
 		local box = ui("TextBox", { Name = "Box", Text = "" })

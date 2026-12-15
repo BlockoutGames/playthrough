@@ -179,6 +179,15 @@ return Playthrough.spec(function()
 		expect(Query.receivesClick(p.title, Vector2.new(500, 500))).toBe(true)
 	end)
 
+	test("an element is disabled when it or a frame above it is not interactable", function()
+		local world, ui, Query = screen()
+		local p = shop(world, ui)
+		expect(Query.enabled(p.buy)).toBe(true)
+		p.panel.Interactable = false
+		expect(Query.enabled(p.buy)).toBe(false)
+		expect(Query.enabled(p.coins)).toBe(true)
+	end)
+
 	test("focus is a TextBox's own, or the selected object's", function()
 		local world, ui, Query = screen()
 		local p = shop(world, ui)
