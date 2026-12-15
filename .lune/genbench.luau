@@ -296,7 +296,8 @@ local function shown(value: number?): string
 end
 
 local rows = {}
-local totals = { tests = 0, compiled = 0, pass = 0, fail = 0, unloaded = 0, real = 0, weak = 0, todo = 0 }
+local totals =
+	{ tests = 0, compiled = 0, pass = 0, fail = 0, unloaded = 0, real = 0, weak = 0, todo = 0, left = 0, survivors = 0 }
 local sums = {
 	gen = { covered = 0, lines = 0, taken = 0, branches = 0, killed = 0, mutants = 0 },
 	hand = { covered = 0, lines = 0, taken = 0, branches = 0, killed = 0, mutants = 0 },
@@ -343,10 +344,11 @@ for _, file in list do
 			explore.plan,
 			report,
 			specFile,
-			{ runtime = settings.runtime, tree = tree, treeProblem = treeProblem }
+			{ runtime = settings.runtime, tree = tree, treeProblem = treeProblem, specs = {} }
 		)
 		plan = if explored then result else { tests = {}, problem = `the generator failed: {result}` }
 		row.findings, row.dropped = plan.findings, plan.dropped
+		row.left, row.survivors = #(plan.left or {}), #(plan.survivors or {})
 	end
 	row.seconds = os.clock() - generatedAt
 	row.tests = if plan then #plan.tests else 0
@@ -380,6 +382,8 @@ for _, file in list do
 	totals.real += row.real or 0
 	totals.weak += row.weak or 0
 	totals.todo += row.todo or 0
+	totals.left += row.left or 0
+	totals.survivors += row.survivors or 0
 	if row.gen then
 		totals.pass += row.gen.pass
 		totals.fail += row.gen.fail
@@ -402,7 +406,7 @@ for _, file in list do
 	local gen = row.gen or blank()
 	print(
 		string.format(
-			"%-58s %3d tests %3d load %3d pass %3d fail %3d not run | real %3d weak %3d todo %3d | gen L %4s B %4s M %4s | hand L %4s B %4s M %4s%s",
+			"%-58s %3d tests %3d load %3d pass %3d fail %3d not run | real %3d weak %3d todo %3d | left %3d survive %3d | gen L %4s B %4s M %4s | hand L %4s B %4s M %4s%s",
 			file,
 			row.tests,
 			row.compiled or 0,
@@ -412,6 +416,8 @@ for _, file in list do
 			row.real or 0,
 			row.weak or 0,
 			row.todo or 0,
+			row.left or 0,
+			row.survivors or 0,
 			shown(gen.lines),
 			shown(gen.branches),
 			shown(gen.mutation),
@@ -440,7 +446,7 @@ local total = {
 }
 print(
 	string.format(
-		"\n%d modules: %d tests, %d in files that load, %d pass, %d fail, %d did not run | checks: %d real, %d weak, %d TODO",
+		"\n%d modules: %d tests, %d in files that load, %d pass, %d fail, %d did not run | checks: %d real, %d weak, %d TODO | left %d, survivors %d",
 		#list,
 		totals.tests,
 		totals.compiled,
@@ -449,7 +455,9 @@ print(
 		totals.unloaded,
 		totals.real,
 		totals.weak,
-		totals.todo
+		totals.todo,
+		totals.left,
+		totals.survivors
 	)
 )
 print(
