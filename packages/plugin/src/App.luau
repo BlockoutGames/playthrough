@@ -131,6 +131,9 @@ function App.new(host: any, parent: Instance): App
 		while watching do
 			current = connection
 			if not current then
+				-- a failed Connect dropped it: say watch is off, as it is
+				watching = false
+				panel.setToggles(watching, tracing)
 				break
 			end
 			local ok, changes = pcall(current.changes, version)
