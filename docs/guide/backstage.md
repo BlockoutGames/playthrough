@@ -115,7 +115,13 @@ it at the integration level.
 | `stage:stats(mark?)` | `{ connections, threads, timers, instances, requires, writes, made }`: what is still live, for leak checks, and what the code did: `writes`, the properties it assigned (the same value counts; `stage:set` does not), and `made`, the instances it made with `Instance.new` or `Clone`, by class. Given an earlier `stats()` as `mark`, each count is the change since then and `made` lists only the classes made since. |
 
 An error in code the stage runs (an event handler, a delayed thread) fails the stage call that
-ran it, so it fails the test.
+ran it, so it fails the test; a spec that expects it says so with
+`expect(function() stage:advance(0) end).toThrow("...")`. It also fires that stage's
+`ScriptContext.Error(message, stackTrace, script)` as Roblox does, scripts named by their full name
+(`"ServerScriptService.Shop:3: no stock"`, `"ServerScriptService.Shop, line 3 - function buy\n"`)
+and `script` the innermost script in the trace, so an error reporter runs on real errors. Only the
+stage whose thread failed hears it, on a cloud of several; an error in an `Error` handler does not
+fire it again.
 
 A UI update's cost, from the counts:
 

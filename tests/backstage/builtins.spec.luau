@@ -260,4 +260,67 @@ return Playthrough.spec(function()
 			})
 		end)
 	end)
+
+	describe("ScriptContext.Error", function()
+		local FAULTY = "fixtures/backstage/src/server/Faulty.luau"
+
+		test("fires for an error in a stage thread with Roblox's message, trace and script", function()
+			local stage = fixture()
+			local heard = {}
+			stage.game:GetService("ScriptContext").Error:Connect(function(message: string, trace: string, script: any)
+				table.insert(heard, { message, trace, script })
+			end)
+			stage:require(FAULTY).later("out of stock")
+			expect(function()
+				stage:advance(0)
+			end).toThrow("out of stock") -- the test still fails, unless it expects the error
+			local module = stage.game:GetService("ServerScriptService").Server.Faulty
+			expect(heard).toEqual({
+				{
+					"ServerScriptService.Server.Faulty:8: out of stock",
+					"ServerScriptService.Server.Faulty, line 8\n",
+					module,
+				},
+			})
+		end)
+
+		test("leaves a message with no script as it is, and an Error handler's own error fires it no more", function()
+			local stage = fixture()
+			local heard = {}
+			stage.game:GetService("ScriptContext").Error:Connect(function(message: string, trace: string, script: any)
+				table.insert(heard, { message, trace, script == nil } :: { any })
+				error("the reporter broke")
+			end)
+			stage:require(FAULTY).later({ code = 1 })
+			expect(function()
+				stage:advance(0)
+			end).toThrow("Faulty.luau:8") -- the first error the advance met: the module's
+			expect(#heard).toBe(1)
+			stage.task.defer(function()
+				error("from the spec", 0)
+			end)
+			expect(function()
+				stage:advance(0)
+			end).toThrow("from the spec")
+			expect(#heard).toBe(2)
+			expect(heard[1][2]).toBe("ServerScriptService.Server.Faulty, line 8\n")
+			expect(heard[2]).toEqual({ "from the spec", "", true } :: { any })
+		end)
+
+		test("fires on the stage whose thread failed, not the others on its cloud", function()
+			local cloud = Stage.cloud()
+			local first, second = fixture({ cloud = cloud }), fixture({ cloud = cloud })
+			local heard = {}
+			for index, stage in { first, second } do
+				stage.game:GetService("ScriptContext").Error:Connect(function()
+					table.insert(heard, index)
+				end)
+			end
+			second:require(FAULTY).later("second's")
+			expect(function()
+				first:advance(0)
+			end).toThrow("second's")
+			expect(heard).toEqual({ 2 })
+		end)
+	end)
 end)

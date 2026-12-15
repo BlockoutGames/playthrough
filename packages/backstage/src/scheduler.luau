@@ -8,8 +8,9 @@
 -- threads resumed in time order, at least one frame per wait. A wait on a thread the stage did
 -- not start (the spec's own) advances the clock instead of yielding, as `block` does for a signal's
 -- Wait and WaitForChild there. An error in a stage thread
--- is kept and raised by the stage call that ran it (see `raise`). Does not claim Roblox's frame
--- budget, throttling or parallel Luau.
+-- is kept and raised by the stage call that ran it (see `raise`), and told to the stage whose
+-- thread it was (`as`): each stage creates its threads through a view of the cloud's scheduler
+-- that marks them its own. Does not claim Roblox's frame budget, throttling or parallel Luau.
 
 local scheduler = {}
 
@@ -19,6 +20,10 @@ local UPTIME = 1000
 local LIMIT = 100000
 -- Stage seconds a wait on the spec's own thread moves the clock before it gives up.
 local BLOCK_LIMIT = 600
+
+-- A stage, as its threads' errors reach it: `failed` hears each, except in threads made while
+-- `reporting` (its ScriptContext.Error handlers), so a failing handler does not fire it again.
+export type Owner = { failed: (problem: any, thread: thread) -> (), reporting: boolean }
 
 type Timer = { at: number, order: number, thread: thread, args: { n: number, [number]: any }, since: number? }
 
@@ -40,6 +45,8 @@ export type Scheduler = {
 	stats: () -> (number, number), -- threads waiting, timers pending
 	-- Waits and delays pending, and the seconds until the first and the last of them is due.
 	timers: () -> (number, number?, number?),
+	-- This scheduler, its spawn, defer and task marking the threads they make as `owner`'s.
+	as: (owner: Owner) -> Scheduler,
 }
 
 function scheduler.new(frame: (dt: number) -> ()): Scheduler
@@ -48,13 +55,15 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 	local timers: { Timer } = {}
 	local deferred: { { thread: thread, args: { n: number, [number]: any } } } = {}
 	local owned: { [thread]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+	local owners: { [thread]: Owner? } = setmetatable({}, { __mode = "k" }) :: any
 	local suspended: { [thread]: string } = setmetatable({}, { __mode = "k" }) :: any
 	local errors: { string } = {}
 	local order = 0
 
-	local function threadOf(callback: any): thread
+	local function threadOf(callback: any, owner: Owner?): thread
 		local thread = if type(callback) == "thread" then callback else coroutine.create(callback)
 		owned[thread] = true
+		owners[thread] = if owner and not owner.reporting then owner else nil
 		return thread
 	end
 
@@ -67,6 +76,10 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 		local ok, problem = coroutine.resume(thread, ...)
 		if not ok then
 			table.insert(errors, debug.traceback(thread, tostring(problem)))
+			local owner = owners[thread]
+			if owner then
+				owner.failed(problem, thread)
+			end
 		end
 	end
 
@@ -120,20 +133,25 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 
 	local self: Scheduler
 	local task = {}
-	function task.spawn(callback: any, ...: any): thread
-		local thread = threadOf(callback)
-		resume(thread, ...)
-		return thread
-	end
-	function task.defer(callback: any, ...: any): thread
-		local thread = threadOf(callback)
-		table.insert(deferred, { thread = thread, args = table.pack(...) })
-		return thread
-	end
-	function task.delay(seconds: number?, callback: any, ...: any): thread
-		local thread = threadOf(callback)
-		schedule(math.max(seconds or 0, 0), thread, table.pack(...))
-		return thread
+	-- The task library whose new threads are `owner`'s.
+	local function tasksOf(owner: Owner?): { [string]: any }
+		local own = table.clone(task)
+		function own.spawn(callback: any, ...: any): thread
+			local thread = threadOf(callback, owner)
+			resume(thread, ...)
+			return thread
+		end
+		function own.defer(callback: any, ...: any): thread
+			local thread = threadOf(callback, owner)
+			table.insert(deferred, { thread = thread, args = table.pack(...) })
+			return thread
+		end
+		function own.delay(seconds: number?, callback: any, ...: any): thread
+			local thread = threadOf(callback, owner)
+			schedule(math.max(seconds or 0, 0), thread, table.pack(...))
+			return thread
+		end
+		return table.freeze(own)
 	end
 	function task.wait(seconds: number?): number
 		local wanted = math.max(if seconds and seconds == seconds then seconds else 0, FRAME)
@@ -168,6 +186,7 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 	end
 	function task.synchronize() end
 	function task.desynchronize() end
+	local unowned = tasksOf(nil)
 
 	local function unixTime(): number
 		return epoch + now
@@ -191,10 +210,10 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 			return now
 		end,
 		unixTime = unixTime,
-		task = table.freeze(task),
+		task = unowned,
 		os = clock :: any,
-		spawn = task.spawn,
-		defer = task.defer,
+		spawn = unowned.spawn,
+		defer = unowned.defer,
 		resume = resume,
 		owns = function(thread: thread): boolean
 			return owned[thread] == true
@@ -253,6 +272,13 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 				pending += if timer.since then 0 else 1
 			end
 			return waiting, pending
+		end,
+		as = function(owner: Owner): Scheduler
+			local view = table.clone(self)
+			view.task = tasksOf(owner)
+			view.spawn = view.task.spawn
+			view.defer = view.task.defer
+			return view
 		end,
 	}
 	return self

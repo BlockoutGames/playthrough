@@ -477,7 +477,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		finish()
 	end
 	local clock = {
-		id = scheduler,
+		id = cloud.scheduler, -- one per cloud: its stages share it
 		advance = function(seconds: number)
 			scheduler.advance(seconds)
 			finish()

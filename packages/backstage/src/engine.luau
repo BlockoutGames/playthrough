@@ -32,7 +32,16 @@ export type Engine = {
 	output: { { kind: string, text: string } }, -- what the stage's code printed, for stage:output
 	service: (name: string) -> any, -- a service's proxy
 	builtin: (class: string, methods: { [string]: Membrane.Method }) -> (),
+	-- Fires ScriptContext.Error for an error in one of this stage's threads (Scheduler.Owner).
+	failed: (problem: any, thread: thread) -> (),
+	reporting: boolean,
 }
+
+-- Lune's coroutine error ("runtime error: <message>\nstack traceback:...") as Roblox gives it.
+local function messageOf(problem: any): string
+	local text = tostring(problem)
+	return string.match(text, "^runtime error: (.-)\nstack traceback:") or text
+end
 
 -- `behavior` is the place's Workspace.SignalBehavior ("Immediate", "Deferred"), or nil for Roblox's default.
 function engine.new(root: instances.Node, side: Side, behavior: string?, cloud: Cloud.Cloud): Engine
@@ -45,12 +54,14 @@ function engine.new(root: instances.Node, side: Side, behavior: string?, cloud: 
 	if behavior then
 		workspace.SignalBehavior = roblox.Enum.SignalBehavior[behavior]
 	end
-	local scheduler = cloud.scheduler
+	-- Filled in below: the scheduler marks this stage's threads with it.
+	local self: Engine = {} :: any
+	local scheduler = cloud.scheduler.as(self)
 	local hub = Signal.hub(scheduler, function()
 		return workspace.SignalBehavior == roblox.Enum.SignalBehavior.Immediate
 	end)
 	local membrane = Membrane.new(game, hub, scheduler)
-	local self: Engine = {
+	local fields: { [string]: any } = {
 		side = side,
 		game = game,
 		tree = tree,
@@ -72,7 +83,34 @@ function engine.new(root: instances.Node, side: Side, behavior: string?, cloud: 
 				into[name] = method
 			end
 		end,
+		-- As Roblox reports it: scripts by their full name in the message ("ServerScriptService.Shop:3:
+		-- no stock") and the trace ("ServerScriptService.Shop, line 3 - function buy"), `script`
+		-- the innermost script in the trace. Frames outside the stage's scripts are left out.
+		failed = function(problem: any, thread: thread)
+			local message, trace, script = messageOf(problem), {}, nil
+			for line in string.gmatch(debug.traceback(thread), "[^\n]+") do
+				local file, at, rest = string.match(line, "^(.-):(%d+)(.*)$")
+				local found = if file then tree.scriptOf(file) else nil
+				if found then
+					script = script or found
+					local named = if rest ~= "" then ` -{rest}` else ""
+					table.insert(trace, `{found:GetFullName()}, line {at}{named}\n`)
+				end
+			end
+			local file, rest = string.match(message, "^(.-)(:%d+: .*)$")
+			local found = if file then tree.scriptOf(file) else nil
+			if found then
+				message = found:GetFullName() .. rest
+			end
+			self.reporting = true
+			membrane.fire(game:GetService("ScriptContext"), "Error", message, table.concat(trace), script)
+			self.reporting = false
+		end,
+		reporting = false,
 	}
+	for key, value in fields do
+		(self :: any)[key] = value
+	end
 	table.insert(cloud.frames, self.frames)
 	return self
 end
