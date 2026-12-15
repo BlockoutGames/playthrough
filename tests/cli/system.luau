@@ -26,9 +26,10 @@ local EXIT = table.freeze({})
 
 export type Result = { ok: boolean, code: number, stdout: string, stderr: string }
 -- What Studio does with one spec file: its result, then "crash" (Studio exits 1 at once, without
--- it), "hang" (Studio never answers until stopped) or "quit" (a kept-open Studio quits after
--- posting it); `log` adds lines to its session log.
-export type Answer = { result: any?, outcome: ("crash" | "hang" | "quit")?, log: { string }? }
+-- it), "hang" (Studio never answers until stopped), "quit" (a kept-open Studio quits after
+-- posting it) or "closing" (quits too, but slowly enough that the next file is offered first);
+-- `log` adds lines to its session log.
+export type Answer = { result: any?, outcome: ("crash" | "hang" | "quit" | "closing")?, log: { string }? }
 
 export type Launch = {
 	executable: string,
@@ -317,6 +318,25 @@ function system.install(name: string): any
 			.. "end)\n"
 	end
 
+	-- Runs the rest of the test as if the process had started in `folder` (from the repository):
+	-- @lune/fs takes relative paths from there. For commands that write into the current folder.
+	function machine.chdir(folder: string)
+		local function at(path: any): any
+			return if type(path) == "string"
+					and not string.match(path, "^%a:")
+					and string.sub(path, 1, 1) ~= "/"
+				then (if path == "." then folder else `{folder}/{path}`)
+				else path
+		end
+		for key, real in fs :: any do
+			if type(real) == "function" and Playthrough.mocked(disk[key]) then
+				Playthrough.mocked(disk[key]).mockImplementation(function(first: any, second: any, ...: any): ...any
+					return real(at(first), if key == "move" or key == "copy" then at(second) else second, ...)
+				end)
+			end
+		end
+	end
+
 	-- An installed Studio, where studio.find looks for one.
 	function machine.installStudio(): string
 		local file = `{root}/LocalAppData/Roblox/Versions/version-1/RobloxStudioBeta.exe`
@@ -414,7 +434,10 @@ function system.install(name: string): any
 					return 1
 				end
 				respond(`{url}/result`, "POST", if type(value) == "string" then value else serde.encode("json", value))
-				if outcome == "quit" then
+				if outcome == "closing" then
+					realTask.wait(0.1)
+				end
+				if outcome == "quit" or outcome == "closing" then
 					break
 				end
 			end

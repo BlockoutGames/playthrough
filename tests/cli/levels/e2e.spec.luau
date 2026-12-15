@@ -165,12 +165,29 @@ return Playthrough.spec(function()
 		end)
 	end)
 
-	test("a Studio that quits between files is replaced, and --keep keeps each Studio's log", function()
+	test("a Studio that quits right after a file is replaced before the next", function()
 		local count = 0
 		machine.studio.answer = function(request)
 			count += 1
 			local answer = system.passed(request)
 			answer.outcome = if count == 1 then "quit" else nil
+			return answer
+		end
+		machine.studio.logs = false -- nothing to write, so it is gone before the next file
+		local before = #machine.launches
+		local code, out = playthrough(machine.project(nil, TWO))
+		machine.studio.logs = true
+		expect(code).toBe(0)
+		expect(out).toContain("2 passed")
+		expect(#machine.launches - before).toBe(2)
+	end)
+
+	test("a Studio that quits as the next file is offered is replaced, and --keep keeps each log", function()
+		local count = 0
+		machine.studio.answer = function(request)
+			count += 1
+			local answer = system.passed(request)
+			answer.outcome = if count == 1 then "closing" else nil
 			return answer
 		end
 		local before = #machine.launches
