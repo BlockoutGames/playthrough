@@ -26,12 +26,13 @@ export type Cloud = {
 local clouds: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 -- `DataStores` is the host's DataStores module (Playthrough's runtime has one): its
--- `new(nil, now)` makes the stores, on the cloud's clock in milliseconds.
-function cloud.new(DataStores: any): Cloud
+-- `new(nil, now)` makes the stores, on the cloud's clock in milliseconds. `frameRate`: the
+-- stages' frames a second (scheduler.luau), 60 by default.
+function cloud.new(DataStores: any, frameRate: number?): Cloud
 	local made: Cloud
 	local scheduler = Scheduler.new(function(dt: number)
 		cloud.frame(made, dt)
-	end)
+	end, frameRate)
 	made = {
 		scheduler = scheduler,
 		dataStores = DataStores.new(nil, function(): number

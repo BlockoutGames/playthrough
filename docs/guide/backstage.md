@@ -50,7 +50,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   Studio's GlobalSettings, with its `Network` settings, and in a `plugin = true` stage its
   `Studio` settings: stub `StudioTheme`'s `GetColor` for `settings().Studio.Theme`, and
   `stage:fire` its `ThemeChanged`.
-- **Time that moves only when you say.** `stage:advance(seconds)` runs 60 Hz frames:
+- **Time that moves only when you say.** `stage:advance(seconds)` runs 60 Hz frames, on a
+  fixed grid of the clock however you slice `advance`:
   RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the
   `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
   `time` and `DateTime.now` read the stage's clock. A wait on the spec's own thread
@@ -107,8 +108,8 @@ it at the integration level.
 
 | Call | Does |
 | ---- | ---- |
-| `Playthrough.backstage(options?)` | A new stage. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`; `cloud`: a `Playthrough.cloud()` to share; `server`: the server stage a client stage joins; `plugin = true`: code gets Studio's `plugin` global (below). |
-| `Playthrough.cloud()` | What several stages share: one clock (advancing any stage runs every stage's frames), DataStores, MessagingService, MemoryStoreService. |
+| `Playthrough.backstage(options?)` | A new stage. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`; `cloud`: a `Playthrough.cloud()` to share; `server`: the server stage a client stage joins; `plugin = true`: code gets Studio's `plugin` global (below); `frameRate`: its own cloud's frames a second (below). |
+| `Playthrough.cloud(options?)` | What several stages share: one clock (advancing any stage runs every stage's frames), DataStores, MessagingService, MemoryStoreService. `frameRate`: its stages' frames a second, 60 by default (below). |
 | `stage.game`, `stage.Instance` | The stage's `game` and `Instance.new`. |
 | `stage.player` | The client's own player (client side only). |
 | `stage:require(path)` | A project file run in this stage, with `script` and `game` from its tree; instrumented with `--coverage`. It sees the globals the spec stubbed with `Playthrough.stubGlobal` before it loaded, over the stage's own. |
@@ -121,7 +122,7 @@ it at the integration level.
 | `stage.task` | The stage's `task` (`spawn`, `defer`, `delay`, `wait`, `cancel`), for a spec to run code in a stage thread as the engine would: `stage.task.spawn(Service.start)` runs a service's loop, which then waits on the stage's clock. `spawn` and `wait` end as a stage call does; `defer` and `delay` only queue. |
 | `stage.plugin` | In a stage made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `stage:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the stage; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
 | `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. |
-| `stage:advance(seconds)` | Moves the clock on in 60 Hz frames. `advance(0)` runs what is deferred. |
+| `stage:advance(seconds)` | Moves the clock on in frames (60 Hz unless `frameRate` says). `advance(0)` runs what is deferred. |
 | `stage:close()` | Every player leaves, `BindToClose` runs and the clock moves until it returns (30 seconds at most), then the stage's frames stop. A client stage closing leaves its server. |
 | `stage:purchase(player, productId)` | `ProcessReceipt` runs with Roblox's receipt; returns its decision. Not granted, the receipt is offered again (same `PurchaseId`) when the player joins again. |
 | `stage:dataStores()` | The cloud's DataStoreService, with `fail(method, message?, times?)`, `budget(requestType, n)` and `requests` ([Saves](../reference/api/remotes.md#saves)). |
@@ -145,6 +146,24 @@ Shop.render(items)
 local since = stage:stats(mark)
 expect(since.writes).toBe(3)
 expect(since.made).toEqual({}) -- pooled: no new instances
+```
+
+### Long simulations: `frameRate`
+
+A stage runs 60 frames a simulated second, so hours of game time cost minutes of real time.
+`Playthrough.backstage({ frameRate = 10 })`, or `Playthrough.cloud({ frameRate = 10 })` for
+several stages, runs fewer, longer frames, as a server running at that rate would: `Heartbeat`
+and `Stepped` fire 10 times a second with `dt = 0.1`, and `task.wait`, `task.delay` and a
+signal's `Wait` still resume in time order, at the first frame due. The trade-off is timing:
+every wait lasts at least one frame, and a wait shorter than a frame resumes late, at the frame,
+with the time that really passed (`task.wait(0.05)` returns `0.1`). Code that counts frames
+rather than reading `dt` sees fewer of them. Keep 60 Hz for specs about timing; take a lower
+rate for a soak or an economy run over thousands of seconds.
+
+```lua
+local stage = Playthrough.backstage({ frameRate = 1 })
+stage:require("src/server/Economy.luau").start()
+stage:advance(24 * 3600) -- a simulated day in 86,400 frames, not 5,184,000
 ```
 
 ## Examples

@@ -41,8 +41,8 @@ function stage.new(context: Context, given: any, Mock: any, Timers: any): any
 	}, given, Mock, Timers)
 end
 
-function stage.cloud(): any
-	return backstage.cloud(DataStores)
+function stage.cloud(options: { frameRate: number? }?): any
+	return backstage.cloud(DataStores, options and options.frameRate)
 end
 
 return stage

@@ -33,6 +33,42 @@ return Playthrough.spec(function()
 			expect(beats).toEqual({ a = 90, b = 90, late = 30 })
 		end)
 
+		test("a frameRate runs fewer, longer frames; waits resume at the first frame due", function()
+			local stage = server(nil, { frameRate = 10 })
+			local beats, dts = 0, {}
+			stage.game:GetService("RunService").Heartbeat:Connect(function(dt: number)
+				beats += 1
+				dts[dt] = true
+			end)
+			local waited
+			stage.task.spawn(function()
+				waited = stage.task.wait(0.05)
+			end)
+			stage:advance(0.05)
+			expect(beats).toBe(0)
+			stage:advance(0.05) -- frames fall on the clock's grid, however advance slices it
+			expect(beats).toBe(1)
+			expect(waited).toBeCloseTo(0.1)
+			stage:advance(1)
+			expect(beats).toBe(11)
+			expect(dts).toEqual({ [0.1] = true })
+			-- A cloud's stages share its rate; a stage on a given cloud or server takes none.
+			local cloud = Stage.cloud({ frameRate = 1 })
+			local other = server(cloud)
+			local seconds = 0
+			other.game:GetService("RunService").Heartbeat:Connect(function(dt: number)
+				seconds += dt
+			end)
+			other:advance(3600)
+			expect(seconds).toBe(3600)
+			expect(function()
+				server(cloud, { frameRate = 10 })
+			end).toThrow("frameRate is the cloud's")
+			expect(function()
+				Stage.cloud({ frameRate = 0 })
+			end).toThrow("frameRate is frames a second, more than 0")
+		end)
+
 		test("refuses what is not a cloud, and gives a stage with none its own", function()
 			expect(function()
 				server({})

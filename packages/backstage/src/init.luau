@@ -49,6 +49,7 @@ export type Options = {
 	cloud: Cloud.Cloud?,
 	server: any, -- a server stage, for a client stage whose remotes reach it
 	plugin: boolean?, -- give code the `plugin` global, as Studio gives a plugin's scripts
+	frameRate: number?, -- the frames a second of the stage's own cloud: 60 by default
 }
 
 export type Stats = {
@@ -61,7 +62,8 @@ export type Stats = {
 	made: { [string]: number }, -- instances code made (Instance.new, Clone), by class
 }
 
-local OPTIONS = { side = true, userId = true, signals = true, cloud = true, server = true, plugin = true }
+local OPTIONS =
+	{ side = true, userId = true, signals = true, cloud = true, server = true, plugin = true, frameRate = true }
 -- The key a stage keeps its engine and Players under, for a client stage joining a server one.
 -- On the stage itself, not in a weak table here: a stub that refers to its stage would make such
 -- a table's value refer to its key, and weak keys alone would then keep every stage for the run.
@@ -90,7 +92,11 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		assert(side == "client", 'backstage(): server is for side = "client"')
 		assert(options.cloud == nil, "backstage(): a client stage is on its server's cloud")
 	end
-	local cloud = if host then host.engine.cloud else options.cloud or Cloud.new(context.DataStores)
+	assert(
+		options.frameRate == nil or (host == nil and options.cloud == nil),
+		"backstage(): frameRate is the cloud's: give it to Playthrough.cloud({ frameRate = ... })"
+	)
+	local cloud = if host then host.engine.cloud else options.cloud or Cloud.new(context.DataStores, options.frameRate)
 	local behavior = if options.signals == "immediate"
 		then "Immediate"
 		elseif options.signals == "deferred" then "Deferred"
@@ -388,8 +394,8 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		return character
 	end
 
-	-- Moves the cloud's clock on in 60 Hz frames: every stage's RunService events, then the waits
-	-- and delays due.
+	-- Moves the cloud's clock on in frames (60 Hz unless the cloud's frameRate says): every stage's
+	-- RunService events, then the waits and delays due.
 	function self.advance(_: any, seconds: number)
 		scheduler.advance(seconds)
 		finish()

@@ -1,6 +1,7 @@
 --!strict
--- The clock and task scheduler of a cloud's stages. Time moves only with advance: 60 Hz frames,
--- each running `frame` (every stage's frame events), then the waits and delays due, then
+-- The clock and task scheduler of a cloud's stages. Time moves only with advance: frames at the
+-- cloud's frame rate (60 Hz unless it says), on a fixed grid of the clock however advance slices
+-- it, each running `frame` (every stage's frame events), then the waits and delays due, then
 -- deferred work. `task` and the
 -- clocks (os.clock, os.time, os.date, tick, time, elapsedTime) read this clock.
 --
@@ -15,7 +16,6 @@
 
 local scheduler = {}
 
-local FRAME = 1 / 60
 local UPTIME = 1000
 -- Deferred work run by one flush before it gives up: work that defers itself forever.
 local LIMIT = 100000
@@ -44,13 +44,22 @@ export type Scheduler = {
 	flush: () -> (),
 	raise: () -> (),
 	stats: () -> (number, number), -- threads waiting, timers pending
+	frameTime: number, -- seconds per frame: 1 / the frame rate
 	-- Waits and delays pending, and the seconds until the first and the last of them is due.
 	timers: () -> (number, number?, number?),
 	-- This scheduler, its spawn, defer and task marking the threads they make as `owner`'s.
 	as: (owner: Owner) -> Scheduler,
 }
 
-function scheduler.new(frame: (dt: number) -> ()): Scheduler
+-- `frameRate` (60 by default): frames a second. Fewer make long simulations cheaper, as a server
+-- running at that rate would: every wait still lasts at least a frame and resumes at the first
+-- frame due, so timings coarsen to the frame.
+function scheduler.new(frame: (dt: number) -> (), frameRate: number?): Scheduler
+	assert(
+		frameRate == nil or (type(frameRate) == "number" and frameRate > 0 and frameRate < math.huge),
+		"frameRate is frames a second, more than 0"
+	)
+	local FRAME = 1 / (frameRate or 60)
 	local now = 0
 	local epoch = os.time()
 	local timers: { Timer } = {}
@@ -249,20 +258,23 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 		end,
 		advance = function(seconds: number)
 			assert(type(seconds) == "number" and seconds >= 0, "advance(seconds): seconds must be 0 or more")
-			local start = now
-			local frames = math.floor(seconds / FRAME + 1e-9)
+			local finish = now + seconds
 			flush()
 			runDue()
-			for index = 1, frames do
-				now = start + index * FRAME
+			-- Frames fall on multiples of FRAME (within a millionth of one, for float drift).
+			local index = math.floor(now / FRAME + 1e-6) + 1
+			while index * FRAME <= finish + FRAME * 1e-6 do
+				now = index * FRAME
 				frame(FRAME)
 				flush()
 				runDue()
+				index += 1
 			end
-			now = start + seconds
+			now = finish
 			runDue()
 		end,
 		flush = flush,
+		frameTime = FRAME,
 		raise = function()
 			local first = errors[1]
 			if first then

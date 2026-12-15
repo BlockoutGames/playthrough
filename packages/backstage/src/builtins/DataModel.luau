@@ -48,8 +48,8 @@ return function(engine: Engine.Engine)
 		end
 		local waited = 0
 		while running > 0 and waited < 30 do
-			engine.scheduler.advance(1 / 60)
-			waited += 1 / 60
+			engine.scheduler.advance(engine.scheduler.frameTime)
+			waited += engine.scheduler.frameTime
 		end
 	end)
 end

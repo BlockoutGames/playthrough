@@ -14,7 +14,6 @@
 
 local Engine = require("../engine")
 
-local FRAME = 1 / 60
 local INVOKE_LIMIT = 60 -- seconds a spec's own thread waits for an answer before giving up
 
 -- The names from the DataModel down to `real`.
@@ -161,8 +160,8 @@ return function(engine: Engine.Engine)
 			else
 				local waited = 0
 				while answer == nil and waited < INVOKE_LIMIT do
-					scheduler.advance(FRAME)
-					waited += FRAME
+					scheduler.advance(scheduler.frameTime)
+					waited += scheduler.frameTime
 				end
 			end
 			local got = assert(answer, `InvokeServer got no answer in {INVOKE_LIMIT} seconds`)

@@ -1,5 +1,5 @@
 --!strict
--- RunService in a stage. Keeps: each 60 Hz frame of stage:advance fires, in Roblox's order,
+-- RunService in a stage. Keeps: each frame of stage:advance (60 Hz unless the cloud's frameRate says) fires, in Roblox's order,
 -- the BindToRenderStep functions by priority, PreRender and RenderStepped (client only), PreAnimation,
 -- Stepped and PreSimulation, then PostSimulation and Heartbeat; IsServer and IsClient by the
 -- stage's side; IsStudio false and IsRunning true. Does not claim frame timing, physics or

@@ -166,14 +166,16 @@ function Playthrough.backstage(options: {
 	signals: ("immediate" | "deferred")?,
 	cloud: any,
 	server: any,
+	frameRate: number?,
 }?): any
 	return stages().backstage(options, Mock, Timers)
 end
 
 -- What several stages share as servers of one game do: the clock, DataStores, MessagingService
--- and MemoryStoreService. Pass it as backstage({ cloud = cloud }).
-function Playthrough.cloud(): any
-	return stages().cloud()
+-- and MemoryStoreService. Pass it as backstage({ cloud = cloud }). `frameRate`: its stages' frames
+-- a second, 60 by default; fewer make long simulations cheaper and coarsen timings to the frame.
+function Playthrough.cloud(options: { frameRate: number? }?): any
+	return stages().cloud(options)
 end
 
 -- Jest-Lua's globals on Playthrough's runner. An integration test place puts a JestGlobals module
