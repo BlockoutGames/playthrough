@@ -74,14 +74,17 @@ local RaycastParams = table.freeze({
 	end,
 })
 
--- The one EnumItem equal to `item`.
+-- The one EnumItem equal to `item`. In a copy of this module a unit run loaded (a spec's world),
+-- the global Enum is the run's own, whose items are the ones specs name: this copy hands those out.
 local items: { [string]: any } = {}
+local runEnum: any = Enum
 function engine.enumItem(item: any): any
 	local key = tostring(item)
 	local found = items[key]
 	if found == nil then
-		found = item
-		items[key] = item
+		local enum, name = string.match(key, "^Enum%.([^.]+)%.(.+)$")
+		found = if runEnum and enum then runEnum[enum][name] else item
+		items[key] = found
 	end
 	return found
 end
