@@ -134,8 +134,8 @@ the plan for the first release, by part. Each item gets a doc section and a spec
   Execution API, so integration tests run on hosted runners with no Studio at all.
 - **TopbarPlus** (research: whether `VirtualInput` may click inside the top-bar area).
 - **Visual traces**: pictures of the screen in traces (they ship today as text outlines).
-- **The world on its own**: once its API has settled, the fake engine (`Playthrough.world()`)
-  becomes a full tool of its own, with its own repository, releases and docs, maintained apart
+- **Backstage, the world on its own**: once its API has settled, the fake engine
+  (`Playthrough.world()`) becomes **Backstage**, a full tool of its own, with its own repository, releases and docs, maintained apart
   from Playthrough, so other test runners, tools and games can use it without the rest of
   Playthrough. Playthrough then uses it as a dependency, like any other project would.
 
