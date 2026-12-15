@@ -25,6 +25,8 @@ return Playthrough.spec(function()
 			local lamp = Lamp.build()
 			expect(lamp.Parent).toBe(w.game:GetService("Workspace"))
 			expect(Lamp.kind(lamp)).toBe("Instance")
+			expect({ lamp = lamp }).toEqual({ lamp = expect.any("Instance") })
+			expect(lamp.Touched).never.toEqual(expect.any("Instance")) -- a signal, not an Instance
 			expect(w:stats().requires).toBe(2)
 		end)
 

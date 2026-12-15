@@ -30,6 +30,14 @@ local function isOpaque(value: any): boolean
 	return type(value) == "table" and type(getmetatable(value)) == "string"
 end
 
+-- A unit-spec world's Instance: an opaque table with a ClassName.
+function Values.isInstance(value: any): boolean
+	return isOpaque(value)
+		and pcall(function()
+			return type(value.ClassName) == "string" or error("no ClassName")
+		end)
+end
+
 local function isArray(value: { [any]: any }): boolean
 	local count = 0
 	for _ in value do

@@ -551,7 +551,7 @@ end
 
 function expect.any(kind: string): any
 	return Values.asymmetric(`any {kind}`, function(value)
-		return type(value) == kind or typeof(value) == kind
+		return type(value) == kind or typeof(value) == kind or (kind == "Instance" and Values.isInstance(value))
 	end)
 end
 
