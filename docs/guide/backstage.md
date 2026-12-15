@@ -64,7 +64,10 @@ expect(player:GetAttribute("Coins")).toBe(90)
   CollectionService's tags, TweenService (goals set after the tween's time, `Completed`),
   DataStoreService (the in-memory stores integration specs get: versions, key info, listing),
   MessagingService, MemoryStoreService (hash maps, sorted maps, queues), MarketplaceService's
-  receipts and `BindToClose`. The real ProfileStore runs on them.
+  receipts and `BindToClose`, and TextBox focus: `CaptureFocus`, `ReleaseFocus(submitted?)`,
+  `IsFocused`, `Focused`, `FocusLost(enterPressed, nil)` and UserInputService's
+  `GetFocusedTextBox`, `TextBoxFocused` and `TextBoxFocusReleased`, one TextBox focused at a time
+  per stage (nothing types or clicks: the spec calls these). The real ProfileStore runs on them.
 - **Several servers and their clients.** Stages made with one `Playthrough.cloud()` share its
   clock, DataStores, MessagingService and MemoryStoreService, as the servers of one game do. A
   client stage made with `server = serverStage` joins that server as a player; its remotes fire

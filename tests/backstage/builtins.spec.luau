@@ -213,4 +213,51 @@ return Playthrough.spec(function()
 			expect((queue:ReadAsync(5))).toEqual({ "long" })
 		end)
 	end)
+
+	describe("TextBox focus", function()
+		test("one TextBox at a time has focus; capturing another releases the first", function()
+			local stage = fixture({ side = "client" })
+			local input = stage.game:GetService("UserInputService")
+			local name, email = stage.Instance.new("TextBox"), stage.Instance.new("TextBox")
+			name.Name, email.Name = "Name", "Email"
+			local heard = {}
+			for _, box in { name, email } do
+				box.Focused:Connect(function()
+					table.insert(heard, `{box.Name} focused`)
+				end)
+				box.FocusLost:Connect(function(enterPressed: boolean, cause: any)
+					table.insert(heard, `{box.Name} lost {enterPressed} {cause}`)
+				end)
+			end
+			input.TextBoxFocused:Connect(function(box: any)
+				table.insert(heard, `input focused {box.Name}`)
+			end)
+			input.TextBoxFocusReleased:Connect(function(box: any)
+				table.insert(heard, `input released {box.Name}`)
+			end)
+			expect(input:GetFocusedTextBox()).toBeNil()
+
+			name:CaptureFocus()
+			name:CaptureFocus() -- already focused: nothing
+			expect(name:IsFocused()).toBe(true)
+			expect(input:GetFocusedTextBox()).toBe(name)
+			email:CaptureFocus()
+			expect(name:IsFocused()).toBe(false)
+			expect(input:GetFocusedTextBox()).toBe(email)
+			name:ReleaseFocus(true) -- not focused: nothing
+			email:ReleaseFocus(true)
+			expect(email:IsFocused()).toBe(false)
+			expect(input:GetFocusedTextBox()).toBeNil()
+			expect(heard).toEqual({
+				"Name focused",
+				"input focused Name",
+				"Name lost false nil",
+				"input released Name",
+				"Email focused",
+				"input focused Email",
+				"Email lost true nil",
+				"input released Email",
+			})
+		end)
+	end)
 end)
