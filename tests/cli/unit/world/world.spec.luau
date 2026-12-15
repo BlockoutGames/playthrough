@@ -66,13 +66,13 @@ return Playthrough.spec(function()
 			end)
 			freed[w] = true
 		end
-		-- Garbage by the megabyte until the collector runs: a fixed amount is not always a cycle
-		-- when an earlier spec left a large heap.
-		for _ = 1, 2000 do
+		for _ = 1, 50 do
 			if next(freed) == nil then
 				break
 			end
-			local _garbage = buffer.create(1048576)
+			for _ = 1, 2000 do
+				local _garbage = table.create(64)
+			end
 		end
 		expect(next(freed)).toBeNil()
 	end)
