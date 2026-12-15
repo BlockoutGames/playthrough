@@ -127,4 +127,51 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(completed).toEqual({ Enum.PlaybackState.Completed })
 		folder:Destroy()
 	end)
+
+	test("TweenService: GetValue eases by each style and direction", function()
+		local tweens = engine().game:GetService("TweenService")
+		-- At alpha 0.3 and 0.8: In, Out, InOut. Penner's curves (easings.net).
+		local expected = {
+			Linear = { 0.3, 0.8, 0.3, 0.8, 0.3, 0.8 },
+			Sine = { 0.108993, 0.690983, 0.45399, 0.951057, 0.206107, 0.904508 },
+			Quad = { 0.09, 0.64, 0.51, 0.96, 0.18, 0.92 },
+			Cubic = { 0.027, 0.512, 0.657, 0.992, 0.108, 0.968 },
+			Quart = { 0.0081, 0.4096, 0.7599, 0.9984, 0.0648, 0.9872 },
+			Quint = { 0.00243, 0.32768, 0.83193, 0.99968, 0.03888, 0.99488 },
+			Exponential = { 0.007812, 0.25, 0.875, 0.996094, 0.03125, 0.992188 },
+			Circular = { 0.046061, 0.4, 0.714143, 0.979796, 0.1, 0.958258 },
+			Back = { -0.0802, 0.294198, 0.907132, 1.046451, -0.078833, 1.092556 },
+			Bounce = { 0.069375, 0.6975, 0.680625, 0.94, 0.045, 0.88625 },
+			Elastic = { -0.003906, -0.125, 0.875, 1.001953, 0.023939, 1.003906 },
+		}
+		for style, values in expected do
+			local index = 0
+			for _, direction in { "In", "Out", "InOut" } do
+				for _, alpha in { 0.3, 0.8 } do
+					index += 1
+					local value = tweens:GetValue(alpha, Enum.EasingStyle[style], Enum.EasingDirection[direction])
+					expect({ style, direction, alpha, math.round(value * 1e4) / 1e4 }).toEqual({
+						style,
+						direction,
+						alpha,
+						math.round(values[index] * 1e4) / 1e4,
+					})
+				end
+			end
+		end
+	end)
+
+	test("TweenService: a tween's values move between start and goals as it plays", function()
+		local e, folder = scene()
+		local part = e.Instance.new("Part", folder)
+		local info = TweenInfo.new(1, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, true)
+		e.game:GetService("TweenService"):Create(part, info, { Transparency = 1 }):Play()
+		e.advance(0.5)
+		expect(part.Transparency).toBeGreaterThan(0.2)
+		expect(part.Transparency).toBeLessThan(0.8)
+		-- Reversing, it comes back to where it started.
+		e.advance(2)
+		expect(part.Transparency).toBe(0)
+		folder:Destroy()
+	end)
 end
