@@ -425,3 +425,6 @@ print(
 )
 fs.writeDir(OUT)
 fs.writeFile(`{OUT}/results.json`, json.encode({ modules = rows, totals = totals, total = total }))
+-- Modules can leave threads waiting (a loop of task.wait in a module the specs loaded): Lune would
+-- wait for them forever.
+process.exit(0)
