@@ -27,8 +27,10 @@ local realOs: any = os
 -- clock itself, which worlds on one cloud share.
 export type Clock = { id: any, advance: (seconds: number) -> (), timers: () -> (number, number?, number?) }
 
--- By the world that owns each, held weakly so a world the spec lets go of is freed.
-local clocks: { [any]: Clock } = setmetatable({}, { __mode = "k" }) :: any
+-- By the world that owns each, both held weakly so a world the spec lets go of is freed: a clock
+-- reaches its world's handlers, which may reach the world, and a weak key alone would keep that.
+-- The owner keeps its clock alive (Timers.attach).
+local clocks: { [any]: Clock } = setmetatable({}, { __mode = "kv" }) :: any
 
 local fake = false
 local now = 0 -- the fake os.clock
@@ -127,6 +129,7 @@ local function runClock(clock: Clock, onlyPending: boolean)
 	error(`ran {Timers.LIMIT} timers and more are due: does a timer schedule itself forever?`, 0)
 end
 
+-- `owner` must hold `clock` itself: this table does not.
 function Timers.attach(owner: any, clock: Clock)
 	clocks[owner] = clock
 end

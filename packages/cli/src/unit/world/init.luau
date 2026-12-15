@@ -413,16 +413,17 @@ function world.new(context: Context, given: Options?, Mock: any, Timers: any): a
 		end
 		finish()
 	end
-	self[INTERNALS] = { engine = engine, api = api }
+	local clock = {
+		id = scheduler,
+		advance = function(seconds: number)
+			scheduler.advance(seconds)
+			finish()
+		end,
+		timers = scheduler.timers,
+	}
+	self[INTERNALS] = { engine = engine, api = api, clock = clock } -- the clock lives as long as the world
 	if Timers then
-		Timers.attach(self, {
-			id = scheduler,
-			advance = function(seconds: number)
-				scheduler.advance(seconds)
-				finish()
-			end,
-			timers = scheduler.timers,
-		})
+		Timers.attach(self, clock)
 	end
 	return table.freeze(self)
 end

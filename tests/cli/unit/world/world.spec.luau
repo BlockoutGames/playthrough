@@ -59,10 +59,15 @@ return Playthrough.spec(function()
 	test("a world nothing holds is freed, even with a stub that refers back to it", function()
 		local freed: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 		do
-			local w = fixture()
+			local tree = assert(instances.fromProject("fixtures/world/default.project.json", "rojo"))
+			local w = world.new({ runtime = "packages/runtime/src", tree = tree }, nil, Mock, Timers)
 			local holder = { world = w }
 			w:stub("HttpService", "GetSecret", function()
 				return holder
+			end)
+			-- and a handler on its clock, which fake timers can move: the run's timers must not keep it
+			w.game:GetService("RunService").Heartbeat:Connect(function()
+				local _ = holder
 			end)
 			freed[w] = true
 		end
