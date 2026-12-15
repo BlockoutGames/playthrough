@@ -594,7 +594,7 @@ return Playthrough.spec(function()
 			stage:advance(0.5)
 			tween:Pause()
 			stage:advance(5)
-			expect(part.Transparency).toBe(0)
+			expect(part.Transparency).toBeCloseTo(0.75) -- Quad Out, half way
 			tween:Play()
 			stage:advance(0.5)
 			expect(part.Transparency).toBe(1)

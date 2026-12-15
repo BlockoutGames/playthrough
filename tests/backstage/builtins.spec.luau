@@ -176,6 +176,83 @@ return Playthrough.spec(function()
 			stage:advance(0.5)
 			expect(part.Transparency).toBe(1)
 		end)
+
+		test("moves every value that moves, and sets the rest at the end", function()
+			local stage = fixture()
+			local part = stage.Instance.new("Part")
+			local frame = stage.Instance.new("Frame")
+			local tweens = stage.game:GetService("TweenService")
+			local linear = TweenInfo.new(1, Enum.EasingStyle.Linear)
+			tweens
+				:Create(
+					part,
+					linear,
+					{ Position = Vector3.new(10, 0, 0), Color = Color3.new(1, 1, 1), Anchored = true }
+				)
+				:Play()
+			tweens:Create(frame, linear, { Size = UDim2.new(1, 100, 1, 100), ZIndex = 5 }):Play()
+			local padding = stage.Instance.new("UIPadding")
+			tweens:Create(padding, linear, { PaddingLeft = UDim.new(1, 10) }):Play()
+			stage:advance(0.25)
+			expect(part.Position.X).toBeCloseTo(2.5)
+			expect(part.Anchored).toBe(false)
+			expect(frame.Size).toEqual(UDim2.new(0.25, 25, 0.25, 25))
+			expect(padding.PaddingLeft.Scale).toBeCloseTo(0.25)
+			stage:advance(1)
+			expect(part.Position).toEqual(Vector3.new(10, 0, 0))
+			expect(part.Anchored).toBe(true)
+			expect(frame.ZIndex).toBe(5)
+		end)
+
+		test("waits out its delay before each repeat, reverses, and plays for ever at RepeatCount -1", function()
+			local stage = fixture()
+			local part = stage.Instance.new("Part")
+			local tweens = stage.game:GetService("TweenService")
+			local info = TweenInfo.new(1, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 1, true, 0.5)
+			local tween = tweens:Create(part, info, { Transparency = 1 })
+			tween:Play()
+			stage:advance(0.25)
+			expect(part.Transparency).toBe(0)
+			stage:advance(0.75) -- 1.0: half way there
+			expect(part.Transparency).toBeCloseTo(0.5)
+			stage:advance(1) -- 2.0: half way back
+			expect(part.Transparency).toBeCloseTo(0.5)
+			stage:advance(1.5) -- 3.5: the repeat, half way there
+			expect(part.Transparency).toBeCloseTo(0.5)
+			stage:advance(1.5)
+			expect(part.Transparency).toBe(0)
+			expect(tween.PlaybackState).toBe(Enum.PlaybackState.Completed)
+			local forever = tweens:Create(
+				part,
+				TweenInfo.new(1, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1),
+				{ Transparency = 1 }
+			)
+			forever:Play()
+			stage:advance(10.5)
+			expect(part.Transparency).toBeCloseTo(0.5)
+			expect(forever.PlaybackState).toBe(Enum.PlaybackState.Playing)
+			forever:Cancel()
+			local instant = tweens:Create(part, TweenInfo.new(0), { Transparency = 1 })
+			instant:Play()
+			stage:advance(1 / 60)
+			expect(part.Transparency).toBe(1)
+			-- An instant tween repeated for ever never gets anywhere.
+			local stuck = tweens:Create(
+				part,
+				TweenInfo.new(0, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1),
+				{ Transparency = 0 }
+			)
+			stuck:Play()
+			stage:advance(1)
+			expect(part.Transparency).toBe(1)
+		end)
+
+		test("GetValue clamps alpha, and Bounce lands in its last bounce near the start", function()
+			local tweens = fixture().game:GetService("TweenService")
+			expect(tweens:GetValue(0.05, Enum.EasingStyle.Bounce, Enum.EasingDirection.In)).toBeCloseTo(0.015469, 5)
+			expect(tweens:GetValue(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)).toBe(1)
+			expect(tweens:GetValue(-1, Enum.EasingStyle.Elastic, Enum.EasingDirection.In)).toBe(0)
+		end)
 	end)
 
 	describe("memory and messages", function()
