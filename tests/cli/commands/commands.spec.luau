@@ -519,10 +519,18 @@ return Playthrough.spec(function()
 			expect(post("/api/open", { file = "src/Shop.luau", line = 2 })).toBe(200)
 			expect(opened[1]).toMatch("Shop%.luau:2$")
 			expect(post("/api/show-report", {})).toBe(200)
+			-- Watch mode: a save shows up as a change within a second or so.
+			fs.writeFile(`{machine.root}/src/Saved.luau`, "return nil\n")
 			local changes =
-				server.handleRequest({ method = "GET", path = "/api/changes", query = { since = "-1" }, headers = {} })
+				server.handleRequest({ method = "GET", path = "/api/changes", query = { since = "0" }, headers = {} })
 			expect(changes.status).toBe(200)
+			expect(serde.decode("json", changes.body).files[1]).toMatch("src/Saved%.luau$")
+			-- Stopped, serve leaves nothing running: no watcher still scanning (and holding on to
+			-- everything the run loaded).
 			task.cancel(thread)
+			Playthrough.mocked(machine.fs.isDir).mockClear()
+			task.wait(1.5)
+			expect(machine.fs.isDir).toHaveBeenCalledTimes(0)
 		end)
 	end)
 
