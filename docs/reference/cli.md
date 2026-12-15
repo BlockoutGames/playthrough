@@ -12,7 +12,7 @@ playthrough mcp                          Serve Playthrough's tools to AI agents 
 playthrough show-report [folder]         Open the HTML report of the last runs in the browser
 playthrough merge-reports <paths...>     Join the reports of several runs (CI shards) into one
 playthrough serve [--port n]             Let the Studio plugin run the specs in an open Studio
-playthrough init [--runtime]             Add playthrough.toml and an example spec; --runtime: only the runtime copy
+playthrough init [--runtime|--agents]    Set up a project: config, example specs, runtime, AI agents
 playthrough doctor                       Check that everything a run needs is here
 playthrough config                       Show every setting and where it came from
 playthrough hooks install|uninstall      Add git hooks that run the unit specs before commits and pushes
@@ -403,16 +403,25 @@ It runs until stopped with Ctrl+C. Options: `--config`, `--port`.
 Writes `playthrough.toml` (every default written out), an example spec in each level's folder
 (`tests/unit`, `tests/integration`, `tests/e2e`), a minimal `default.project.json` when the
 folder has no Rojo project, and the runtime at `runtime` (`DevPackages/Playthrough`) when nothing
-is there, for specs' requires and editor types. It adds `.playthrough/` to `.gitignore`, and
-installs the agent skill in `.agents/skills/` and `.claude/skills/` when the project has those
-folders ([AI agents](../tools/ai.md)). Files that exist are left alone, and each is named; the runtime copy
-`init` wrote itself is brought up to date when it differs from the CLI's, and a copy of the project's own is
-never touched.
+is there, for specs' requires and editor types. It adds `.playthrough/` to `.gitignore`, and sets
+up AI agents ([AI agents](../tools/ai.md#what-init-sets-up)): the skill in `.agents/skills/` and
+`.claude/skills/`, the `playthrough` MCP server in `.mcp.json`, `.vscode/mcp.json` and (when
+`.cursor/` exists) `.cursor/mcp.json`, a marked block in `AGENTS.md` and `CLAUDE.md` (a new
+`AGENTS.md` when there is neither), and the extension in `.vscode/extensions.json`. Files that
+exist are left alone, and each is named; JSON files gain only init's entry, and the runtime and
+skill copies `init` wrote itself are brought up to date when they differ from the CLI's. A copy
+of the project's own, or one someone edited, is never touched.
+
+`--runtime` writes or refreshes only the runtime copy (editor types after a fresh clone).
+`--agents` does only the agent setup, for a project set up before; `--no-agents` leaves it out.
 
 ## `playthrough doctor`
 
 Checks the config, Roblox Studio, the builder (Rojo or Argon), the project, the spec folder and the runtime, and
 says what is missing. Options: `--config`, `--studio`, `--runner`. Exits with `2` when something is.
+It also reports the AI agent setup (the skill copies, missing, outdated or edited; the MCP configs;
+the block in `AGENTS.md` and `CLAUDE.md`) as `warn` lines, with `playthrough init --agents` to fix
+them; those do not count as problems.
 
 `--runner` also checks the machine as a CI runner for Studio: that the process has a desktop
 session (a runner installed as a Windows service runs in session 0, where Studio cannot open)
