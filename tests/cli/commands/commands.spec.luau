@@ -633,7 +633,6 @@ return Playthrough.spec(function()
 				"no default.project.json: set project in playthrough.toml to your Rojo project (game.project.json)"
 			)
 			expect(out).toContain("tests/unit/Example.spec.luau already exists; left as it is")
-			expect(out).toContain("AI agents: copy packages/skill/SKILL.md")
 			expect(fs.readFile(".gitignore")).toBe("node_modules\n/.playthrough/\n")
 			-- A runtime the project installed itself is its own; specs found by a glob get the
 			-- example in the level's default folder.
@@ -659,13 +658,13 @@ return Playthrough.spec(function()
 			initialize.run(args.parse({ "init" }))
 			local out = machine.output()
 			expect(out).toMatch("wrote (%S+) %(the runtime, playthrough 9%.9%.9%)")
-			expect(out).toContain("wrote .agents/skills/playthrough/SKILL.md")
-			expect(fs.readFile(".agents/skills/playthrough/SKILL.md")).toBe("# skill\n")
+			expect(out).toContain("wrote .agents/skills/playthrough/SKILL.md (the agent skill, playthrough 9.9.9)")
+			expect(fs.readFile(".agents/skills/playthrough/SKILL.md")).toMatch("^# skill\n\n<!%-%- playthrough init")
 			local runtime = string.match(out, "wrote (%S+) %(the runtime") :: string
 			initialize.run(args.parse({ "init", "--runtime" }))
 			expect(machine.output()).toBe(`{runtime} is up to date`)
 			initialize.run(args.parse({ "init" }))
-			expect(machine.output()).toContain(".agents/skills/playthrough/SKILL.md already exists; left as it is")
+			expect(machine.output()).toContain(".agents/skills/playthrough/SKILL.md is up to date")
 			doctor.run(args.parse({ "doctor" }))
 			expect(machine.output()).toContain(
 				`ok    runtime built into playthrough 9.9.9 (editor types from {runtime})`
@@ -683,6 +682,163 @@ return Playthrough.spec(function()
 			hooks.run(args.parse({ "hooks", "install" }))
 			machine.output()
 			expect(fs.readFile(".git/hooks/pre-commit")).toContain("lune run check")
+		end)
+	end)
+
+	describe("init for AI agents", function()
+		local agents = require("../../../packages/cli/src/util/agents")
+		local function fresh()
+			local folder = `{machine.root}/agents`
+			system.discard(folder)
+			fs.writeDir(folder)
+			machine.chdir(folder)
+		end
+
+		test("a fresh project gets the skill, the MCP server, instructions and the extension", function()
+			fresh()
+			agents.install("# skill\n", "1.0.0")
+			expect(machine.output()).toBe(table.concat({
+				"wrote .agents/skills/playthrough/SKILL.md (the agent skill, playthrough 1.0.0)",
+				"wrote .claude/skills/playthrough/SKILL.md (the agent skill, playthrough 1.0.0)",
+				"wrote .mcp.json (the playthrough MCP server)",
+				"wrote .vscode/mcp.json (the playthrough MCP server)",
+				"wrote AGENTS.md (tells agents to use Playthrough)",
+				"wrote .vscode/extensions.json (the Playthrough extension)",
+			}, "\n"))
+			expect(serde.decode("json", fs.readFile(".mcp.json"))).toEqual({
+				mcpServers = { playthrough = { type = "stdio", command = "playthrough", args = { "mcp" } } },
+			})
+			expect(serde.decode("json", fs.readFile(".vscode/mcp.json")).servers.playthrough.command).toBe(
+				"playthrough"
+			)
+			expect(serde.decode("json", fs.readFile(".vscode/extensions.json"))).toEqual({
+				recommendations = { "blockoutgames.playthrough" },
+			})
+			expect(fs.readFile("AGENTS.md")).toContain("load the `playthrough` skill")
+			expect(fs.isDir(".cursor")).toBe(false)
+			-- Again: nothing changes, and each step says so.
+			agents.install("# skill\n", "1.0.0")
+			expect(machine.output()).toBe(table.concat({
+				".agents/skills/playthrough/SKILL.md is up to date",
+				".claude/skills/playthrough/SKILL.md is up to date",
+				".mcp.json already has the playthrough MCP server",
+				".vscode/mcp.json already has the playthrough MCP server",
+				"AGENTS.md already tells agents to use Playthrough",
+				".vscode/extensions.json already has the Playthrough extension",
+			}, "\n"))
+			for _, check in agents.check("# skill\n") do
+				expect(check.ok).toBe(true)
+			end
+			-- A new Playthrough brings a new skill: init's own copies follow it.
+			agents.install("# skill 2\n", "1.1.0")
+			expect(machine.output()).toContain(
+				"updated .claude/skills/playthrough/SKILL.md (the agent skill, playthrough 1.1.0)"
+			)
+		end)
+
+		test("a project's own files keep everything in them, and broken ones are left alone", function()
+			fresh()
+			fs.writeDir(".claude/skills/playthrough")
+			fs.writeFile(".claude/skills/playthrough/SKILL.md", "# my own notes\n")
+			fs.writeFile(".mcp.json", '{\n\t"mcpServers": {\n\t\t"other": { "command": "other" }\n\t}\n}\n')
+			fs.writeDir(".vscode")
+			fs.writeFile(".vscode/mcp.json", '{\n\t// mine\n\t"servers": {}\n}\n')
+			fs.writeFile(".vscode/extensions.json", '{ "unwantedRecommendations": [] }')
+			fs.writeDir(".cursor")
+			fs.writeFile(".cursor/mcp.json", '{ "mcpServers": ')
+			fs.writeFile("CLAUDE.md", "# Game\n\n<!-- playthrough:start -->old<!-- playthrough:end -->\n\nMore.\n")
+			agents.install("# skill\n", "1.0.0")
+			local out = machine.output()
+			expect(out).toContain(
+				".claude/skills/playthrough/SKILL.md was edited; left as it is (delete it and run playthrough init --agents for the current skill)"
+			)
+			expect(out).toContain("added the playthrough MCP server to .mcp.json")
+			expect(out).toContain(
+				'.cursor/mcp.json is not JSON with "mcpServers" at its top; left as it is (add the playthrough MCP server by hand: docs/tools/ai.md)'
+			)
+			expect(out).toContain("added the playthrough MCP server to .vscode/mcp.json")
+			expect(out).toContain("updated the Playthrough block in CLAUDE.md")
+			expect(out).toContain("added the Playthrough extension to .vscode/extensions.json")
+			expect(fs.readFile(".claude/skills/playthrough/SKILL.md")).toBe("# my own notes\n")
+			expect(fs.readFile(".mcp.json")).toBe(
+				'{\n\t"mcpServers": {\n\t\t"playthrough": { "type": "stdio", "command": "playthrough", "args": ["mcp"] },\n\t\t"other": { "command": "other" }\n\t}\n}\n'
+			)
+			expect(fs.readFile(".vscode/mcp.json")).toBe(
+				'{\n\t// mine\n\t"servers": {"playthrough": { "type": "stdio", "command": "playthrough", "args": ["mcp"] }}\n}\n'
+			)
+			expect(fs.readFile(".cursor/mcp.json")).toBe('{ "mcpServers": ')
+			expect(fs.readFile(".vscode/extensions.json")).toBe(
+				'{ "recommendations": [ "blockoutgames.playthrough" ], "unwantedRecommendations": [] }'
+			)
+			local claude = fs.readFile("CLAUDE.md")
+			expect(claude).toMatch("^# Game\n\n<!%-%- playthrough:start %-%->\n## Tests: Playthrough\n")
+			expect(claude).toMatch("<!%-%- playthrough:end %-%->\n\nMore%.\n$")
+			expect(fs.isFile("AGENTS.md")).toBe(false)
+			-- Doctor names what is not as init leaves it, with the command that fixes it.
+			fs.writeFile("AGENTS.md", "Be nice.")
+			local lines = {}
+			for _, check in agents.check("# skill\n") do
+				table.insert(lines, `{check.ok} {check.text}`)
+			end
+			expect(lines).toEqual({
+				"true agent skill .agents/skills/playthrough/SKILL.md",
+				"true agent skill .claude/skills/playthrough/SKILL.md (edited, so init no longer updates it)",
+				"true MCP server in .mcp.json",
+				"true MCP server in .vscode/mcp.json",
+				"false no playthrough MCP server in .cursor/mcp.json (playthrough init --agents)",
+				"false AGENTS.md does not mention Playthrough (playthrough init --agents)",
+				"true agent instructions in CLAUDE.md",
+			})
+			agents.install("# skill\n", "1.0.0")
+			expect(machine.output()).toContain("added the Playthrough block to AGENTS.md")
+			expect(fs.readFile("AGENTS.md")).toMatch("^Be nice%.\n\n<!%-%- playthrough:start")
+			-- A block someone cut in half is theirs now.
+			fs.writeFile("AGENTS.md", "<!-- playthrough:start -->\nmine\n")
+			agents.install("# skill\n", "1.0.0")
+			expect(machine.output()).toContain(
+				"AGENTS.md has <!-- playthrough:start --> with no <!-- playthrough:end -->; left as it is"
+			)
+			expect(fs.readFile("AGENTS.md")).toBe("<!-- playthrough:start -->\nmine\n")
+		end)
+
+		test("doctor warns about a missing setup without failing, and --agents and --no-agents choose it", function()
+			fresh()
+			fs.writeFile("CLAUDE.md", "Notes\n")
+			fs.writeFile("default.project.json", "{}")
+			local code, out = playthrough("doctor")
+			expect(out).toContain(
+				"warn  no agent skill at .claude/skills/playthrough/SKILL.md (playthrough init --agents)"
+			)
+			expect(out).toContain("warn  no playthrough MCP server in .mcp.json (playthrough init --agents)")
+			expect(out).toContain("warn  CLAUDE.md does not mention Playthrough (playthrough init --agents)")
+			local _, failures = string.gsub(out, "FAIL", "")
+			expect(out).toContain(`\n{failures} problem(s)`) -- the warnings are not problems
+			fs.removeFile("CLAUDE.md")
+			code, out = playthrough("doctor")
+			expect(out).toContain("warn  no AGENTS.md or CLAUDE.md telling agents to use Playthrough")
+			code, out = playthrough("initialize", "--no-agents")
+			expect(out).toContain("wrote playthrough.toml")
+			expect(fs.isFile(".mcp.json")).toBe(false)
+			code, out = playthrough("initialize", "--agents")
+			expect(code).toBe(0)
+			expect(out).toContain(
+				".agents/skills/playthrough/SKILL.md not written: this development build has no skill built in"
+			)
+			expect(out).toContain("wrote .mcp.json (the playthrough MCP server)")
+			expect(out).never.toContain("playthrough.toml")
+			fs.writeDir(".claude/skills/playthrough")
+			fs.writeFile(".claude/skills/playthrough/SKILL.md", "# skill\n")
+			expect(agents.check(nil)[1]).toEqual({
+				ok = false,
+				text = "no agent skill at .agents/skills/playthrough/SKILL.md (playthrough init --agents)",
+			})
+			agents.install("# old\n", "0.9.0")
+			machine.output()
+			expect(agents.check(nil)[1].ok).toBe(true)
+			expect(agents.check("# new\n")[1]).toEqual({
+				ok = false,
+				text = "agent skill .agents/skills/playthrough/SKILL.md is outdated (playthrough init --agents)",
+			})
 		end)
 	end)
 
