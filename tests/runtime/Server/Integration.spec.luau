@@ -357,4 +357,104 @@ return Playthrough.spec(function()
 			["Focus \u{203A} runs too"] = "passed",
 		})
 	end)
+
+	test("Jest-Lua specs run with each, skip, only, todo, hooks and jest's mocks and timers", function()
+		local results = run({
+			{
+				name = "Cart.spec",
+				body = [[
+					local J = require(script.Parent.JestGlobals)
+					local jest = J.jest
+					local log = {}
+					J.beforeAll(function() table.insert(log, "all") end)
+					J.beforeEach(function() table.insert(log, "each") end)
+					J.afterEach(function() end)
+					J.afterAll(function() end)
+					J.describe("cart", function()
+						J.it.each({ { 1, 2, 3 }, { 2, 2, 4 } })("adds %d and %i to %f", function(a, b, sum)
+							J.expect(a + b).toBe(sum)
+						end)
+						J.test.each({ { item = "sword", price = 5 } })("prices $item at $price (#%#) %%", function(row)
+							J.expect(row.price).toBe(5)
+						end)
+						J.it.skip.each({ { 1 } })("skips %s", function() end)
+						J.xit("is skipped", function() end)
+						J.it.todo("pays")
+						J.it("waits on fake timers", function()
+							jest.useFakeTimers()
+							local fired = jest.fn()
+							J.expect(jest.getTimerCount()).toBe(0)
+							jest.advanceTimersByTime(2000)
+							jest.setSystemTime(5000)
+							jest.useRealTimers()
+							J.expect(fired).never.toHaveBeenCalled()
+							J.expect(jest.isMockFunction(fired)).toBe(true)
+						end, 5000)
+						J.it("refuses what jest does not have here", function()
+							J.expect(function()
+								return jest.mocked
+							end).toThrow("jest.mocked is not supported by playthrough test yet")
+							J.expect(log[1]).toBe("all")
+						end)
+					end)
+					J.describe.each({ { "red" }, { "blue" } })("in %s", function(colour)
+						J.it("paints", function()
+							J.expect(colour).never.toBe("green")
+						end)
+					end)
+					J.xdescribe("closed", function()
+						J.it("never runs", function() end)
+					end)
+					J.describe.skip.each({ { 1 } })("skipped %d", function()
+						J.it("never runs", function() end)
+					end)
+				]],
+			},
+			{
+				name = "Only.spec",
+				body = [[
+					local J = require(script.Parent.JestGlobals)
+					J.it("is left out", function() end)
+					J.fit("runs", function() end)
+					J.it.only.each({ { 1 } })("runs %d", function() end)
+					J.fdescribe("chosen", function()
+						J.it("runs inside", function() end)
+					end)
+					J.describe.only.each({ { 2 } })("chosen %d", function()
+						J.it("runs too", function() end)
+					end)
+				]],
+			},
+		})
+		local function statuses(result: any): { [string]: string }
+			local out = {}
+			for _, case in result.tests do
+				out[case.name] = case.status
+			end
+			return out
+		end
+		local S = " \u{203A} "
+		expect(results[1].error).toBeNil()
+		expect(statuses(results[1])).toEqual({
+			[`cart{S}adds 1 and 2 to 3`] = "passed",
+			[`cart{S}adds 2 and 2 to 4`] = "passed",
+			[`cart{S}prices sword at 5 (#0) %`] = "passed",
+			[`cart{S}skips 1`] = "skipped",
+			[`cart{S}is skipped`] = "skipped",
+			[`cart{S}pays`] = "skipped",
+			[`cart{S}waits on fake timers`] = "passed",
+			[`cart{S}refuses what jest does not have here`] = "passed",
+			[`in red{S}paints`] = "passed",
+			[`in blue{S}paints`] = "passed",
+			[`closed{S}never runs`] = "skipped",
+			[`skipped 1{S}never runs`] = "skipped",
+		})
+		expect(statuses(results[2])).toEqual({
+			["is left out"] = "skipped",
+			["runs"] = "passed",
+			["runs 1"] = "passed",
+			[`chosen{S}runs inside`] = "passed",
+			[`chosen 2{S}runs too`] = "passed",
+		})
+	end)
 end)
