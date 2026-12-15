@@ -1,6 +1,6 @@
 --!strict
--- The stand-ins' contracts on the real engine: the checks a unit-spec world is held to
--- (Playthrough's tests/contracts), here with Roblox's own game, Instance and task.wait, and the
+-- The stand-ins' contracts on the real engine: the checks a unit-spec stage (Backstage) is held to
+-- (Playthrough's tests/backstage/contracts.spec.luau), here with Roblox's own game, Instance and task.wait, and the
 -- session's DataStores.
 local Playthrough = require("../../../DevPackages/Playthrough")
 

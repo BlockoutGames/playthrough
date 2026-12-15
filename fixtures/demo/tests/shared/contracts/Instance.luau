@@ -1,7 +1,7 @@
 --!strict
--- The Instance contract: what Roblox's instances do that a unit-spec world promises too (the
--- membrane, packages/cli/src/unit/world/membrane.luau). Written against an engine adapter, so the
--- same checks run on a world (tests/contracts) and on the real engine in Studio
+-- The Instance contract: what Roblox's instances do that a unit-spec stage promises too (the
+-- membrane, packages/backstage/src/membrane.luau). Written against an engine adapter, so the
+-- same checks run on a stage (tests/backstage/contracts.spec.luau) and on the real engine in Studio
 -- (tests/integration/contracts). Each check settles with advance, so it holds under deferred and
 -- immediate events alike.
 

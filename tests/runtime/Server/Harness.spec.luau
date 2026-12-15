@@ -1,14 +1,14 @@
 --!strict
--- The server harness running a spec file as a Studio multiplayer test does, in a server world with
--- client worlds as its players: StudioTestService hands it the run's arguments and takes the
+-- The server harness running a spec file as a Studio multiplayer test does, in a server stage with
+-- client stages as its players: StudioTestService hands it the run's arguments and takes the
 -- result back.
 local Playthrough = require("../../../packages/runtime/src")
 local session = require("../session")
 local test, expect = Playthrough.test, Playthrough.expect
 
 -- A place ready for a run: `body(P, server)` builds the spec with the server's own runtime `P`.
--- Returns the result the harness ended the test with, and the server world. `ready(server, clients)`
--- runs once the client worlds are made.
+-- Returns the result the harness ended the test with, and the server stage. `ready(server, clients)`
+-- runs once the client stages are made.
 local function run(
 	args: { [string]: any },
 	body: ((P: any, server: any) -> any)?,

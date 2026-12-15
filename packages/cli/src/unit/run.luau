@@ -13,11 +13,11 @@ local Runner = require("../../../runtime/src/Shared/Spec/Runner")
 local Spec = require("../../../runtime/src/Shared/Spec/Spec")
 local attempts = require("../report/attempts")
 local discover = require("../specs/discover")
-local instances = require("./instances")
 local loader = require("./loader")
 local selection = require("../specs/selection")
 local snapshotFiles = require("../specs/snapshots")
-local world = require("./world")
+local sourcemap = require("./sourcemap")
+local stage = require("./stage")
 
 local unit = {}
 
@@ -29,7 +29,7 @@ export type Options = {
 	names: { [string]: { string } }?, -- file -> the only tests to run in it
 	replace: { [string]: string }?, -- instrumented sources, with --coverage
 	globals: { [any]: any }?, -- the shared `_G`, where coverage counters land
-	tree: instances.Tree?, -- the project's sourcemap, for specs that require by instance
+	tree: sourcemap.Tree?, -- the project's sourcemap, for specs that require by instance
 	treeProblem: string?,
 	updateSnapshots: boolean?, -- rewrite snapshots that do not match
 	ci: boolean?, -- a missing snapshot fails instead of being written
@@ -58,11 +58,11 @@ type Environment = { modules: loader.Loader, runner: any, spec: any, jestGlobals
 local function environment(options: Options): Environment
 	local modules: loader.Loader
 	local globals = options.globals or {}
-	-- Playthrough.world: each world gets the run's sources (instrumented with --coverage) and _G.
-	globals[Protocol.WORLD_GLOBAL] = table.freeze({
-		cloud = world.cloud,
-		world = function(given: any, Mock: any, Timers: any): any
-			return world.new({
+	-- Playthrough.backstage: each stage gets the run's sources (instrumented with --coverage) and _G.
+	globals[Protocol.BACKSTAGE_GLOBAL] = table.freeze({
+		cloud = stage.cloud,
+		backstage = function(given: any, Mock: any, Timers: any): any
+			return stage.new({
 				runtime = options.runtime,
 				runtimeFiles = options.runtimeFiles,
 				replace = options.replace,

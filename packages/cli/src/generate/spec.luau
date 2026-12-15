@@ -419,7 +419,7 @@ function spec.render(
 	header: string?,
 	before: { string }?,
 	hook: { string }?, -- what each test does first
-	world: boolean? -- the hook makes a world and requires the module in it
+	backstage: boolean? -- the hook makes a stage and requires the module in it
 ): string
 	local blocks = {}
 	if hook then
@@ -428,8 +428,8 @@ function spec.render(
 			table.insert(lines, "\t" .. line)
 		end
 		table.insert(lines, "end)")
-		if world then
-			table.insert(lines, 1, `local world: any, {alias}: any`)
+		if backstage then
+			table.insert(lines, 1, `local stage: any, {alias}: any`)
 		end
 		table.insert(blocks, indent(table.concat(lines, "\n"), "\t"))
 	end
@@ -438,7 +438,7 @@ function spec.render(
 	end
 	local top = { spec.runtimeRequire(specFile, runtime) }
 	table.move(before or {}, 1, #(before or {}), 2, top)
-	if not world then
+	if not backstage then
 		table.insert(top, `local {alias} = require("{spec.requirePath(specFile, spec.moduleTarget(report.module))}")`)
 	end
 	return table.concat({

@@ -1,9 +1,9 @@
 --!strict
--- The services contract: what the built-in stand-ins of a unit-spec world promise about Roblox's
--- services (packages/cli/src/unit/world/builtins): bindables, remotes fired from the server,
+-- The services contract: what the built-in stand-ins of a unit-spec stage promise about Roblox's
+-- services (packages/backstage/src/builtins): bindables, remotes fired from the server,
 -- HttpService's JSON and GUIDs, CollectionService's tags, TweenService's end values and
 -- RunService's answers on a server. Written against an engine adapter, so the same checks run on a
--- world (tests/contracts) and on the real engine (tests/integration/contracts). Each check settles
+-- stage (tests/backstage/contracts.spec.luau) and on the real engine (tests/integration/contracts). Each check settles
 -- with advance.
 
 export type Engine = { game: any, Instance: any, advance: (seconds: number) -> () }

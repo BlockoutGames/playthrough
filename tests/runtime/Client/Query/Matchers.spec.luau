@@ -1,5 +1,5 @@
 --!strict
--- Locator assertions and reads on a client world's screen: each matcher re-reads every frame until
+-- Locator assertions and reads on a client stage's screen: each matcher re-reads every frame until
 -- it passes or times out, and a failure says what it found.
 local Playthrough = require("../../../../packages/runtime/src")
 local session = require("../../session")
@@ -9,14 +9,14 @@ local BUY = { { kind = "name", name = "Buy" } }
 local NONE = { { kind = "name", name = "Missing" } }
 
 local function shop(): (any, any, any, any, any)
-	local world, ui = session.screen()
+	local stage, ui = session.screen()
 	local buy = ui("TextButton", { Name = "Buy", Text = "Buy <b>now</b>", RichText = true, TextSize = 18 })
 	buy:SetAttribute("Price", 5)
 	local box = ui("TextBox", { Name = "Box", Text = "", AbsolutePosition = Vector2.new(0, 100) })
-	ui("ScreenGui", { Name = "Shop" }, { buy, box }).Parent = world.player.PlayerGui
-	local Matchers = world:require(`{session.RUNTIME}/Client/Query/Matchers.luau`)
-	local Reads = world:require(`{session.RUNTIME}/Client/Query/Reads.luau`)
-	return world, Matchers, Reads, buy, box
+	ui("ScreenGui", { Name = "Shop" }, { buy, box }).Parent = stage.player.PlayerGui
+	local Matchers = stage:require(`{session.RUNTIME}/Client/Query/Matchers.luau`)
+	local Reads = stage:require(`{session.RUNTIME}/Client/Query/Reads.luau`)
+	return stage, Matchers, Reads, buy, box
 end
 
 return Playthrough.spec(function()
@@ -52,7 +52,7 @@ return Playthrough.spec(function()
 	end)
 
 	test("a failing matcher says what it found after its timeout", function()
-		local world, Matchers, _, buy, box = shop()
+		local stage, Matchers, _, buy, box = shop()
 		local function found(matcher: string, args: { any }, steps: { any }?): string
 			return Matchers.check({
 				matcher = matcher,
@@ -87,16 +87,16 @@ return Playthrough.spec(function()
 		expect(found("toMatchScreenSnapshot", {})).toContain("got an element that has Visible = false after")
 		box.TextEditable = false
 		expect(found("toBeEnabled", {}, { { kind = "name", name = "Box" } })).toContain("got disabled after")
-		expect(world).never.toBeNil()
+		expect(stage).never.toBeNil()
 	end)
 
 	test("toBeAccessible lists every issue it finds, and passes a readable element", function()
-		local world, Matchers, _, buy = shop()
+		local stage, Matchers, _, buy = shop()
 		local result =
 			Matchers.check({ matcher = "toBeAccessible", steps = BUY, args = {}, negate = false, timeout = 0.1 })
 		expect(result.pass).toBe(true)
-		world:set(buy, "TextSize", 6)
-		world:set(buy, "AbsoluteSize", Vector2.new(20, 10))
+		stage:set(buy, "TextSize", 6)
+		stage:set(buy, "AbsoluteSize", Vector2.new(20, 10))
 		result = Matchers.check({ matcher = "toBeAccessible", steps = BUY, args = {}, negate = false, timeout = 0.1 })
 		expect(result.message).toContain("toBeAccessible(): after 0.1s, got 2 issues:\n  - ")
 		result = Matchers.check({

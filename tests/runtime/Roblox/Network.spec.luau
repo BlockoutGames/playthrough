@@ -41,22 +41,22 @@ end
 
 return Playthrough.spec(function()
 	test("recording keeps the first 2000 events, so a remote fired every frame cannot fill memory", function()
-		local world = Playthrough.world()
-		local storage = world.game:GetService("ReplicatedStorage")
-		local remote = world.Instance.new("RemoteEvent")
+		local stage = Playthrough.backstage()
+		local storage = stage.game:GetService("ReplicatedStorage")
+		local remote = stage.Instance.new("RemoteEvent")
 		remote.Name = "Ping"
 		remote.Parent = storage
-		local Recorder = world:require("packages/runtime/src/Roblox/Network.luau")
+		local Recorder = stage:require("packages/runtime/src/Roblox/Network.luau")
 		local recorder = Recorder.record(storage, function(watched: any)
 			return watched.OnServerEvent
 		end, function(_: any, ...: any)
 			return 1, table.pack(...)
 		end)
-		local player = world:join()
+		local player = stage:join()
 		for index = 1, 2001 do
-			world:fire(remote, "OnServerEvent", player, index)
+			stage:fire(remote, "OnServerEvent", player, index)
 		end
-		world:advance(0)
+		stage:advance(0)
 		expect(#recorder.events).toBe(2000)
 		expect(recorder.events[2000].args).toEqual({ 2000 })
 	end)

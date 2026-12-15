@@ -12,7 +12,7 @@
 -- timeout is hung too.
 
 local Protocol = require("../../../../runtime/src/Shared/Protocol")
-local instances = require("../../unit/instances")
+local sourcemap = require("../../unit/sourcemap")
 local instrument = require("../../coverage/instrument")
 local lexer = require("../../coverage/instrument/lexer")
 local literal = require("./literal")
@@ -75,8 +75,8 @@ export type Observation = {
 	hits: { [number]: number }, -- coverage counters the call moved: key -> times
 	io: { IoCall },
 	calls: { MockCall }?, -- calls to the mocks the arguments hold
-	output: { { kind: string, text: string } }?, -- the world's whole output, when the call added to it
-	advance: string?, -- the line that ran the waits and delays the call started (`world:advance(3)`)
+	output: { { kind: string, text: string } }?, -- the stage's whole output, when the call added to it
+	advance: string?, -- the line that ran the waits and delays the call started (`stage:advance(3)`)
 	setup: string?, -- why the setup failed; nothing else is set then
 	methods: { Method }?, -- the functions of the table it returned
 }
@@ -87,11 +87,11 @@ export type Context = {
 	specFile: string, -- where the spec goes: requires are relative to it
 	runtime: string,
 	runtimeFiles: { [string]: string }?,
-	tree: instances.Tree?,
+	tree: sourcemap.Tree?,
 	treeProblem: string?,
 	instrumented: instrument.Result,
-	world: boolean?, -- the module needs the engine: each test makes a Playthrough.world and requires it there
-	stubs: { string }?, -- in a world, the engine methods stubbed before the module loads (world:stub lines)
+	backstage: boolean?, -- the module needs the engine: each test makes a Playthrough.backstage and requires it there
+	stubs: { string }?, -- on a stage, the engine methods stubbed before the module loads (stage:stub lines)
 	timers: boolean?, -- the module reads the clock or waits: each test makes the timers fake
 	shifted: boolean?, -- fake os.time starts later than the spec's, to find what reads the time
 }
@@ -131,7 +131,7 @@ function sandbox.isCrash(message: string): boolean
 	return false
 end
 
--- The class of a world's Instance (an opaque table), or nil.
+-- The class of a stage's Instance (an opaque table), or nil.
 local function className(value: any): string?
 	local ok, class = pcall(function()
 		return value.ClassName
@@ -140,7 +140,7 @@ local function className(value: any): string?
 end
 
 -- A deep copy of the raw fields, without metatables (a recording proxy copies empty); a table met
--- twice is copied once. A world's Instance copies as `expect.any("Instance")` that knows its class
+-- twice is copied once. A stage's Instance copies as `expect.any("Instance")` that knows its class
 -- and full name.
 local function deepCopy(value: any, seen: { [any]: any }?): any
 	if type(value) ~= "table" then
@@ -221,7 +221,7 @@ local ENGINE =
 	{ game = true, workspace = true, script = true, Instance = true, Enum = true, DateTime = true, plugin = true }
 
 -- Whether a module's code names the engine's globals (game, workspace, script, Instance, ...).
-function sandbox.needsWorld(source: string): boolean
+function sandbox.needsBackstage(source: string): boolean
 	local previous = ""
 	for _, token in lexer.tokenize(source) do
 		if token.kind == "name" and ENGINE[token.value] and previous ~= "." and previous ~= ":" then
@@ -254,12 +254,12 @@ function sandbox.needsTimers(source: string): boolean
 	return false
 end
 
--- A world test's setup: a new world, the stubs, then the module required in it.
-function sandbox.worldSetup(context: Context): { string }
-	local lines = { "world = Playthrough.world()" }
+-- A backstage test's setup: a new stage, the stubs, then the module required in it.
+function sandbox.backstageSetup(context: Context): { string }
+	local lines = { "stage = Playthrough.backstage()" }
 	local stubs: { string } = context.stubs or {}
 	table.move(stubs, 1, #stubs, 2, lines)
-	table.insert(lines, `{context.alias} = world:require("{context.file}")`)
+	table.insert(lines, `{context.alias} = stage:require("{context.file}")`)
 	return lines
 end
 
@@ -275,11 +275,11 @@ local function probeSource(context: Context, candidates: { Candidate }): string
 		table.insert(fences, `["{library}"] = fence{index}`)
 	end
 	table.insert(lines, `_G.{FENCE}(Playthrough.mocked, \{ {table.concat(fences, ", ")} })`)
-	if context.world then
-		table.insert(lines, `local world, {context.alias}`)
+	if context.backstage then
+		table.insert(lines, `local stage, {context.alias}`)
 		table.insert(lines, `return Playthrough.spec(\{ timeout = {TIMEOUT} }, function()`)
 		table.insert(lines, "Playthrough.test.beforeEach(function()")
-		for _, line in sandbox.worldSetup(context) do
+		for _, line in sandbox.backstageSetup(context) do
 			table.insert(lines, line)
 		end
 		table.insert(lines, `_G.{MODULE}({context.alias})`)
@@ -314,11 +314,11 @@ local function probeSource(context: Context, candidates: { Candidate }): string
 				table.insert(mocks, `{name} = {name}`)
 			end
 		end
-		local world = if context.world then "world" elseif context.timers then "Playthrough.timers" else "nil"
+		local stage = if context.backstage then "stage" elseif context.timers then "Playthrough.timers" else "nil"
 		table.insert(
 			lines,
 			`_G.{PROBE}({index}, table.pack({args}), function(...) return {candidate.target}(...) end, `
-				.. `{candidate.subject or "nil"}, {world}, \{ {table.concat(mocks, ", ")} })`
+				.. `{candidate.subject or "nil"}, {stage}, \{ {table.concat(mocks, ", ")} })`
 		)
 		table.insert(lines, "end)")
 	end
@@ -441,7 +441,7 @@ local function runOnce(context: Context, candidates: { Candidate }): Run
 		args: { n: number, [number]: any },
 		call: (...any) -> ...any,
 		subject: any,
-		world: any,
+		stage: any,
 		mocks: { [string]: any }
 	)
 		-- The setup's tables of mocks (interfaces), each copied as its local's name, and their
@@ -460,8 +460,8 @@ local function runOnce(context: Context, candidates: { Candidate }): Run
 			return deepCopy(value, table.clone(named))
 		end
 		local before, subjectBefore = copy(args), copy(subject)
-		local isWorld = world and world.output ~= nil -- else Playthrough.timers
-		local printed = if isWorld then #world:output() else 0
+		local isStage = stage and stage.output ~= nil -- else Playthrough.timers
+		local printed = if isStage then #stage:output() else 0
 		local ioBefore, hitsBefore = ioCounts(), counters()
 		restart()
 		local packed = table.pack(pcall(call, table.unpack(args, 1, args.n)))
@@ -495,20 +495,20 @@ local function runOnce(context: Context, candidates: { Candidate }): Run
 		end
 		-- Threads and delays the call started run before what it changed is read (30 seconds at most).
 		local function pending(): boolean
-			local stats = if isWorld then world:stats() else { threads = 0, timers = world.pending() }
+			local stats = if isStage then stage:stats() else { threads = 0, timers = stage.pending() }
 			return stats.threads + stats.timers > 0
 		end
 		local advanced = 0
-		while world and pending() and advanced < 30 do
+		while stage and pending() and advanced < 30 do
 			advanced += 1
-			local ran = if isWorld then pcall(world.advance, world, 1) else pcall(world.advance, 1)
+			local ran = if isStage then pcall(stage.advance, stage, 1) else pcall(stage.advance, 1)
 			if not ran then
 				break -- a thread failed: the test fails where it advances, and is left out
 			end
 		end
 		if advanced > 0 then
-			observation.advance = if isWorld
-				then `world:advance({advanced})`
+			observation.advance = if isStage
+				then `stage:advance({advanced})`
 				else `Playthrough.timers.advance({advanced})`
 		end
 		for _, each in holders do
@@ -541,8 +541,8 @@ local function runOnce(context: Context, candidates: { Candidate }): Run
 				observation.hits[key] = count - (hitsBefore[key] or 0)
 			end
 		end
-		if isWorld and #world:output() > printed then
-			observation.output = world:output()
+		if isStage and #stage:output() > printed then
+			observation.output = stage:output()
 		end
 		for name, library in fences do
 			for fnName, fn in library do
@@ -595,17 +595,17 @@ local function runOnce(context: Context, candidates: { Candidate }): Run
 	return { observations = observations, hits = globals[Protocol.COVERAGE_GLOBAL] or {}, module = module }
 end
 
--- Runs the candidates and watches each. In a world, an engine method a call met with no stand-in
+-- Runs the candidates and watches each. On a stage, an engine method a call met with no stand-in
 -- is stubbed (to return nothing) before the module loads, and the calls run again.
 function sandbox.run(context: Context, candidates: { Candidate }): Run
 	local result = runOnce(context, candidates)
 	local stubs = context.stubs or {}
-	while context.world do
+	while context.backstage do
 		local added = false
 		for _, observation in result.observations do
 			local problem = observation.error or observation.setup or ""
 			local class, method = string.match(problem, "(%w+):(%w+) has no stand%-in")
-			local line = `world:stub("{class}", "{method}", function() end)`
+			local line = `stage:stub("{class}", "{method}", function() end)`
 			if class and not table.find(stubs, line) then
 				table.insert(stubs, line)
 				added = true

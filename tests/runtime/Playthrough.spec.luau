@@ -1,6 +1,6 @@
 --!strict
--- Playthrough's own entry points: a file's source and worlds for unit specs, the session's saves
--- and the harness scripts' starts, here in worlds.
+-- Playthrough's own entry points: a file's source and stages for unit specs, the session's saves
+-- and the harness scripts' starts, here in stages.
 local Playthrough = require("../../packages/runtime/src")
 local Protocol = require("../../packages/runtime/src/Shared/Protocol")
 local test, expect = Playthrough.test, Playthrough.expect
@@ -29,26 +29,26 @@ return Playthrough.spec(function()
 		expect(tostring(problem)).toContain("Playthrough.source works in unit specs only")
 	end)
 
-	test("a world outside a unit run says the engine is real there", function()
-		local ok, problem = without(Protocol.WORLD_GLOBAL, function()
-			Playthrough.world()
+	test("a stage outside a unit run says the engine is real there", function()
+		local ok, problem = without(Protocol.BACKSTAGE_GLOBAL, function()
+			Playthrough.backstage()
 		end)
 		expect(ok).toBe(false)
-		expect(tostring(problem)).toContain("world() is for unit specs")
+		expect(tostring(problem)).toContain("backstage() is for unit specs")
 	end)
 
 	test("dataStores is the session's saves, seeded from the run's arguments", function()
-		local world = Playthrough.world()
-		world:stub("StudioTestService", "GetTestArgs", function()
+		local stage = Playthrough.backstage()
+		stage:stub("StudioTestService", "GetTestArgs", function()
 			return { dataStores = { PlayerData = { ["Player_1"] = { coins = 5 } } } }
 		end)
-		local P = world:require("packages/runtime/src/init.luau")
+		local P = stage:require("packages/runtime/src/init.luau")
 		expect(P.dataStores():GetDataStore("PlayerData"):GetAsync("Player_1")).toEqual({ coins = 5 })
 		expect(P.dataStores()).toBe(P.dataStores())
 	end)
 
 	test("the harness scripts stay out of a session Playthrough did not start", function()
-		local server = Playthrough.world()
+		local server = Playthrough.backstage()
 		server:stub("StudioTestService", "GetTestArgs", function()
 			return { playthrough = false }
 		end)
@@ -57,7 +57,7 @@ return Playthrough.spec(function()
 		folder.Parent = server.game:GetService("ReplicatedStorage")
 		server:require("packages/runtime/src/init.luau").runServer(folder)
 		expect(folder:FindFirstChild(Protocol.CHANNEL)).toBeNil()
-		local client = Playthrough.world({ side = "client", server = server })
+		local client = Playthrough.backstage({ side = "client", server = server })
 		local mirror = client.Instance.new("Folder")
 		mirror.Name = "Playthrough"
 		mirror.Parent = client.game:GetService("ReplicatedStorage")

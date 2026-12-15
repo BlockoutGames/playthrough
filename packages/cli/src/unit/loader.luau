@@ -9,9 +9,9 @@
 --
 -- Code written for Roblox requires instances instead: with the project's sourcemap (`tree`),
 -- each module gets `script` and `game`, and `require(script.Parent.Module)` loads the file the
--- instance was built from (in a world, a ModuleScript the code made runs its Source). A require of JestGlobals, by instance or by path, gets `jest()`:
+-- instance was built from (in a stage, a ModuleScript the code made runs its Source). A require of JestGlobals, by instance or by path, gets `jest()`:
 -- Jest-Lua's globals on Playthrough's runner; one of TestEZ gets `testEZ()`. Every module also gets Roblox's datatypes
--- (engine.luau), and `task` and `os` from the runtime's Timers, so a spec's fake timers reach
+-- (Backstage's datatypes.luau), and `task` and `os` from the runtime's Timers, so a spec's fake timers reach
 -- the code it requires; the runtime's own modules keep the real ones.
 --
 -- The runtime is special: a Wally install puts a link file at `runtime`
@@ -23,9 +23,9 @@ local luau = require("@lune/luau")
 local serde = require("@lune/serde")
 local task = require("@lune/task")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
-local engine = require("./engine")
-local instances = require("./instances")
+local backstage = require("../../../backstage/src")
 local paths = require("../util/paths")
+local sourcemap = require("./sourcemap")
 
 local loader = {}
 
@@ -34,12 +34,12 @@ export type Options = {
 	runtimeFiles: { [string]: string }?, -- the runtime's sources by path inside it; nil: read `runtime` from disk
 	replace: { [string]: string }?, -- sources to load in place of files: coverage's instrumented copies
 	globals: { [any]: any }?, -- the `_G` every module shares (one per loader by default)
-	tree: instances.Tree?, -- the project's instances, for `script`, `game` and requires by instance
+	tree: sourcemap.Tree?, -- the project's instances, for `script`, `game` and requires by instance
 	treeProblem: string?, -- why there is no tree, for the error of a spec that needs one
 	jest: (() -> any)?, -- the JestGlobals stand-in
 	testEZ: (() -> any)?, -- the TestEZ stand-in
 	timers: (() -> any)?, -- the runtime's Timers, whose task and os stand in for the real ones
-	environment: { [string]: any }?, -- globals every module gets over the defaults: a world's engine
+	environment: { [string]: any }?, -- globals every module gets over the defaults: a stage's engine
 }
 
 export type Loader = {
@@ -308,7 +308,7 @@ function loader.new(options: Options): Loader
 			game = if tree then tree.game else absent(noTree),
 			workspace = if tree then tree.game:GetService("Workspace") else absent(noTree),
 		}
-		for name, value in engine.globals do
+		for name, value in backstage.datatypes.globals do
 			environment[name] = value
 		end
 		for name, value in (options.environment or {}) :: { [string]: any } do
@@ -331,8 +331,8 @@ function loader.new(options: Options): Loader
 	end
 
 	-- Playthrough.source: for a spec that loads source itself (its own stand-ins for the engine),
-	-- so that source is counted too when coverage is measured. The run's loader sets it; a world's
-	-- loader shares that _G and must not replace it, or the run would keep the latest world alive.
+	-- so that source is counted too when coverage is measured. The run's loader sets it; a stage's
+	-- loader shares that _G and must not replace it, or the run would keep the latest stage alive.
 	shared[Protocol.SOURCE_GLOBAL] = shared[Protocol.SOURCE_GLOBAL]
 		or function(path: string): string
 			local file = collapse(path)

@@ -114,8 +114,8 @@ export type FileResult = {
 Protocol.COVERAGE_GLOBAL = "__PT_COV"
 -- A unit run's source reader: _G[SOURCE_GLOBAL](path) is the file's text, instrumented when measured.
 Protocol.SOURCE_GLOBAL = "__PT_SOURCE"
--- A unit run's world factories: _G[WORLD_GLOBAL].world(options, Mock) and .cloud().
-Protocol.WORLD_GLOBAL = "__PT_WORLD"
+-- A unit run's Backstage factories: _G[BACKSTAGE_GLOBAL].backstage(options, Mock, Timers) and .cloud().
+Protocol.BACKSTAGE_GLOBAL = "__PT_BACKSTAGE"
 -- A unit run's module mocks: _G[MOCK_GLOBAL].require(path), .mock(path, value) -> undo and
 -- .global(name, value) -> undo.
 Protocol.MOCK_GLOBAL = "__PT_MOCK"

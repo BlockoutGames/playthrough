@@ -1,6 +1,6 @@
 --!strict
 -- The saves contract: what Playthrough's in-memory DataStores (packages/runtime/src/Server/DataStores.luau)
--- promise, run on a unit-spec world's stores (tests/contracts) and on the session's stores in
+-- promise, run on a unit-spec stage's stores (tests/backstage/contracts.spec.luau) and on the session's stores in
 -- Studio (tests/integration/contracts), so it holds with Roblox's own DataStoreSetOptions and Enums.
 
 export type Engine = { Instance: any, dataStores: any }
