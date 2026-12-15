@@ -218,14 +218,33 @@ function world.new(context: Context, given: Options?, Mock: any): any
 		return value
 	end
 
-	-- Every later require of `path` in this world, or of a ModuleScript of this world, returns
-	-- `value`: a module the code makes at run time has no file to load.
-	function self.mock(_: any, path: any, value: any)
+	-- Every later require of `path` (a file, "@lune/<name>" or a ModuleScript of this world: a
+	-- module the code makes at run time has no file) in this world returns `value`, or
+	-- without one a copy of the real module whose functions are mocks returning nil; spy's call
+	-- the real ones. Made in a test, it lasts until the test ends. Returns what requires get.
+	local function double(path: any, spy: boolean, ...: any): any
 		if type(path) ~= "string" then
 			local real = realOf(path, "mock")
 			assert(real:IsA("ModuleScript"), `world:mock takes a path or a ModuleScript, got a {real.ClassName}`)
+			assert(select("#", ...) > 0, "world:mock of a ModuleScript takes the value its requires get")
 		end
-		modules.mock(path, value)
+		local value = if select("#", ...) > 0
+			then ...
+			else Mock.of(
+				modules.require(path),
+				spy,
+				(string.gsub(string.match(path, "([^/]+)$") or path, "%.luau?$", ""))
+			)
+		Mock.afterTest(modules.mock(path, value))
+		return value
+	end
+
+	function self.mock(_: any, path: any, ...: any): any
+		return double(path, false, ...)
+	end
+
+	function self.spy(_: any, path: string): any
+		return double(path, true)
 	end
 
 	-- Stands in for an engine method on one instance or on every instance of a class. Without

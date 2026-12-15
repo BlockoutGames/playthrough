@@ -24,9 +24,10 @@ return Playthrough.spec(function()
 				body = serde.encode("json", { file = asked.request.file, tests = {}, logs = {}, seconds = 1 }),
 			})
 		end)
-		local result = host.offer(studios, 1, REQUEST, 10, function()
+		local result, taken = host.offer(studios, 1, REQUEST, 10, function()
 			return true
 		end)
+		expect(taken).toBe(true)
 		expect(asked.request.path).toEqual({ "e2e", "Shop.e2e" })
 		expect(result.file).toBe("e2e/Shop.e2e.luau")
 		-- Without the run's token in the path, nothing is handed out.
@@ -37,9 +38,11 @@ return Playthrough.spec(function()
 
 	test("no result: offer gives up when the Studio is gone or the time is up", function()
 		local studios = host.new("unused", false, true)
-		expect(host.offer(studios, 2, REQUEST, 10, function()
+		local result, taken = host.offer(studios, 2, REQUEST, 10, function()
 			return false
-		end)).toBeNil()
+		end)
+		expect(result).toBeNil()
+		expect(taken).toBe(false)
 		expect(host.offer(studios, 2, REQUEST, 0.1, function()
 			return true
 		end)).toBeNil()

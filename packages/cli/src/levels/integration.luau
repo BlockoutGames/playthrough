@@ -8,6 +8,7 @@
 -- or the whole session ran past its limit) keeps the results it printed, the file it was on
 -- fails, and a new session runs the files left.
 
+local datetime = require("@lune/datetime")
 local fs = require("@lune/fs")
 local Protocol = require("../../../runtime/src/Shared/Protocol")
 local args = require("../util/args")
@@ -129,7 +130,8 @@ function level.run(parsed: args.Parsed, settings: config.Config, picked: common.
 
 	local results: { Protocol.FileResult } = {}
 	local hits: Protocol.Coverage = {}
-	local sessions = 0
+	-- From the clock, as host.luau's runs: a session log is found by its boot file's path.
+	local sessions = datetime.now().unixTimestampMillis
 
 	-- One Studio session for a batch of files.
 	local function session(batch: { discover.SpecFile }, placeFile: string, budget: number): Outcome

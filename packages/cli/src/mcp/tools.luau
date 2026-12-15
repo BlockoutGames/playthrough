@@ -52,7 +52,7 @@ end
 function tools.inside(path: string): string
 	local normal = paths.normalize(path)
 	if paths.isAbsolute(normal) then
-		local root = paths.normalize(paths.absolute("."))
+		local root = paths.absolute("") -- the working folder, with no "/." at its end
 		if string.lower(string.sub(normal, 1, #root + 1)) ~= string.lower(root .. "/") then
 			error(`{path} is outside the project`, 0)
 		end

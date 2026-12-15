@@ -291,9 +291,6 @@ end
 
 -- Starts Studio on `placeFile` with `bootFile`, writing its log to `logFile`, without waiting.
 function studio.launch(executable: string, placeFile: string, bootFile: string, logFile: string): Launched
-	if fs.isFile(logFile) then
-		fs.removeFile(logFile)
-	end
 	local launchedAt = datetime.now().unixTimestampMillis
 	local arguments = {
 		"--task",

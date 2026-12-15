@@ -2,12 +2,13 @@
 -- Runs the tests a spec collected: picks which run (only, skip, grep), runs each describe
 -- block's beforeAll and afterAll around its tests, the test's fixtures, beforeEach and the test
 -- inside one timeout, then afterEach and the fixtures' teardown, and records a result per test.
--- Fake timers go back to real time after each test. The same scheduler runs end-to-end specs on
+-- Fake timers go back to real time after each test, and mocks to what they were before it. The same scheduler runs end-to-end specs on
 -- the Studio server and unit specs in Lune; what differs (threads, frames, the clock) is injected.
 -- Pure.
 
 local Expect = require("../Assertions/Expect")
 local Fixtures = require("./Fixtures")
+local Mock = require("../Doubles/Mock")
 local Protocol = require("../Protocol")
 local Snapshots = require("../Assertions/Snapshots")
 local Spec = require("./Spec")
@@ -228,6 +229,7 @@ function Runner.run(collected: Spec.Collected, options: Options): ({ Protocol.Te
 		-- Each test gets its own list; the outer one comes back after (a runner can run in a test).
 		local outerSoft = Expect.softFailures
 		Expect.softFailures = {}
+		local outerMocks = Mock.startTest()
 		local ok, caught = Runner.withTimeout(scheduler, function()
 			if fixtures then
 				fixtures.setUp()
@@ -254,6 +256,10 @@ function Runner.run(collected: Spec.Collected, options: Options): ({ Protocol.Te
 			if ok and not tornDown then
 				ok, caught = tornDown, tornCaught
 			end
+		end
+		local unused = Mock.endTest(outerMocks)
+		if ok and unused then
+			ok, caught = false, { problem = { playthroughFailure = true, message = unused }, trace = "" }
 		end
 		Timers.useReal()
 		result.seconds = scheduler.clock() - started
