@@ -96,9 +96,13 @@ local function arms(source: string): ({ Arm }, { statements.Function })
 		at[token.start] = index
 	end
 	local lefts: { [number]: string } = {} -- an `and`/`or`'s left side, by block
+	local rights: { [string]: string } = {} -- an `and`/`or`'s right side, by its operator and end
 	for _, arm in found do
+		local before = tokens[(at[arm.start] or 1) - 1]
 		if arm.wrap and arm.wrap ~= "value" and arm.finish then
 			lefts[arm.block] = string.sub(source, arm.start, arm.finish - 1)
+		elseif arm.wrap and arm.finish and before and (before.value == "and" or before.value == "or") then
+			rights[`{before.value}{arm.finish}`] = string.sub(source, arm.start, arm.finish - 1)
 		end
 	end
 	local last: { [number]: string } = {} -- the latest condition of each block
@@ -108,7 +112,9 @@ local function arms(source: string): ({ Arm }, { statements.Function })
 		local word = if before then before.value else ""
 		local condition, way, further = nil, true, false
 		if arm.wrap == "falsy" or arm.wrap == "truthy" then
-			condition, way = lefts[arm.block], arm.wrap == "truthy"
+			-- `a or b` deciding alone, where `a` is `x or y`: what is new is `y` being true.
+			local operator = if arm.wrap == "truthy" then "or" else "and"
+			condition, way = rights[`{operator}{arm.finish}`] or lefts[arm.block], arm.wrap == "truthy"
 		elseif arm.wrap and (word == "and" or word == "or") then
 			condition, way, further = lefts[arm.block], word == "and", true
 		elseif not arm.implicit and word == "then" then
@@ -165,34 +171,32 @@ function measure.module(
 		score.branches += if hits[-(functions + index)] then 1 else 0
 	end
 
-	-- Mutants, picked evenly. One on a statement no test runs, or in a function never called, is
-	-- counted but not run, and is no survivor: what is left says so. One on a line no statement
-	-- starts on (an `elseif`, a call written over lines) runs when its function was called.
+	-- Mutants, picked evenly. One on a line no test runs is counted but not run, and is no
+	-- survivor: what is left says so.
 	local result: Result = { score = score, left = {}, survivors = {} }
 	local described, bodies = arms(raw)
-	local starts: { [number]: boolean } = {}
-	for _, line in instrumented.lines do
-		starts[line] = true
-	end
-	local function reached(line: number): boolean
-		if starts[line] then
-			return hits[line] ~= nil
-		end
-		local called, size = true, math.huge
-		for index, body in bodies do
-			local last = body.line + select(2, string.gsub(string.sub(raw, body.at, body.finish - 1), "\n", ""))
-			if body.line <= line and line <= last and last - body.line < size then
-				called, size = hits[-index] ~= nil, last - body.line
+	local lines = string.split(raw, "\n")
+	-- The statement a line belongs to: itself, or for a line no statement starts on (an `elseif`,
+	-- the rest of a call written over lines) the nearest statement above, indented no deeper.
+	local function anchor(line: number): number
+		local indent = #(string.match(lines[line] or "", "^%s*") :: string)
+		local found = 0
+		for _, start in instrumented.lines do
+			if start == line or (start < line and #(string.match(lines[start], "^%s*") :: string) <= indent) then
+				found = start
 			end
 		end
-		return called
+		return found
+	end
+	local function reached(line: number): boolean
+		return hits[anchor(line)] ~= nil
 	end
 	local all = mutants.of(raw)
-	local lines = string.split(raw, "\n")
 	local budget = math.max(LOOP_FLOOR, ticks * LOOP_FACTOR)
 	local started = os.clock()
 	local step = math.max(1, #all / measure.MUTANTS)
 	local position = 1
+	local named: { [string]: boolean } = {}
 	while position <= #all and os.clock() - started < measure.BUDGET do
 		local mutant = all[math.floor(position)]
 		position += step
@@ -208,11 +212,15 @@ function measure.module(
 		if caught then
 			score.killed += 1
 		else
+			-- The same change twice on a line (two `or`s) is named once.
 			local change = if mutant.to == "" then `drop {mutant.from}` else `{mutant.from} -> {mutant.to}`
-			table.insert(
-				result.survivors,
-				{ line = mutant.line, change = change, code = short(lines[mutant.line] or "") }
-			)
+			if not named[`{mutant.line} {change}`] then
+				named[`{mutant.line} {change}`] = true
+				table.insert(
+					result.survivors,
+					{ line = mutant.line, change = change, code = short(lines[mutant.line] or "") }
+				)
+			end
 		end
 	end
 
@@ -230,10 +238,7 @@ function measure.module(
 		end
 		-- The closest call: of those that reach the line, the one that gets furthest into its
 		-- conditions, then the shortest.
-		local statement = 0 -- the line of the statement the arm is in, near enough
-		for _, line in instrumented.lines do
-			statement = if line <= branch.line then line else statement
-		end
+		local statement = anchor(branch.line)
 		local closest, most, best = nil, -1, math.huge
 		for _, entry in entries do
 			local took = entry.observation.hits

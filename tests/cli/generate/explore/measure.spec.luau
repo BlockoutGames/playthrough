@@ -25,6 +25,7 @@ return Playthrough.spec(function()
 	Playthrough.test("a short code is small", function()
 		Playthrough.expect(Left.check("a", 1)).toBe("asmall")
 		Playthrough.expect(Left.either(true, false)).toBe(true)
+		Playthrough.expect(Left.range(5)).toBe(false)
 	end)
 end)
 ]]
@@ -37,7 +38,7 @@ local ENTRIES: any = {
 return Playthrough.spec(function()
 	test("with no spec, nothing is reached or caught, and nothing is said to be left", function()
 		expect(measure.module(CONTEXT, RAW, {}, nil, {})).toEqual({
-			score = { lines = 0, linesTotal = 14, branches = 0, branchesTotal = 11, killed = 0, mutants = 9 },
+			score = { lines = 0, linesTotal = 16, branches = 0, branchesTotal = 15, killed = 0, mutants = 14 },
 			left = {},
 			survivors = {},
 		})
@@ -45,12 +46,12 @@ return Playthrough.spec(function()
 
 	test("counts what the spec reaches and the mutants it catches", function()
 		expect(measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES).score).toEqual({
-			lines = 10,
-			linesTotal = 14,
-			branches = 5,
-			branchesTotal = 11,
-			killed = 5,
-			mutants = 9,
+			lines = 12,
+			linesTotal = 16,
+			branches = 7,
+			branchesTotal = 15,
+			killed = 6,
+			mutants = 14,
 		})
 	end)
 
@@ -71,6 +72,9 @@ return Playthrough.spec(function()
 			{ line = 14, member = check, condition = 'code ~= "" and code', way = false },
 			{ line = 17, member = "Left.unused" },
 			{ line = 24, member = "Left.either", condition = "a", way = false },
+			-- In `m < 1 or m > 12 or m == 7`, each part made true in turn.
+			{ line = 28, member = "Left.range", condition = "m < 1", way = true },
+			{ line = 28, member = "Left.range", condition = "m > 12", way = true },
 		}
 		expect(measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES).left).toEqual(left)
 	end)
@@ -104,6 +108,10 @@ end)
 		expect(measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES).survivors).toEqual({
 			{ line = 6, change = "> -> >=", code = "elseif count > 10 then" },
 			{ line = 13, change = "> -> >=", code = 'local size = if count > 5 then "big" else "small"' },
+			-- Its two `or`s made `and` are named once.
+			{ line = 28, change = "< -> <=", code = "return m < 1 or m > 12 or m == 7" },
+			{ line = 28, change = "or -> and", code = "return m < 1 or m > 12 or m == 7" },
+			{ line = 28, change = "> -> >=", code = "return m < 1 or m > 12 or m == 7" },
 		})
 	end)
 end)

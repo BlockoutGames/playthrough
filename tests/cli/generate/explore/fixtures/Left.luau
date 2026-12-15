@@ -24,4 +24,8 @@ function Left.either(a: boolean, b: boolean): boolean
 		or b
 end
 
+function Left.range(m: number): boolean
+	return m < 1 or m > 12 or m == 7
+end
+
 return Left
