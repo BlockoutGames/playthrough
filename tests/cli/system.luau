@@ -86,6 +86,12 @@ local function result(ok: boolean, stdout: string?, stderr: string?): Result
 end
 system.result = result
 
+-- A path the CLI gave a program, as the real files take it wherever the specs run: the machine is
+-- Windows, so the CLI writes backslashes.
+local function slashed(path: string): string
+	return (string.gsub(path, "\\", "/"))
+end
+
 -- A Windows command line split back into its arguments (the inverse of studio.commandLine, for
 -- the paths it quotes).
 local function split(line: string): { string }
@@ -267,6 +273,8 @@ function system.install(name: string): any
 		},
 	}
 
+	-- A Windows PC wherever the specs run; a spec about another OS sets machine.process.os.
+	process.os = "windows"
 	process.env = {
 		LOCALAPPDATA = `{root}/LocalAppData`,
 		HOME = `{root}/home`,
@@ -385,7 +393,7 @@ function system.install(name: string): any
 		logs += 1
 		if machine.studio.outputFile then
 			local output = launch.arguments[(table.find(launch.arguments, "--outputFile") :: number) + 1]
-			fs.writeFile(output, table.concat(lines, "\n"))
+			fs.writeFile(slashed(output), table.concat(lines, "\n"))
 			return
 		elseif not machine.studio.logs then
 			return
@@ -505,7 +513,7 @@ function system.install(name: string): any
 	local function launchStudio(executable: string, arguments: { string }): Launch
 		pids += 1
 		local function after(flag: string): string
-			return arguments[(table.find(arguments, flag) :: number) + 1]
+			return slashed(arguments[(table.find(arguments, flag) :: number) + 1])
 		end
 		local launch: Launch = {
 			executable = executable,
@@ -533,7 +541,7 @@ function system.install(name: string): any
 
 	local function stopMatching(needle: string)
 		for _, launch in machine.launches do
-			if string.find(launch.placeFile, needle, 1, true) then
+			if string.find(launch.placeFile, slashed(needle), 1, true) then
 				launch.killed = true
 			end
 		end
@@ -553,7 +561,7 @@ function system.install(name: string): any
 	machine.programs.pgrep = function(arguments: { string }): Result
 		local found = {}
 		for _, launch in machine.launches do
-			if string.find(launch.placeFile, arguments[2], 1, true) and not launch.finished then
+			if string.find(launch.placeFile, slashed(arguments[2]), 1, true) and not launch.finished then
 				table.insert(found, tostring(launch.pid))
 			end
 		end
