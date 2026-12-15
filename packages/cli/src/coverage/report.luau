@@ -33,10 +33,7 @@ local function percent(covered: number, total: number): number
 end
 
 -- One decimal; anything short of 100 never shows as 100.
-local function shown(value: number?): string
-	if value == nil then
-		return "–"
-	end
+local function shown(value: number): string
 	local text = string.format("%.1f", value)
 	if text == "100.0" and value < 100 then
 		text = "99.9"
