@@ -19,6 +19,9 @@ const TAGS = { unit: new vscode.TestTag("unit"), integration: new vscode.TestTag
 
 export class Tests implements vscode.Disposable {
 	readonly controller = vscode.tests.createTestController("playthrough", "Playthrough");
+	private readonly discovered = new vscode.EventEmitter<void>();
+	/** Fires after each listing, when a spec or playthrough.toml changed or on a refresh. */
+	readonly onDidDiscover = this.discovered.event;
 	private entries = new Map<string, Entry>();
 	private readonly watcher = vscode.workspace.createFileSystemWatcher(WATCHED);
 	private timer: NodeJS.Timeout | undefined;
@@ -67,11 +70,13 @@ export class Tests implements vscode.Disposable {
 			this.controller.items.replace([item]);
 			this.entries = new Map();
 		}
+		this.discovered.fire();
 	}
 
 	dispose() {
 		clearTimeout(this.timer);
 		this.watcher.dispose();
+		this.discovered.dispose();
 		this.controller.dispose();
 	}
 }

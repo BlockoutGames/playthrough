@@ -1,4 +1,5 @@
-// The Run and Run with coverage profiles: one CLI run per kind, its output streamed and its results mapped to the items.
+// The Run and Run with coverage profiles: one CLI run per kind, its output streamed and its results
+// mapped to the items. Run also runs continuously: again on each save, until stopped.
 
 import * as vscode from "vscode";
 import * as fs from "fs";
@@ -9,6 +10,8 @@ import { start } from "../cli/process";
 import { project, settings, messageOf, type Settings } from "../config/settings";
 import { readCoverage, fileCoverage, loadDetailedCoverage } from "../coverage/detail";
 import type { FileCoverage } from "../coverage/lcov";
+import { isSpec } from "../generate/engine";
+import { coalesce } from "./continuous";
 import type { Tests } from "./controller";
 import { mapResults, missingResults, type Results } from "./results";
 
@@ -21,6 +24,8 @@ export class Runner {
 			"Run",
 			vscode.TestRunProfileKind.Run,
 			(request, token) => this.run(request, token, {}),
+			true,
+			undefined,
 			true,
 		);
 		const coverageProfile = controller.createRunProfile(
@@ -39,6 +44,34 @@ export class Runner {
 	}
 
 	private async run(request: vscode.TestRunRequest, token: vscode.CancellationToken, mode: Mode) {
+		if (!request.continuous) return this.runOnce(request, token, mode);
+		// The tree is listed again after a save, so each run takes the chosen tests' new items.
+		const fresh = (items: readonly vscode.TestItem[] | undefined) => items?.flatMap((item) => this.tests.get(item.id)?.item ?? []);
+		// shortcut: reruns every test the request chose, not only those a change touches; pick them as `playthrough test --watch` does if runs grow slow.
+		const rerun = coalesce(async () => {
+			if (token.isCancellationRequested) return;
+			const again = new vscode.TestRunRequest(fresh(request.include), fresh(request.exclude), request.profile, true);
+			await this.runOnce(again, token, mode);
+		});
+		let timer: NodeJS.Timeout | undefined;
+		const soon = () => {
+			clearTimeout(timer);
+			timer = setTimeout(rerun, 300);
+		};
+		const subscriptions = [
+			// A saved spec or playthrough.toml is listed again first; any other Luau file reruns at once.
+			this.tests.onDidDiscover(soon),
+			vscode.workspace.onDidSaveTextDocument((document) => {
+				if (/\.luau?$/.test(document.fileName) && !isSpec(document.fileName)) soon();
+			}),
+		];
+		await rerun();
+		if (!token.isCancellationRequested) await new Promise<void>((resolve) => token.onCancellationRequested(() => resolve()));
+		clearTimeout(timer);
+		subscriptions.forEach((subscription) => subscription.dispose());
+	}
+
+	private async runOnce(request: vscode.TestRunRequest, token: vscode.CancellationToken, mode: Mode) {
 		const folder = project();
 		if (!folder) return;
 		const cwd = folder.uri.fsPath;
