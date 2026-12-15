@@ -56,7 +56,7 @@
 		"watch": "tsc -w -p .",
 		"test": "tsc -p . && node --test \"out/test/**/*.test.js\"",
 		"vscode:prepublish": "npm run build",
-		"package": "node -e \"require('fs').copyFileSync('../../CHANGELOG.md', 'CHANGELOG.md')\" && npx --yes @vscode/vsce@4.1.1 package --baseImagesUrl https://github.com/BlockoutGames/playthrough/raw/HEAD/packages/vscode --baseContentUrl https://github.com/BlockoutGames/playthrough/blob/HEAD/packages/vscode"
+		"package": "npx --yes @vscode/vsce@4.1.1 package --baseImagesUrl https://github.com/BlockoutGames/playthrough/raw/HEAD/packages/vscode --baseContentUrl https://github.com/BlockoutGames/playthrough/blob/HEAD/packages/vscode"
 	},
 	"contributes": {
 		"commands": [
@@ -164,11 +164,6 @@
 					},
 					"scope": "machine-overridable",
 					"markdownDescription": "Environment variables for every Playthrough command, such as `{ \"PLAYTHROUGH_STUDIO\": \"C:/path/to/RobloxStudioBeta.exe\" }`."
-				},
-				"playthrough.headed": {
-					"type": "boolean",
-					"default": false,
-					"markdownDescription": "Show Roblox Studio and its test players' windows during integration and end-to-end runs. Off, they run out of sight (Windows only). Same as `--headed`."
 				}
 			}
 		},

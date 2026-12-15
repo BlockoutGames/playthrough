@@ -35,7 +35,8 @@ server. This extension runs them all from the Testing view.
 - **End-to-end specs from your game**: its real buttons, remotes and prompts completed as you
   type, from the last `playthrough survey`.
 - **Coverage in the editor**: covered and missed lines, functions and branches.
-- **One-click Studio plugin link**: start `playthrough serve` from the status bar.
+- **One-click Studio plugin link**: start `playthrough serve` from the status bar. It listens on
+  this computer only (localhost), for the Studio plugin.
 - **`playthrough.toml` checking**: completion and errors for every setting.
 - **Snippets** for specs, tests, hooks, expectations, mocks and Backstage stages.
 
@@ -155,7 +156,7 @@ In a `.luau` file, type `spec`, `unitspec`, `test`, `describe`, `beforeEach`, `e
 | **Show Report**                 | Opens the HTML report in your browser.              |
 | **Set Up Project (init)**       | Adds `playthrough.toml` and an example spec.        |
 | **Check Setup (doctor)**        | Checks everything a run needs.                      |
-| **Start / Stop / Toggle Serve** | Runs `playthrough serve` for the Studio plugin.     |
+| **Start / Stop / Toggle Serve** | Runs `playthrough serve` on localhost for the Studio plugin. |
 
 Every command is under **Playthrough:** in the Command Palette.
 
@@ -165,7 +166,6 @@ Every command is under **Playthrough:** in the Command Palette.
 | --------------------- | --------------- | ------------------------------------------------------------------ |
 | `playthrough.command` | `"playthrough"` | The command that runs the CLI. Quote a word that contains a space. |
 | `playthrough.env`     | `{}`            | Environment variables for every run, such as `PLAYTHROUGH_STUDIO`. |
-| `playthrough.headed`  | `false`         | Show Studio's windows during runs. Off, Studio runs out of sight.  |
 
 ## Troubleshooting
 

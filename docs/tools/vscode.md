@@ -136,7 +136,9 @@ In a `.luau` file, type a prefix and press Tab:
 | --------------------- | --------------- | -------------------------------------------------------------------- |
 | `playthrough.command` | `"playthrough"` | The command that runs the CLI. To run it from source: `lune run packages/cli/src/main.luau --`. |
 | `playthrough.env`     | `{}`            | Environment variables for every command, such as `PLAYTHROUGH_STUDIO`. |
-| `playthrough.headed`  | `false`         | Show Studio's windows during integration and end-to-end runs (`--headed`); off, they run out of sight on Windows. |
+
+Whether Studio's windows show during runs is the project's choice: `[studio] headed` in
+`playthrough.toml`, as for the CLI.
 
 A bare command name is looked up on `PATH` only, never in the project folder, so a file in a
 project you open cannot stand in for `playthrough`.

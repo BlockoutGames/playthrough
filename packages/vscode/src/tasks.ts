@@ -59,7 +59,7 @@ export class Serve implements vscode.Disposable {
 
 	private show() {
 		this.status.text = this.execution ? "$(radio-tower) Playthrough: serving" : "$(debug-start) Playthrough: serve";
-		this.status.tooltip = this.execution ? "Stop playthrough serve" : "Start playthrough serve for the Studio plugin";
+		this.status.tooltip = this.execution ? "Stop playthrough serve" : "Start playthrough serve on localhost, for the Studio plugin";
 		this.status.show();
 	}
 
