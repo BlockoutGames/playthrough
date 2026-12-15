@@ -121,6 +121,7 @@ local function fixture()
 end
 
 local calls: { { string } } = {}
+local failing = false -- every playthrough command fails to start
 
 local function context(): tools.Context
 	local settings = config.load()
@@ -135,7 +136,9 @@ local function context(): tools.Context
 			table.insert(calls, arguments)
 			local log = `{ROOT}/mcp/{label}.log`
 			local command = arguments[1]
-			if command == "test" then
+			if failing then
+				return { code = 2, stdout = "", output = "playthrough: could not start", log = log }
+			elseif command == "test" then
 				local file = string.match(arguments[2], "^%-%-json=(.+)$") :: string
 				write(file, serde.encode("json", RESULTS))
 				return { code = 1, stdout = "", output = "", log = log }
@@ -211,6 +214,7 @@ return Playthrough.spec(function()
 	test.beforeEach(function()
 		fixture()
 		table.clear(calls)
+		failing = false
 	end)
 
 	test("every tool has a name, a description and a closed schema", function()
@@ -448,5 +452,60 @@ return Playthrough.spec(function()
 		local _, isError, text = call("read_log", { path = "C:/Windows/win.ini" })
 		expect(isError).toBe(true)
 		expect(text).toMatch("outside the project")
+	end)
+
+	test(
+		"run_tests takes a test name, headed Studio and a path inside the project, and clears the last results",
+		function()
+			local paths = require("../../../packages/cli/src/util/paths")
+			call("run_tests", { test = "opens", headed = true, files = { paths.absolute("e2e/Shop.e2e.luau") } })
+			call("run_tests", {})
+			expect(calls[1]).toContain("--test=opens")
+			expect(calls[1]).toContain("--headed")
+			expect(calls[1]).toContain("e2e/Shop.e2e.luau")
+			expect(fs.isFile(`{ROOT}/mcp/run_tests.json`)).toBe(true)
+			-- More failures than the summary lists are counted, not listed.
+			local most = tools.MAX_FAILURES
+			tools.MAX_FAILURES = 1
+			local out = call("run_tests", {})
+			tools.MAX_FAILURES = most
+			expect(#out.failures).toBe(1)
+			expect(out.moreFailures).toBe(1)
+		end
+	)
+
+	test("a command that fails, or a file or run that is not there, is the tool's error", function()
+		failing = true
+		local _, isError, text = call("list_tests", { files = { "e2e" } })
+		expect(isError).toBe(true)
+		expect(text).toBe("playthrough list failed (exit code 2): playthrough: could not start")
+		expect(calls[1]).toEqual({ "list", "e2e" })
+		_, _, text = call("inspect_module", { module = "src/Shop.luau" })
+		expect(text).toBe("inspect failed (exit code 2):\nplaythrough: could not start")
+		_, _, text =
+			call("generate_tests", { module = "src/Shop.luau", level = "integration", member = "total", dryRun = true })
+		expect(text).toBe("generate failed (exit code 2):\nplaythrough: could not start")
+		expect(calls[3]).toEqual({
+			"generate",
+			"src/Shop.luau",
+			"--json",
+			"--level",
+			"integration",
+			"--member",
+			"total",
+			"--dry-run",
+		})
+		_, _, text = call("survey_game", { refresh = true })
+		expect(text).toBe(
+			`the survey did not run (exit code 2):\nplaythrough: could not start\nFull output: {ROOT}/mcp/survey_game.log`
+		)
+		fs.removeFile(`{ROOT}/survey.json`)
+		_, _, text = call("generate_survey_specs", {})
+		expect(text).toBe("no survey yet: call survey_game first")
+		fs.removeFile(`{ROOT}/data/end-to-end.json`)
+		_, _, text = call("coverage_gaps", {})
+		expect(text).toBe("no coverage in the last runs: call run_tests with coverage = true first")
+		_, _, text = call("read_log", { path = `{ROOT}/none.log` })
+		expect(text).toBe(`no file {ROOT}/none.log`)
 	end)
 end)
