@@ -39,7 +39,9 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `stage.Enum`'s (`stage.Enum.KeyCode.E`), which is the Enum the stage's code sees. Lune's own
   datatypes' fields (`font.Weight`) give Lune's. `GetDescendants` is in
   tree order; a label's `ContentText` is its `Text` as a player reads it (rich text tags out); a
-  ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does), and
+  ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does); the game is an unpublished
+  place (`PlaceId`, `GameId`, `CreatorId`, `PlaceVersion` 0, `PrivateServerId` `""`) until `stage:set`
+  says otherwise; and
   `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` has Roblox's
   defaults (unit specs have no physics: stub the `Raycast`). `settings()` (also `stage.settings`) is
   Studio's GlobalSettings, with its `Network` settings, and in a `plugin = true` stage its

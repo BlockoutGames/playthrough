@@ -49,6 +49,25 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	describe("the game", function()
+		test("is an unpublished place in Studio until the spec says otherwise", function()
+			local stage = fixture()
+			local game = stage.game
+			expect({ game.PlaceId, game.GameId, game.CreatorId, game.PlaceVersion, game.PrivateServerOwnerId }).toEqual({
+				0,
+				0,
+				0,
+				0,
+				0,
+			})
+			expect(game.PrivateServerId).toBe("")
+			stage:set(game, "PlaceId", 1818)
+			stage:set(game, "JobId", "job")
+			expect({ game.PlaceId, game.JobId }).toEqual({ 1818, "job" })
+			expect(fixture().game.PlaceId).toBe(0)
+		end)
+	end)
+
 	describe("BindToClose", function()
 		test("close moves the clock until a yielding function returns, at most 30 seconds", function()
 			local stage = fixture()
