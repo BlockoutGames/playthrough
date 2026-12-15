@@ -57,9 +57,6 @@ function Runner.describe(caught: Caught): (string, string?)
 	if Expect.isFailure(problem) then
 		return problem.message, problem.snapshot
 	end
-	if caught.trace == "" then
-		return tostring(problem), nil
-	end
 	return `{tostring(problem)}\n{caught.trace}`, nil
 end
 
