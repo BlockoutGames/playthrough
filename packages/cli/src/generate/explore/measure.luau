@@ -225,15 +225,19 @@ function measure.module(
 	end
 	for index, branch in instrumented.branches do
 		local arm = described[index]
-		if hits[-(functions + index)] or not hits[branch.line] or not arm then
+		if hits[-(functions + index)] or not reached(branch.line) or not arm then
 			continue
 		end
 		-- The closest call: of those that reach the line, the one that gets furthest into its
 		-- conditions, then the shortest.
+		local statement = 0 -- the line of the statement the arm is in, near enough
+		for _, line in instrumented.lines do
+			statement = if line <= branch.line then line else statement
+		end
 		local closest, most, best = nil, -1, math.huge
 		for _, entry in entries do
 			local took = entry.observation.hits
-			if took[branch.line] then
+			if took[statement] then
 				local taken = 0
 				for other, each in instrumented.branches do
 					local further = each.line == branch.line and described[other] and described[other].further

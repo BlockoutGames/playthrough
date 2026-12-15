@@ -24,6 +24,7 @@ local Left = require("../../tests/cli/generate/explore/fixtures/Left")
 return Playthrough.spec(function()
 	Playthrough.test("a short code is small", function()
 		Playthrough.expect(Left.check("a", 1)).toBe("asmall")
+		Playthrough.expect(Left.either(true, false)).toBe(true)
 	end)
 end)
 ]]
@@ -36,7 +37,7 @@ local ENTRIES: any = {
 return Playthrough.spec(function()
 	test("with no spec, nothing is reached or caught, and nothing is said to be left", function()
 		expect(measure.module(CONTEXT, RAW, {}, nil, {})).toEqual({
-			score = { lines = 0, linesTotal = 12, branches = 0, branchesTotal = 9, killed = 0, mutants = 8 },
+			score = { lines = 0, linesTotal = 14, branches = 0, branchesTotal = 11, killed = 0, mutants = 9 },
 			left = {},
 			survivors = {},
 		})
@@ -44,12 +45,12 @@ return Playthrough.spec(function()
 
 	test("counts what the spec reaches and the mutants it catches", function()
 		expect(measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES).score).toEqual({
-			lines = 8,
-			linesTotal = 12,
-			branches = 4,
-			branchesTotal = 9,
-			killed = 4,
-			mutants = 8,
+			lines = 10,
+			linesTotal = 14,
+			branches = 5,
+			branchesTotal = 11,
+			killed = 5,
+			mutants = 9,
 		})
 	end)
 
@@ -69,6 +70,7 @@ return Playthrough.spec(function()
 			{ line = 14, member = check, condition = 'code ~= ""', way = false },
 			{ line = 14, member = check, condition = 'code ~= "" and code', way = false },
 			{ line = 17, member = "Left.unused" },
+			{ line = 24, member = "Left.either", condition = "a", way = false },
 		}
 		expect(measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES).left).toEqual(left)
 	end)
@@ -78,11 +80,15 @@ return Playthrough.spec(function()
 		local raw = fs.readFile(module)
 		local context = table.clone(CONTEXT)
 		context.file, context.instrumented = module, instrument.safe(raw, module, luau.compile)
-		local text = string.gsub(
-			string.gsub(TEXT, "fixtures/Left", "fixtures/Spin"),
-			'Left%.check%("a", 1%)%)%.toBe%("asmall"%)',
-			"Left.count(3)).toBe(3)"
-		)
+		local text = [[
+local Playthrough = require("../../packages/runtime/src")
+local Spin = require("../../tests/cli/generate/explore/fixtures/Spin")
+return Playthrough.spec(function()
+	Playthrough.test("counts to three", function()
+		Playthrough.expect(Spin.count(3)).toBe(3)
+	end)
+end)
+]]
 		expect(measure.module(context, raw, SPECS, text, {}).score).toEqual({
 			lines = 7,
 			linesTotal = 7,

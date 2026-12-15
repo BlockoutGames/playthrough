@@ -18,4 +18,10 @@ function Left.unused(value: number): boolean
 	return value > 1
 end
 
+-- stylua: ignore
+function Left.either(a: boolean, b: boolean): boolean
+	return a
+		or b
+end
+
 return Left
