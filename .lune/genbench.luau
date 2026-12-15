@@ -1,5 +1,5 @@
 --!strict
--- lune run genbench [-- --project <path>] [--no-mutate] [--mutants <n>] [<module or folder>...]
+-- lune run genbench [-- --project <path>] [--static] [--no-hand] [--no-mutate] [--mutants <n>] [<module or folder>...]
 --
 -- Measures `playthrough generate`. For each module it writes the generated spec into
 -- .playthrough/genbench/ (never over a real spec), runs it alone, and reports: tests written, how
@@ -8,7 +8,8 @@
 -- that passed. The module's hand-written unit specs get the same coverage and mutation score, for
 -- comparison. With no modules named it runs the corpus below. --project runs it in another
 -- project's folder, with its playthrough.toml. --mutants caps the mutants per module, picked
--- evenly through the file. Results also go to .playthrough/genbench/results.json.
+-- evenly through the file. --no-hand skips the hand-written specs. --static measures the generator's --static mode. Results also go to
+-- .playthrough/genbench/results.json.
 
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -18,6 +19,7 @@ local common = require("../packages/cli/src/levels/common")
 local changed = require("../packages/cli/src/specs/changed")
 local config = require("../packages/cli/src/config/config")
 local discover = require("../packages/cli/src/specs/discover")
+local explore = require("../packages/cli/src/generate/explore")
 local inspect = require("../packages/cli/src/generate/inspect")
 local instances = require("../packages/cli/src/unit/instances")
 local instrument = require("../packages/cli/src/coverage/instrument")
@@ -75,6 +77,8 @@ if projectAt then
 end
 
 local mutate = not table.find(rawArgs, "--no-mutate")
+local static = table.find(rawArgs, "--static") ~= nil
+local withHand = not table.find(rawArgs, "--no-hand")
 local cap = math.huge
 local named: { string } = {}
 local index = 1
@@ -83,7 +87,7 @@ while index <= #rawArgs do
 	if value == "--mutants" then
 		cap = tonumber(rawArgs[index + 1]) or error("--mutants takes a number")
 		index += 1
-	elseif value ~= "--no-mutate" then
+	elseif value ~= "--no-mutate" and value ~= "--static" and value ~= "--no-hand" then
 		table.insert(named, value)
 	end
 	index += 1
@@ -91,7 +95,7 @@ end
 
 local settings = config.load(nil)
 local tree, treeProblem = instances.fromProject(settings.project, settings.builder)
-local handSpecs = common.specs(settings, common.UNIT)
+local handSpecs = if withHand then common.specs(settings, common.UNIT) else {}
 
 local function modules(list: { string }): { string }
 	local found = {}
@@ -245,15 +249,22 @@ local function blank(): Measure
 	return { pass = 0, fail = 0, errors = 0, killed = 0, mutants = 0 }
 end
 
--- The checks of a generated spec: real values, typeof/defined/never-throws, and TODOs.
+-- The checks of a generated spec: real values, typeof/defined/never-throws, and TODOs. An error
+-- check counts as real when it names the message.
 local function checks(text: string): (number, number, number)
 	local real, weak, todo = 0, 0, 0
 	for line in string.gmatch(text, "[^\n]+") do
 		if string.find(line, "-- TODO", 1, true) then
 			todo += 1
+		elseif string.match(line, "^%s*end%)%.toThrow%(") then
+			if string.find(line, "toThrow()", 1, true) then
+				weak += 1
+			else
+				real += 1
+			end
 		elseif string.find(line, "expect(", 1, true) or string.find(line, "end).never.toThrow", 1, true) then
 			if
-				string.find(line, "typeof(result)", 1, true)
+				string.find(line, "typeof(", 1, true)
 				or string.find(line, "toBeDefined()", 1, true)
 				or string.find(line, "never.toThrow", 1, true)
 			then
@@ -308,9 +319,27 @@ for _, file in list do
 	local row: { [string]: any } = { module = file }
 	local specFile = (string.gsub(`{OUT}/{file}`, "%.luau$", ".spec.luau"))
 	local okReport, report = pcall(inspect.module, file, {})
-	local plan = if okReport then spec.plan(report, specFile, settings.runtime, nil) else nil
+	local generatedAt = os.clock()
+	local plan: any = nil
+	if okReport and static then
+		plan = spec.plan(report, specFile, settings.runtime, nil)
+	elseif okReport then
+		local explored, result = pcall(
+			explore.plan,
+			report,
+			specFile,
+			{ runtime = settings.runtime, tree = tree, treeProblem = treeProblem }
+		)
+		plan = if explored then result else { tests = {}, problem = `the generator failed: {result}` }
+		row.findings, row.dropped = plan.findings, plan.dropped
+	end
+	row.seconds = os.clock() - generatedAt
 	row.tests = if plan then #plan.tests else 0
-	row.problem = if not okReport then tostring(report) elseif row.tests == 0 then "no exported functions" else nil
+	row.problem = if not okReport
+		then tostring(report)
+		elseif plan and plan.problem then plan.problem
+		elseif row.tests == 0 then "no tests"
+		else nil
 	if plan and plan.text then
 		fs.writeDir(string.match(specFile, "^(.*)/") :: string)
 		fs.writeFile(specFile, plan.text)
@@ -425,3 +454,6 @@ print(
 )
 fs.writeDir(OUT)
 fs.writeFile(`{OUT}/results.json`, json.encode({ modules = rows, totals = totals, total = total }))
+-- Modules can leave threads waiting (a loop of task.wait in a module the specs loaded): Lune would
+-- wait for them forever.
+process.exit(0)

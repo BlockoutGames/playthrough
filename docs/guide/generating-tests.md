@@ -1,10 +1,11 @@
 # Generating tests
 
-Playthrough writes the boilerplate of a unit spec from the module it tests, the way IntelliJ
-does for JUnit. It reads the module's source (nothing runs), finds the functions it exports and
-their types, finds which of them specs already test, and writes a test for each one that has
-none: the real call, arguments built from the types, edge cases, and checks that run. You then
-replace each TODO with the exact value you expect.
+Playthrough writes unit tests for a module by running it, the way EvoSuite does for Java and
+Pynguin for Python. It reads the module's source to find the functions it exports, their types
+and which of them specs already test, calls each untested one in a sandbox, and writes a test per
+call that expects exactly what the call did: the value it returned, the error it raised, what it
+changed. Every test it writes passes, so it pins down how the module behaves today; you review
+the expectations, and one that looks wrong is a bug in the module.
 
 ```sh
 playthrough inspect src/shared/Prices.luau     # what it exports, and what is tested
@@ -12,7 +13,9 @@ playthrough generate src/shared/Prices.luau    # write tests for what is not
 playthrough test --unit tests/unit/shared/Prices.spec.luau
 ```
 
-The same module, specs and settings always give the same file.
+`--static` writes the older skeleton instead: tests read from the source alone, with a TODO for
+each exact value ([below](#static-tests)). The same module, specs and settings always give the
+same file.
 
 ## What `inspect` reads
 
@@ -62,22 +65,105 @@ The spec goes in the level's folder at the module's path, without `src` folders 
 folder is inside another level's, the file gets the level's suffix instead
 (`Prices.unit.luau`), which puts it in that level wherever it is.
 
-For each untested function there is one test named after what it does, and one per edge case
-of each parameter:
+Each untested function is called with arguments built from its parameter types
+([the table below](#arguments)): once with an example of each, then once per edge case of each
+parameter. A method is called on an object from the module's `new`. The first call becomes a
+test; an edge case becomes one when it does something else (another value, error or change).
+Each test is named after the call and what it did:
 
 ```luau
-test("isRobloxMessage returns a boolean for a string", function()
-	local result = Protocol.isRobloxMessage("text")
-	-- TODO: expect(result).toEqual(<the exact value>)
-	expect(typeof(result)).toBe("boolean")
+test("price(2) returns 20", function()
+	expect(Prices.price(2)).toBe(20)
 end)
 
-test("isRobloxMessage handles an empty string for message", function()
-	local result = Protocol.isRobloxMessage("")
-	-- TODO: expect the exact outcome; if an empty string should be refused, expect an error
-	expect(typeof(result)).toBe("boolean")
+test('price(-1) errors with "level must be 0 or more"', function()
+	expect(function()
+		Prices.price(-1)
+	end).toThrow("level must be 0 or more")
+end)
+
+test('add({ "sword" }, "shield") changes items', function()
+	local items = { "sword" }
+	Inventory.add(items, "shield")
+	expect(items).toEqual({ "sword", "shield" })
 end)
 ```
+
+| The call                          | The test expects                                                    |
+| --------------------------------- | ------------------------------------------------------------------- |
+| returned a value                  | that value: `toBe` for a number, string or boolean, `toEqual` for a table or a Roblox datatype, `toBeNil`, `toBeNan`; a function inside a table as `expect.any("function")` |
+| returned several values           | each of them (up to five)                                           |
+| raised an error                   | `toThrow` with its message, without the `file:line:` Luau puts in front |
+| changed an argument in place      | the argument afterwards                                             |
+| changed the object it was called on | the object afterwards                                            |
+| called Lune's `fs`, `process`, `net` or `stdio` | the call, with `toHaveBeenCalledWith`; the spec mocks that library (`Playthrough.mock("@lune/fs")`), so the test never touches the machine |
+| returned nothing and changed nothing | that it runs without an error                                    |
+
+### How it looks for more
+
+The first calls only use the arguments above. From those it searches for calls that run code no
+kept call ran (it counts lines and branches as `--coverage` does), for up to 20 seconds:
+
+- **Changed arguments.** Each number, string and table of a kept call is changed one way at a
+  time: a number to `0`, one more or less, its negation, its double, and the numbers the module's
+  source holds and the ones either side; a string to `""` and the short strings the source holds;
+  a table loses its last element, repeats its first, drops a field or changes one. A call at a
+  number the source holds that takes another branch than the call it came from is kept too, so
+  a test fails when a comparison moves (`>=` to `>`).
+- **Arguments it learns.** An argument with no type, or one it could only build as `{}`, is first
+  passed as a recording value that notes what the code does with it: the fields it reads, whether
+  it adds to them (a number), joins them to text (a string), calls them or loops over them. The
+  next call passes a value of that shape: `total(order)` that reads `order.price * order.count`
+  gets `{ count = 1, price = 1 }`.
+- **Objects.** When a call returns a table of functions (an object built by a closure, or one
+  with a metatable), each of its functions is called, and called again after another of them;
+  the second call is kept when it gives something else, which shows what the first one changed:
+
+  ```luau
+  test("after add(1), counter().get() returns 1", function()
+  	local counter = Search.counter()
+  	counter.add(1)
+  	expect(counter.get()).toBe(1)
+  end)
+  ```
+
+- **Values one function makes and another takes.** When a function returns a table of a type
+  another function's parameter has (`Timer.start(...): State`, `Timer.tick(state: State, ...)`),
+  the second is called with what the first returned, and the test checks what it changed:
+
+  ```luau
+  test("tick(state, 1) returns true", function()
+  	local state = Timer.start(1)
+  	expect(Timer.tick(state, 1)).toBe(true)
+  	expect(state).toEqual({ done = true, left = 0 })
+  end)
+  ```
+
+- **Functions it finds as it runs.** A function the source does not show (one added to the
+  module at run time) is called too.
+
+Types the module takes from another one it requires by string are read from that module:
+`attempts.failed(result: Protocol.FileResult)` gets a whole `FileResult`.
+
+A table too long for one line is spread one field a line, as StyLua writes it; a value too big
+to write (or one that holds itself) is checked by its length or its type. Long strings are
+written as `string.rep(...)`.
+
+What is not written:
+
+- A call that crashed with a Luau error (`attempt to index nil`, `invalid argument`, ...) or
+  never finished (a loop that ran too long, or a wait past 2 seconds) is a **finding**: maybe a
+  bug, maybe an argument the generator could not build. `generate` lists them; `--json` has them
+  in `findings`.
+- A call whose result holds this machine's folders (it would pass only here), and a test that
+  fails when the spec is run as written (a value that changes from run to run, such as a clock)
+  are **left out**, with why (`dropped` in `--json`).
+
+The spec is run as written before it is saved, twice; a test that fails either time is left out,
+so what is written passes. While exploring, Lune's `fs`, `process`, `net` and `stdio` are mocks:
+nothing the module does reaches the disk, other programs or the network.
+
+### Arguments
 
 | Parameter type         | Argument                  | Edge cases                                       |
 | ---------------------- | ------------------------- | ------------------------------------------------ |
@@ -91,7 +177,21 @@ end)
 | a literal or a union   | its first member          |                                                  |
 | a function type        | a function that returns a value of its result type |                         |
 | optional (`T?`)        | as `T`                    | and `nil`                                        |
-| anything else          | `{} :: any`, with a TODO  |                                                  |
+| anything else          | `{}` (`{} :: any`, with a TODO, in `--static`) |                                   |
+
+## Static tests
+
+`playthrough generate --static` reads the source and runs nothing. For each untested function
+there is one test named after what it does, and one per edge case of each parameter, with the
+arguments above and a TODO for the exact value:
+
+```luau
+test("isRobloxMessage returns a boolean for a string", function()
+	local result = Protocol.isRobloxMessage("text")
+	-- TODO: expect(result).toEqual(<the exact value>)
+	expect(typeof(result)).toBe("boolean")
+end)
+```
 
 What a test checks follows the return type: `typeof(result)` for a type whose `typeof` is
 known, `result == nil or typeof(result) == ...` for an optional one, `toBeDefined()` for any
@@ -118,8 +218,9 @@ with a message saying why. Run it again and it adds nothing.
 | --------------------- | ---------------------------------------------------------------------- |
 | `--level unit`        | The unit folder (the default); `integration` for the integration one.  |
 | `--member <name>`     | Only that function's tests.                                            |
+| `--static`            | Read the source only, run nothing: tests with a TODO for each exact value. |
 | `--dry-run`           | Print the file it would write; write nothing.                          |
-| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem }`. `text` is the whole file; `snippet` is the test as a VS Code snippet, each argument a tab stop. |
+| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why. |
 
 ## In VS Code
 

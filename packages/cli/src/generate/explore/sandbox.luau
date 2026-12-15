@@ -1,0 +1,416 @@
+--!strict
+-- Runs a module's candidate calls and says what each did. The calls go into a probe spec that
+-- the unit runner runs (so the module loads as a generated spec will load it: same requires,
+-- runtime, timers and mocks), with the module instrumented for coverage and with mutate's loop
+-- ticks. Nothing is written to disk: the probe spec and the instrumented module are sources the
+-- loader reads in place of files.
+--
+-- Each call is watched: what it returned or the error it raised, the arguments and subject it
+-- changed in place, the coverage counters it moved, and the calls it made to Lune's fs, process,
+-- net and stdio, which are mocks (they return nil), so exploring never touches the machine. A
+-- call that loops too long is stopped and counted as hung; one that waits past the probe's
+-- timeout is hung too.
+
+local Protocol = require("../../../../runtime/src/Shared/Protocol")
+local instances = require("../../unit/instances")
+local instrument = require("../../coverage/instrument")
+local mutants = require("../../mutate/mutants")
+local paths = require("../../util/paths")
+local spec = require("../spec")
+local trace = require("./trace")
+local unit = require("../../unit/run")
+
+local sandbox = {}
+
+-- Lune's libraries that reach the machine, and the local a spec mocks each as.
+sandbox.FENCES = { "@lune/fs", "@lune/process", "@lune/net", "@lune/stdio" }
+
+local HUNG = "playthrough: stopped, a loop ran too long"
+local PROBE = "__PTprobe"
+local FENCE = "__PTfence"
+local PROXY = "__PTproxy"
+local MODULE = "__PTmodule"
+local LOOP_BUDGET = 1e6 -- loop ticks a call may take
+local TIMEOUT = 2 -- seconds a probe test may wait
+
+-- A call to try: `setup` lines run first (building a subject), then `target(args...)`.
+export type Candidate = {
+	member: string,
+	setup: { string },
+	target: string, -- "Shop.price" or "shop:buy"
+	args: { string }, -- each argument's code
+	subject: string?, -- the local the call may change ("shop")
+	label: string?, -- what is special about the arguments, for the test's name
+	names: { string }?, -- each argument's parameter name
+	values: { [number]: any }?, -- arguments known as plain values, which the search may change
+	learn: { [number]: Learner }?, -- arguments passed as recording proxies: the call only teaches
+	after: string?, -- the call the setup makes first, for the test's name
+	alone: string?, -- following another call: the code of this call alone, to tell what the other changed
+	boundary: string?, -- changed to a number the source holds: the path of the call it came from
+	seed: boolean?, -- written whatever it covers
+	edge: boolean?, -- an edge case of a seed: a crash is a finding, as a seed's is
+}
+
+-- What a recording proxy learns, kept from one call to the next.
+export type Learner = { node: trace.Node, state: trace.State }
+
+-- A function of the module or of an object a call returned.
+export type Method = { name: string, own: boolean, arity: number, vararg: boolean }
+
+export type IoCall = { library: string, name: string, args: { n: number, [number]: any } }
+export type Observation = {
+	ok: boolean,
+	values: { n: number, [number]: any }, -- what it returned, copied
+	error: string?, -- the error, without its file:line prefix
+	raw: any?, -- the error value as raised, when it was not a string
+	crash: boolean, -- a runtime error of Luau itself: attempt to index nil, ...
+	hung: boolean,
+	changed: { [number]: any }, -- arguments changed in place: index -> the value after, copied
+	subject: any?, -- the subject after, copied, when the call changed it
+	subjectChanged: boolean,
+	hits: { [number]: number }, -- coverage counters the call moved: key -> times
+	io: { IoCall },
+	setup: string?, -- why the setup failed; nothing else is set then
+	methods: { Method }?, -- the functions of the table it returned
+}
+
+export type Context = {
+	file: string, -- the module, from the project root
+	alias: string,
+	specFile: string, -- where the spec goes: requires are relative to it
+	runtime: string,
+	runtimeFiles: { [string]: string }?,
+	tree: instances.Tree?,
+	treeProblem: string?,
+	instrumented: instrument.Result,
+}
+
+-- Luau's own errors, which say the code broke rather than refused.
+local CRASHES = {
+	"^attempt to ",
+	"^invalid argument #",
+	"^missing argument #",
+	"^bad argument #",
+	"stack overflow",
+	"^table index is ",
+	"^invalid 'for'",
+	"^malformed pattern",
+	"^invalid capture",
+	"^invalid pattern capture",
+	"^unfinished capture",
+	"^string length overflow",
+}
+
+-- An error's message without the "file:line: " Luau puts in front.
+function sandbox.message(problem: any): string?
+	if type(problem) == "table" and type(problem.message) == "string" then
+		return problem.message
+	elseif type(problem) ~= "string" then
+		return nil
+	end
+	return (string.gsub(problem, "^[^\n]-:%d+: ", "", 1))
+end
+
+function sandbox.isCrash(message: string): boolean
+	for _, pattern in CRASHES do
+		if string.find(message, pattern) then
+			return true
+		end
+	end
+	return false
+end
+
+-- A deep copy of the raw fields, without metatables (a recording proxy copies empty); a table met
+-- twice is copied once.
+local function copy(value: any, seen: { [any]: any }?): any
+	if type(value) ~= "table" then
+		return value
+	end
+	local done = seen or {}
+	if done[value] then
+		return done[value]
+	end
+	local out = {}
+	done[value] = out
+	for key, item in next, value do
+		out[copy(key, done)] = copy(item, done)
+	end
+	return out
+end
+sandbox.copy = copy
+
+-- Whether two copies hold the same values (NaN equal to itself).
+local function same(a: any, b: any, seen: { [any]: any }?): boolean
+	if a == b or (a ~= a and b ~= b) then
+		return true
+	elseif type(a) ~= "table" or type(b) ~= "table" then
+		return false
+	end
+	local pairsSeen = seen or {}
+	if pairsSeen[a] == b then
+		return true
+	end
+	pairsSeen[a] = b
+	for key, item in next, a do
+		if not same(item, rawget(b, key), pairsSeen) then
+			return false
+		end
+	end
+	for key in next, b do
+		if rawget(a, key) == nil then
+			return false
+		end
+	end
+	return true
+end
+sandbox.same = same
+
+-- The probe spec: one test per candidate, each handing its call to the probe.
+local function probeSource(context: Context, candidates: { Candidate }): string
+	local lines = {
+		"--!nocheck",
+		`local Playthrough = require("{spec.requirePath(context.specFile, context.runtime)}")`,
+	}
+	local fences = {}
+	for index, library in sandbox.FENCES do
+		table.insert(lines, `local fence{index} = Playthrough.mock("{library}")`)
+		table.insert(fences, `["{library}"] = fence{index}`)
+	end
+	table.insert(lines, `_G.{FENCE}(Playthrough.mocked, \{ {table.concat(fences, ", ")} })`)
+	table.insert(
+		lines,
+		`local {context.alias} = require("{spec.requirePath(context.specFile, spec.moduleTarget(context.file))}")`
+	)
+	table.insert(lines, `_G.{MODULE}({context.alias})`)
+	table.insert(lines, `return Playthrough.spec(\{ timeout = {TIMEOUT} }, function()`)
+	for index, candidate in candidates do
+		table.insert(lines, `Playthrough.test("{index}", function()`)
+		for _, line in candidate.setup do
+			table.insert(lines, line)
+		end
+		local shown = table.clone(candidate.args)
+		for at in candidate.learn or ({} :: { [number]: Learner }) do
+			shown[at] = `_G.{PROXY}({index}, {at})`
+		end
+		local args = table.concat(shown, ", ")
+		table.insert(
+			lines,
+			`_G.{PROBE}({index}, table.pack({args}), function(...) return {candidate.target}(...) end, {candidate.subject or "nil"})`
+		)
+		table.insert(lines, "end)")
+	end
+	table.insert(lines, "end)")
+	return table.concat(lines, "\n")
+end
+
+export type Run = {
+	observations: { [number]: Observation },
+	hits: Protocol.Coverage, -- the whole run's coverage counters
+	module: any, -- what the module returned
+}
+
+-- The functions of a table (its own, and its class's through __index), by name; none starting with _.
+function sandbox.methods(value: any): { Method }
+	local out: { Method } = {}
+	local seen = {}
+	local function scan(from: any, own: boolean)
+		if type(from) ~= "table" then
+			return
+		end
+		for name, fn in next, from do
+			if
+				type(name) == "string"
+				and type(fn) == "function"
+				and string.sub(name, 1, 1) ~= "_"
+				and not seen[name]
+			then
+				seen[name] = true
+				local arity, vararg = debug.info(fn, "a")
+				table.insert(out, { name = name, own = own, arity = arity, vararg = vararg })
+			end
+		end
+	end
+	scan(value, true)
+	local meta = getmetatable(value)
+	scan(if type(meta) == "table" then rawget(meta, "__index") else nil, false)
+	table.sort(out, function(a, b)
+		return a.name < b.name
+	end)
+	return out
+end
+
+-- A run's _G with loop ticks that stop a loop after LOOP_BUDGET of them, and what restarts the count.
+function sandbox.globals(): ({ [any]: any }, () -> ())
+	local ticks = 0
+	local globals: { [any]: any } = {
+		[mutants.TICK] = function()
+			ticks += 1
+			if ticks > LOOP_BUDGET then
+				ticks = 0
+				error(HUNG, 0)
+			end
+		end,
+	}
+	return globals, function()
+		ticks = 0
+	end
+end
+
+-- Runs spec `text` at the spec's place, with the module instrumented and ticking, in `globals`
+-- (from sandbox.globals). Returns the file's result.
+function sandbox.runSpec(context: Context, text: string, globals: { [any]: any }): Protocol.FileResult
+	local quiet = function() end
+	local results = unit.run(
+		{ { file = context.specFile, path = paths.segments((string.gsub(context.specFile, "%.luau$", ""))) } },
+		{
+			runtime = context.runtime,
+			runtimeFiles = context.runtimeFiles,
+			tree = context.tree,
+			treeProblem = context.treeProblem,
+			globals = globals,
+			environment = { print = quiet, warn = quiet },
+			replace = {
+				[context.specFile] = text,
+				[context.file] = mutants.baseline(context.instrumented.source),
+			},
+		}
+	)
+	return results[1]
+end
+
+-- Runs the candidates and watches each.
+function sandbox.run(context: Context, candidates: { Candidate }): Run
+	local observations: { [number]: Observation } = {}
+	local globals, restart = sandbox.globals()
+	local mocked: (any) -> any = nil :: any -- Playthrough.mocked, which the probe spec hands over first
+	local fences: { [string]: any } = {}
+	globals[FENCE] = function(lookup: (any) -> any, libraries: { [string]: any })
+		mocked, fences = lookup, libraries
+	end
+	local module: any = nil
+	globals[MODULE] = function(value: any)
+		module = value
+	end
+	globals[PROXY] = function(index: number, at: number): any
+		local learner = (candidates[index].learn :: { [number]: Learner })[at]
+		learner.state.last = nil
+		return trace.proxy(learner.node, learner.state)
+	end
+	-- Each fenced function's calls so far.
+	local function ioCounts(): { [any]: number }
+		local counts = {}
+		for _, library in fences do
+			for _, fn in library do
+				local object = if type(fn) == "function" then mocked(fn) else nil
+				if object then
+					counts[fn] = #object.mock.calls
+				end
+			end
+		end
+		return counts
+	end
+	local function counters(): { [number]: number }
+		local all = globals[Protocol.COVERAGE_GLOBAL]
+		return table.clone(all and all[context.file] or {})
+	end
+	globals[PROBE] = function(index: number, args: { n: number, [number]: any }, call: (...any) -> ...any, subject: any)
+		local before, subjectBefore = copy(args), copy(subject)
+		local ioBefore, hitsBefore = ioCounts(), counters()
+		restart()
+		local packed = table.pack(pcall(call, table.unpack(args, 1, args.n)))
+		restart()
+		local observation: Observation = {
+			ok = packed[1] == true,
+			values = { n = 0 },
+			crash = false,
+			hung = false,
+			changed = {},
+			subjectChanged = false,
+			hits = {},
+			io = {},
+		}
+		if observation.ok then
+			local values = { n = packed.n - 1 }
+			for at = 2, packed.n do
+				values[at - 1] = copy(packed[at])
+			end
+			observation.values = values
+			observation.methods = if type(packed[2]) == "table" then sandbox.methods(packed[2]) else nil
+		else
+			local problem = packed[2]
+			observation.hung = problem == HUNG
+			observation.error = sandbox.message(problem)
+			observation.raw = if type(problem) == "string" then nil else copy(problem)
+			observation.crash = observation.error ~= nil and sandbox.isCrash(observation.error)
+			for _, learner in candidates[index].learn or ({} :: { [number]: Learner }) do
+				trace.blame(learner.state, observation.error or "")
+			end
+		end
+		for at = 1, args.n do
+			local after = copy(args[at])
+			if not same(before[at], after) then
+				observation.changed[at] = after
+			end
+		end
+		if subject ~= nil then
+			local after = copy(subject)
+			observation.subjectChanged = not same(subjectBefore, after)
+			observation.subject = after
+		end
+		for key, count in counters() do
+			if count ~= (hitsBefore[key] or 0) then
+				observation.hits[key] = count - (hitsBefore[key] or 0)
+			end
+		end
+		for name, library in fences do
+			for fnName, fn in library do
+				local object = if type(fn) == "function" then mocked(fn) else nil
+				local calls = if object then object.mock.calls else {}
+				for at = (ioBefore[fn] or 0) + 1, #calls do
+					table.insert(observation.io, { library = name, name = fnName, args = copy(calls[at]) })
+				end
+			end
+		end
+		observations[index] = observation
+	end
+	local result = sandbox.runSpec(context, probeSource(context, candidates), globals)
+	-- A test that failed before or without reaching the probe: its setup failed or it waited too long.
+	for _, case in result.tests do
+		local index = tonumber(case.name) :: number
+		if not observations[index] then
+			local message = string.match(sandbox.message(case.error) or "it did not finish", "^[^\n]*") :: string
+			local hung = string.find(message, "timed out after", 1, true) ~= nil or message == HUNG
+			observations[index] = {
+				ok = false,
+				values = { n = 0 },
+				crash = false,
+				hung = hung,
+				changed = {},
+				subjectChanged = false,
+				hits = {},
+				io = {},
+				setup = if hung then nil else message,
+				error = if hung then message else nil,
+			}
+		end
+	end
+	if result.error then
+		for index in candidates do
+			observations[index] = observations[index]
+				or {
+					ok = false,
+					values = { n = 0 },
+					crash = false,
+					hung = false,
+					changed = {},
+					subjectChanged = false,
+					hits = {},
+					io = {},
+					setup = result.error,
+				}
+		end
+	end
+	return { observations = observations, hits = globals[Protocol.COVERAGE_GLOBAL] or {}, module = module }
+end
+
+return sandbox

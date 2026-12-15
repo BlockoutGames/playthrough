@@ -1,0 +1,286 @@
+--!strict
+-- The explorer: tests from running a module, each expecting exactly what a call did.
+local Playthrough = require("../../../../packages/runtime/src")
+local explore = require("../../../../packages/cli/src/generate/explore")
+local render = require("../../../../packages/cli/src/generate/explore/render")
+local fs = require("@lune/fs")
+local inspect = require("../../../../packages/cli/src/generate/inspect")
+local test, expect, describe = Playthrough.test, Playthrough.expect, Playthrough.describe
+
+local FIXTURES = "tests/cli/generate/explore/fixtures"
+local RUNTIME = "packages/runtime/src"
+local SPEC = "build/explore/Shop.spec.luau"
+
+local function plan(module: string, options: { [string]: any }?): explore.Plan
+	local given: { [string]: any } = options or {}
+	return explore.plan(inspect.module(module, {}), given.specFile or SPEC, {
+		runtime = RUNTIME,
+		existing = given.existing,
+		member = given.member,
+	})
+end
+
+-- One test's code from a plan, by its name.
+local function code(made: explore.Plan, name: string): string?
+	for _, each in made.tests do
+		if each.name == name then
+			return each.code
+		end
+	end
+	return nil
+end
+
+local shop = plan(`{FIXTURES}/Shop.luau`)
+
+return Playthrough.spec(function()
+	describe("a new spec", function()
+		test("expects the exact value each call returned", function()
+			expect(code(shop, "price(1) returns 10")).toBe(
+				'test("price(1) returns 10", function()\n\texpect(Shop.price(1)).toBe(10)\nend)'
+			)
+			expect(code(shop, 'split("text") returns "TEXT", 4')).toContain(
+				'local first, second = Shop.split("text")\n\texpect(first).toBe("TEXT")\n\texpect(second).toBe(4)'
+			)
+			expect(code(shop, "many() returns 1, 2, 3, 4, 5")).toContain("expect(fifth).toBe(5)")
+			expect(code(shop, "handlers() returns a table")).toContain(
+				'expect(Shop.handlers()).toEqual({ name = "buy", run = expect.any("function") })'
+			)
+			expect(code(shop, "counter() returns a function")).toContain(
+				'expect(typeof(Shop.counter())).toBe("function")'
+			)
+			expect(code(shop, "loop() returns a table")).toContain('expect(typeof(Shop.loop())).toBe("table")')
+			expect(code(shop, "stock() returns a table")).toContain("expect(#Shop.stock()).toBe(2000)")
+			expect(code(shop, "noop() runs")).toContain("\tShop.noop()\nend)")
+		end)
+
+		test("expects the error a call raised, by its message", function()
+			expect(code(shop, 'price(-1) errors with "level must be 0 or more"')).toBe(
+				"test('price(-1) errors with \"level must be 0 or more\"', function()\n"
+					.. '\texpect(function()\n\t\tShop.price(-1)\n\tend).toThrow("level must be 0 or more")\nend)'
+			)
+			expect(code(shop, 'explain() errors with "out of stock"')).toContain('end).toThrow("out of stock")')
+			expect(code(shop, "refuse() errors")).toContain("end).toThrow()")
+		end)
+
+		test("expects what a call changed: its arguments, its object, the mocked libraries", function()
+			expect(code(shop, 'add({ "text" }, "text") changes items')).toContain(
+				'local items = { "text" }\n\tShop.add(items, "text")\n\texpect(items).toEqual({ "text", "text" })'
+			)
+			expect(code(shop, "earn(1) changes shop")).toContain(
+				'local shop = Shop.new("text")\n\tshop:earn(1)\n\texpect(shop).toEqual({ coins = 1, owner = "text" })'
+			)
+			expect(code(shop, 'save("text") calls fs.writeFile')).toContain(
+				'expect(fs.writeFile).toHaveBeenCalledWith("text", "saved")'
+			)
+			expect(shop.text).toContain('local fs = Playthrough.mock("@lune/fs")\nlocal Shop = require(')
+			expect(shop.text).never.toContain("@lune/process")
+		end)
+
+		test("arguments it cannot build are empty tables, or left out when optional", function()
+			expect(code(shop, 'describe({}) returns "table"')).toContain('expect(Shop.describe({})).toBe("table")')
+			expect(code(shop, "maybe() returns true")).toContain("expect(Shop.maybe()).toBe(true)")
+			expect(code(shop, 'greet() returns "hi you"')).toContain('expect(Shop.greet()).toBe("hi you")')
+			expect(code(shop, "apply(1, discount) returns 1")).toContain(
+				"local function discount()\n\t\treturn 1\n\tend\n\texpect(Shop.apply(1, discount)).toBe(1)"
+			)
+		end)
+
+		test("a value too wide for one line is spread out, and nil is expected as nil", function()
+			expect(code(shop, "catalog() returns a table")).toContain(
+				`local result = Shop.catalog()\n\texpect(result).toEqual(\{\n\t\t"{string.rep("x", 50)}",`
+			)
+			expect(code(shop, 'find("text") returns nil')).toContain('expect(Shop.find("text")).toBeNil()')
+		end)
+
+		test("a long error message is cut, never inside a character", function()
+			local name = `complain() errors with "a{string.rep(utf8.char(233), 19)}..."`
+			expect(code(shop, name)).toContain(`end).toThrow("a{string.rep(utf8.char(233), 49)}")`)
+		end)
+
+		test("an argument named like a local of the test gets a name of its own", function()
+			expect(code(shop, "fill({ 1 }) changes resultValue")).toContain(
+				"local resultValue = { 1 }\n\tShop.fill(resultValue)\n\texpect(resultValue).toEqual({ 1, 1 })"
+			)
+		end)
+
+		test("an object that holds itself is checked by its type", function()
+			local node = plan(`{FIXTURES}/Node.luau`)
+			expect(code(node, 'rename("") changes node')).toContain(
+				'node:rename("")\n\texpect(typeof(node)).toBe("table")'
+			)
+			expect(node.findings).toEqual({ "Node.wait() never finished: timed out after 2s" })
+		end)
+
+		test("names a call with long arguments by the member, and gives each argument a line", function()
+			expect(code(shop, 'label returns "text (text/text): 1"')).toContain(
+				'\tlocal item = { description = "text", category = "text", subcategory = "text", price = 1 }\n'
+					.. '\texpect(Shop.label(item)).toBe("text (text/text): 1")'
+			)
+		end)
+
+		test("crashes and hangs are findings, never tests", function()
+			expect(shop.findings).toEqual({
+				"Shop.crash({ name = \"text\", price = 1 }) crashed: attempt to index nil with 'value'",
+				"Shop.spin(math.huge) never finished: playthrough: stopped, a loop ran too long",
+			})
+			for _, each in shop.tests do
+				expect(each.name).never.toMatch("^crash%(%{ name")
+				expect(each.name).never.toMatch("^spin%(math.huge%)")
+			end
+		end)
+
+		test("values that change from run to run, or name this machine's folders, are left out", function()
+			expect(shop.dropped[1]).toBe("Shop.folder(): what it gives holds this machine's folders")
+			expect(shop.dropped[2]).toMatch("^now%(%) returns [%d%.]+: it failed when the spec ran: expected ")
+			expect(#shop.dropped).toBe(2)
+		end)
+
+		test("starts with what it is, and is the same file each time", function()
+			expect(shop.text).toContain(
+				"-- Characterises tests/cli/generate/explore/fixtures/Shop.luau as it behaves today (playthrough\n"
+			)
+			expect(shop.text).toContain('local Shop = require("../../tests/cli/generate/explore/fixtures/Shop")')
+			expect(plan(`{FIXTURES}/Shop.luau`, { member = "price" }).tests[1].name).toBe("price(1) returns 10")
+			expect(#plan(`{FIXTURES}/Shop.luau`, { member = "nothing" }).tests).toBe(0)
+		end)
+	end)
+
+	describe("the search", function()
+		local found = plan(`{FIXTURES}/Search.luau`)
+
+		test("tries the numbers the source compares against, and keeps one that takes another branch", function()
+			expect(code(found, 'grade(50) returns "B"')).toContain('expect(Search.grade(50)).toBe("B")')
+			expect(code(found, 'grade(90) returns "A"')).toContain('expect(Search.grade(90)).toBe("A")')
+			expect(code(found, 'grade(51) returns "B"')).toBeNil() -- the same branch as grade(50)
+		end)
+
+		test("learns an argument of no type from what the code does with it", function()
+			expect(code(found, "total({ count = 1, price = 1 }) returns 1")).toContain(
+				"expect(Search.total({ count = 1, price = 1 })).toBe(1)"
+			)
+			expect(code(found, "cap({ max = 1 }) returns 1")).never.toBeNil() -- learned from math.min's error
+			expect(found.findings).toEqual({
+				"Search.total({}) crashed: attempt to perform arithmetic (mul) on nil",
+				"Search.cap({}) crashed: invalid argument #1 to 'min' (number expected, got nil)",
+			})
+		end)
+
+		test("spreads an argument too wide for one line over lines", function()
+			expect(code(found, 'card returns "text of text"')).toContain(
+				'\tlocal profile = {\n\t\tcountry = "text",\n\t\tguild = "text",'
+			)
+		end)
+
+		test("past its time it keeps the calls it made and stops searching", function()
+			local budget = explore.BUDGET
+			explore.BUDGET = 0
+			local quick = plan(`{FIXTURES}/Search.luau`)
+			explore.BUDGET = budget
+			expect(code(quick, 'grade(1) returns "C"')).never.toBeNil()
+			expect(code(quick, 'grade(50) returns "B"')).toBeNil()
+		end)
+
+		test("calls the functions of an object a call returned, and calls them again after another", function()
+			expect(code(found, "counter().add(1) returns 1")).toBe(
+				'test("counter().add(1) returns 1", function()\n'
+					.. "\tlocal counter = Search.counter()\n"
+					.. "\texpect(counter.add(1)).toBe(1)\nend)"
+			)
+			expect(code(found, "after add(1), counter().get() returns 1")).toBe(
+				'test("after add(1), counter().get() returns 1", function()\n'
+					.. "\tlocal counter = Search.counter()\n"
+					.. "\tcounter.add(1)\n"
+					.. "\texpect(counter.get()).toBe(1)\nend)"
+			)
+		end)
+
+		test("passes what one function makes to the functions that take its type", function()
+			local timer = plan(`{FIXTURES}/Timer.luau`)
+			expect(code(timer, "tick(state, 1) returns true")).toBe(
+				'test("tick(state, 1) returns true", function()\n'
+					.. "\tlocal state = Timer.start(1)\n"
+					.. "\texpect(Timer.tick(state, 1)).toBe(true)\n"
+					.. "\texpect(state).toEqual({ done = true, left = 0 })\nend)"
+			)
+		end)
+
+		test("writes an edge case only when it does other than the first call", function()
+			local timer = plan(`{FIXTURES}/Timer.luau`)
+			expect(code(timer, "start(0) returns { done = false, left = 0 }")).never.toBeNil()
+			expect(code(timer, "tick({ left = 1, done = true }, 0) returns false")).toBeNil()
+		end)
+
+		test("an error that only repeats an argument's text is not a new one", function()
+			local lookups = 0
+			for _, each in found.tests do
+				lookups += if each.member == "lookup" then 1 else 0
+			end
+			expect(lookups).toBe(3) -- the first call and its two edge cases, "" and a long string
+			expect(code(found, 'lookup("A") errors with "A is not a setting"')).toBeNil()
+		end)
+
+		test("tests functions the module only gains as it runs", function()
+			expect(code(found, "double(1) returns 2")).toContain("expect(Search.double(1)).toBe(2)")
+		end)
+
+		test("learns the shape of a record whose fields it could not know", function()
+			expect(code(shop, "crash({ missing = { value = true } }) returns true")).toContain(
+				"expect(Shop.crash({ missing = { value = true } })).toBe(true)"
+			)
+		end)
+	end)
+
+	describe("an existing spec", function()
+		test("gains only tests it lacks, and none that need a library mocked", function()
+			local existing = 'local Playthrough = require("../../packages/runtime/src")\n'
+				.. "local test, expect = Playthrough.test, Playthrough.expect\n"
+				.. "return Playthrough.spec(function()\n"
+				.. '\ttest("price(1) returns 10", function() end)\n'
+				.. "end)\n"
+			local merged = plan(`{FIXTURES}/Shop.luau`, { existing = existing })
+			expect(merged.text).toContain('local Shop = require("../../tests/cli/generate/explore/fixtures/Shop")')
+			expect(code(merged, "price(1) returns 10")).toBeNil()
+			expect(code(merged, "price(0) returns 0")).never.toBeNil()
+			expect(merged.text).never.toContain("@lune/fs")
+			expect(
+				table.find(
+					merged.dropped,
+					'Shop.save("text") calls Lune\'s libraries, which ' .. SPEC .. " does not mock"
+				)
+			).never.toBeNil()
+		end)
+	end)
+
+	describe("modules it cannot run", function()
+		test("a member whose object cannot be made is left out, with why", function()
+			local broken = plan(`{FIXTURES}/Broken.luau`)
+			expect(broken.dropped).toEqual({ "broken:use(): its setup failed: cannot build" })
+		end)
+
+		test("a spec that would not load is a problem, never a file", function()
+			local real = render.test
+			render.test = function(...)
+				local made = real(...)
+				made.code ..= " oops("
+				return made
+			end
+			local made = plan(`{FIXTURES}/Broken.luau`)
+			render.test = real
+			expect(made.problem).toMatch("^the generated spec did not load: ")
+			expect(made.text).toBeNil()
+		end)
+
+		test("one that fails to load, or exports nothing, gives no tests", function()
+			fs.writeDir("build/explore")
+			fs.writeFile(
+				"build/explore/Fails.luau",
+				'local M = {}\nfunction M.go(): number\n\treturn 1\nend\nerror("no")\nreturn M\n'
+			)
+			fs.writeFile("build/explore/Empty.luau", "return {}\n")
+			local fails = plan("build/explore/Fails.luau")
+			expect(#fails.tests).toBe(0)
+			expect(fails.dropped[1]).toMatch("^Fails.go%(%): its setup failed: the spec failed to load: ")
+			expect(#plan("build/explore/Empty.luau").tests).toBe(0)
+		end)
+	end)
+end)

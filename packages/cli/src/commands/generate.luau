@@ -1,16 +1,23 @@
 --!strict
 -- playthrough generate <module>: writes tests for each member of a module that no spec tests, in
--- the module's spec at its default place (generate/spec.luau). A new spec file is created; an
--- existing one only gains tests, and a test whose name it has already is left out.
+-- the module's spec at its default place. By default it runs the module and writes what each call
+-- did (generate/explore); --static writes the TODO skeleton read from the source alone
+-- (generate/spec.luau). A new spec file is created; an existing one only gains tests, and a test
+-- whose name it has already is left out.
 --
 -- --json prints { version, module, file, level, alias, exists, specs, written, tests: [{ name,
--- member, kind, code, snippet }], text, problem }: `text` is the whole file as it would be
--- written, `specs` the spec files that require the module. --member keeps one function's tests.
+-- member, kind, code, snippet }], text, problem, findings, dropped }: `text` is the whole file as
+-- it would be written, `specs` the spec files that require the module, `findings` the calls that
+-- crashed or never finished, `dropped` the ones left out and why. --member keeps one function's
+-- tests.
 
 local fs = require("@lune/fs")
 local args = require("../util/args")
 local common = require("../levels/common")
+local embedded = require("../embedded")
+local explore = require("../generate/explore")
 local inspect = require("../generate/inspect")
+local instances = require("../unit/instances")
 local inspectCommand = require("./inspect")
 local json = require("../util/json")
 local spec = require("../generate/spec")
@@ -19,7 +26,7 @@ return {
 	name = "generate",
 	usage = "generate <module>",
 	summary = "Write tests for a module's untested functions into its spec",
-	options = { "config", "json", "level", "dry-run", "member" },
+	options = { "config", "json", "level", "dry-run", "member", "static" },
 	run = function(parsed: args.Parsed): number
 		local file, specs, settings = inspectCommand.target(parsed)
 		local level = args.text(parsed, "level") or "unit"
@@ -43,7 +50,20 @@ return {
 			end
 		end
 		local existing = if exists then fs.readFile(specFile) else nil
-		local plan = spec.plan(report, specFile, settings.runtime, existing, member)
+		local plan: explore.Plan
+		if parsed.flags.static then
+			plan = spec.plan(report, specFile, settings.runtime, existing, member) :: any
+		else
+			local tree, treeProblem = instances.fromProject(settings.project, settings.builder)
+			plan = explore.plan(report, specFile, {
+				runtime = settings.runtime,
+				runtimeFiles = embedded.runtime,
+				tree = tree,
+				treeProblem = treeProblem,
+				existing = existing,
+				member = member,
+			})
+		end
 		local tests, text, problem = plan.tests, plan.text, plan.problem
 		local written = false
 		if text and not parsed.flags["dry-run"] then
@@ -67,6 +87,8 @@ return {
 				tests = tests,
 				text = text,
 				problem = problem,
+				findings = plan.findings,
+				dropped = plan.dropped,
 			}))
 			return if problem then 1 else 0
 		end
@@ -79,10 +101,13 @@ return {
 				table.insert(members, generated.member)
 			end
 		end
+		local leftOut: { string } = plan.dropped or {}
+		local findings: { string } = plan.findings or {}
 		if #tests == 0 then
 			print(
 				if #report.members == 0
 					then `{file} exports no functions to test`
+					elseif #leftOut > 0 or #findings > 0 then `nothing to write for {file}`
 					else `every function of {file} is tested already; {specFile} is left as it is`
 			)
 		elseif parsed.flags["dry-run"] then
@@ -90,7 +115,20 @@ return {
 		else
 			local verb = if exists then "added to" else "wrote"
 			print(`{verb} {specFile}: {#tests} tests for {table.concat(members, ", ")}`)
-			print("Replace each TODO with the exact value, then run: playthrough test --unit " .. specFile)
+			if parsed.flags.static then
+				print("Replace each TODO with the exact value, then run: playthrough test --unit " .. specFile)
+			else
+				print(
+					"Each test expects what the module does today: review them, then run: playthrough test --unit "
+						.. specFile
+				)
+			end
+		end
+		for _, finding in findings do
+			print(`  finding: {finding}`)
+		end
+		for _, dropped in leftOut do
+			print(`  left out: {dropped}`)
 		end
 		return 0
 	end,
