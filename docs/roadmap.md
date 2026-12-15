@@ -135,8 +135,9 @@ the plan for the first release, by part. Each item gets a doc section and a spec
 - **TopbarPlus** (research: whether `VirtualInput` may click inside the top-bar area).
 - **Visual traces**: pictures of the screen in traces (they ship today as text outlines).
 - **The world on its own**: once its API has settled, the fake engine (`Playthrough.world()`)
-  moves to a package and repository of its own, maintained apart from Playthrough, so other test
-  runners, tools and games can use it without the rest of Playthrough.
+  becomes a full tool of its own, with its own repository, releases and docs, maintained apart
+  from Playthrough, so other test runners, tools and games can use it without the rest of
+  Playthrough. Playthrough then uses it as a dependency, like any other project would.
 
 ## How to help
 
