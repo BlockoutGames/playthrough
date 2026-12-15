@@ -42,8 +42,11 @@ expect(player:GetAttribute("Coins")).toBe(90)
   ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does); the game is an unpublished
   place (`PlaceId`, `GameId`, `CreatorId`, `PlaceVersion` 0, `PrivateServerId` `""`) until `stage:set`
   says otherwise; and
-  `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` has Roblox's
-  defaults (unit specs have no physics: stub the `Raycast`). `settings()` (also `stage.settings`) is
+  `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` and
+  `OverlapParams.new()` have Roblox's properties and defaults (`FilterType` Exclude,
+  `CollisionGroup` "Default", `MaxParts` 0...), refuse a member they lack, and hand
+  `FilterDescendantsInstances` out as a copy, so code adds to it with `AddToFilter(instance or list)`
+  (unit specs have no physics: stub the query that takes them). `settings()` (also `stage.settings`) is
   Studio's GlobalSettings, with its `Network` settings, and in a `plugin = true` stage its
   `Studio` settings: stub `StudioTheme`'s `GetColor` for `settings().Studio.Theme`, and
   `stage:fire` its `ThemeChanged`.

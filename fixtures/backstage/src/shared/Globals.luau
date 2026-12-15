@@ -14,4 +14,5 @@ return {
 	Font = Font,
 	TweenInfo = TweenInfo,
 	RaycastParams = RaycastParams,
+	OverlapParams = OverlapParams,
 }

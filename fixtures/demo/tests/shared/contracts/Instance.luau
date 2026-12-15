@@ -360,4 +360,36 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(params.CollisionGroup).toBe("Default")
 		expect(params.RespectCanCollide).toBe(false)
 	end)
+
+	test("OverlapParams: a new one has Roblox's defaults", function()
+		local params = OverlapParams.new()
+		expect(typeof(params)).toBe("OverlapParams")
+		expect(params.FilterType).toBe(Enum.RaycastFilterType.Exclude)
+		expect(#params.FilterDescendantsInstances).toBe(0)
+		expect(params.ExcludeInstances).toBeNil()
+		expect(params.IncludeInstances).toBeNil()
+		expect(params.CollisionGroup).toBe("Default")
+		expect(params.RespectCanCollide).toBe(false)
+		expect(params.BruteForceAllSlow).toBe(false)
+		expect(params.MaxParts).toBe(0)
+		expect(params.Tolerance).toBe(0)
+	end)
+
+	test("RaycastParams, OverlapParams: the filter list is a copy, added to with AddToFilter", function()
+		local e = engine()
+		local first, second, third = e.Instance.new("Part"), e.Instance.new("Part"), e.Instance.new("Part")
+		for _, params in { RaycastParams.new(), OverlapParams.new() } :: { any } do
+			local given = { first }
+			params.FilterDescendantsInstances = given
+			table.insert(given, second) -- the params kept a copy
+			table.insert(params.FilterDescendantsInstances, second) -- and give one
+			expect(params.FilterDescendantsInstances).toEqual({ first })
+			params:AddToFilter(second)
+			params:AddToFilter({ third })
+			expect(params.FilterDescendantsInstances).toEqual({ first, second, third })
+			expect(function()
+				return params.Nope
+			end).toThrow("Nope is not a valid member of")
+		end
+	end)
 end
