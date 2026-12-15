@@ -5,7 +5,7 @@
 -- (tests/integration/contracts). Each check settles with advance, so it holds under deferred and
 -- immediate events alike.
 
-export type Engine = { game: any, Instance: any, advance: (seconds: number) -> () }
+export type Engine = { game: any, Instance: any, Enum: any, advance: (seconds: number) -> () }
 
 local SETTLE = 1 / 30
 
@@ -270,16 +270,35 @@ return function(test: any, expect: any, engine: () -> Engine)
 		sign.Adornee = part
 		sign.Adornee = nil
 		expect(sign.Adornee).toBeNil()
-		sign.Face = Enum.NormalId.Top
-		local faces = { [Enum.NormalId.Top] = "top" }
+		sign.Face = e.Enum.NormalId.Top
+		local faces = { [e.Enum.NormalId.Top] = "top" }
 		expect(faces[sign.Face]).toBe("top")
 		local listed = nil
-		for _, item in Enum.NormalId:GetEnumItems() do
+		for _, item in e.Enum.NormalId:GetEnumItems() do
 			if item.Name == "Top" then
 				listed = item
 			end
 		end
 		expect(faces[listed :: any]).toBe("top")
+		folder:Destroy()
+	end)
+
+	test("Instance: an EnumItem read, named or listed belongs to the Enum it comes from", function()
+		local e, folder = scene()
+		local sign = e.Instance.new("SurfaceGui", folder)
+		sign.Face = e.Enum.NormalId.Top
+		local face = sign.Face
+		expect(face.EnumType == e.Enum.NormalId).toBe(true)
+		expect(e.Enum.SortDirection.Descending.EnumType == e.Enum.SortDirection).toBe(true)
+		expect(e.Enum.NormalId:GetEnumItems()[1].EnumType == e.Enum.NormalId).toBe(true)
+		expect(face:IsA("NormalId")).toBe(true)
+		expect(face:IsA("Material")).toBe(false)
+		expect({ typeof(face), face.Name, face.Value, tostring(face) }).toEqual({
+			"EnumItem",
+			"Top",
+			Enum.NormalId.Top.Value,
+			"Enum.NormalId.Top",
+		})
 		folder:Destroy()
 	end)
 

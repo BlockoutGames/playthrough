@@ -27,7 +27,12 @@ expect(player:GetAttribute("Coins")).toBe(90)
   its `Parent` locked and its connections gone; read-only properties refuse writes; a callback
   (`OnServerInvoke`) cannot be read back; `Text = 5` becomes `"5"`; `Material = "Neon"` becomes
   the Enum item; a part's `Position` moves its `CFrame`; a reference (`Adornee`) goes back to
-  `nil`; each EnumItem is one value, so a table keyed by one finds it; `GetDescendants` is in
+  `nil`; each EnumItem is one value, so a table keyed by one finds it, and belongs to its Enum
+  (`item.EnumType == Enum.SortDirection`, `item:IsA("SortDirection")`). The world's code holds
+  the world's own EnumItems, which reach Lune and your stubs as Lune's; `expect` counts one of
+  each as the same item, but a spec calling the world's modules straight with an EnumItem passes
+  `world.Enum`'s (`world.Enum.KeyCode.E`), which is the Enum the world's code sees. Lune's own
+  datatypes' fields (`font.Weight`) give Lune's. `GetDescendants` is in
   tree order; a label's `ContentText` is its `Text` as a player reads it (rich text tags out); a
   ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does), and
   `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` has Roblox's
@@ -85,6 +90,7 @@ it at the integration level.
 | `world:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... |
 | `world:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
 | `world:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none. |
+| `world.Enum` | The Enum the world's code sees: its EnumItems for a spec to pass straight to the world's modules. |
 | `world.plugin` | In a world made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `world:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the world; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
 | `world:join(userId?)`, `world:leave(player)`, `world:spawn(player)` | Players come and go; `spawn` gives a character and returns it. |
 | `world:advance(seconds)` | Moves the clock on in 60 Hz frames. `advance(0)` runs what is deferred. |

@@ -491,6 +491,45 @@ return Playthrough.spec(function()
 			expect(player.Parent).toBeNil()
 		end)
 
+		test("an EnumItem keeps its Enum: ProfileStore's version query takes a sort direction", function()
+			local w = fixture()
+			local store = w.game:GetService("DataStoreService"):GetDataStore("Saves")
+			local first = store:SetAsync("1", { coins = 1 })
+			w:advance(1)
+			local second = store:SetAsync("1", { coins = 2 })
+			local Versions = w:require("fixtures/world/src/server/Versions.luau")
+			expect(Versions.newest("Saves", "1")).toEqual({ second, first })
+			-- a spec calling the world's code straight gives it the world's own items
+			expect(Versions.query("Saves", "1", w.Enum.SortDirection.Ascending)).toEqual({ first, second })
+			expect(function()
+				Versions.query("Saves", "1", w.Enum.KeyCode.E)
+			end).toThrow("Invalid sort_direction (Enum.KeyCode.E)")
+		end)
+
+		test("datatypes take the world's EnumItems and give theirs back", function()
+			local G = fixture():require(GLOBALS)
+			local bold = G.Font.new("rbxasset://fonts/families/GothamSSm.json", G.Enum.FontWeight.Bold)
+			expect(bold.Weight).toBe(Enum.FontWeight.Bold)
+			expect(G.Vector3.zero).toBe(Vector3.zero)
+			local defaults = { [G.Enum.EasingStyle.Quad] = "tween", [G.Enum.RaycastFilterType.Exclude] = "ray" }
+			expect(defaults[G.TweenInfo.new().EasingStyle]).toBe("tween")
+			expect(defaults[G.RaycastParams.new().FilterType]).toBe("ray")
+		end)
+
+		test("a stub's answer holds the world's EnumItems, however deep", function()
+			local w = fixture()
+			local G = w:require(GLOBALS)
+			local jump: any = { Action = Enum.PathWaypointAction.Jump }
+			jump.next = jump
+			w:stub("HttpService", "JSONDecode", function()
+				return { jump, { [Enum.KeyCode.E] = "use" } }
+			end)
+			local waypoints = w.game:GetService("HttpService"):JSONDecode("[]")
+			expect(waypoints[1].Action == G.Enum.PathWaypointAction.Jump).toBe(true)
+			expect(waypoints[1].next).toBe(waypoints[1])
+			expect(waypoints[2][G.Enum.KeyCode.E]).toBe("use")
+		end)
+
 		test("kicks a player out, and a stub spies on the kick", function()
 			local w = fixture()
 			local player = w:join()

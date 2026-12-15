@@ -15,6 +15,7 @@ return Playthrough.spec(function()
 		return {
 			game = w.game,
 			Instance = w.Instance,
+			Enum = w.Enum,
 			DateTime = datetime.new(os.time), -- a world's, on Lune's clock: the checks convert, never read now
 			dataStores = w:dataStores(),
 			advance = function(seconds: number)

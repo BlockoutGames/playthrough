@@ -75,11 +75,20 @@ function Values.format(value: any, depth: number?): string
 	return tostring(value)
 end
 
+-- Whether two values are one: `==`, or two EnumItems of one name. (A unit spec's world hands out
+-- its own stand-in for each EnumItem; the spec names Lune's.)
+function Values.same(actual: any, expected: any): boolean
+	return actual == expected
+		or typeof(actual) == "EnumItem"
+			and typeof(expected) == "EnumItem"
+			and tostring(actual) == tostring(expected)
+end
+
 -- The path to the first difference between two values, or nil when they are deeply equal.
 -- `partial`: keys `actual` has and `expected` does not are allowed (toMatchObject).
 function Values.diff(actual: any, expected: any, path: string?, partial: boolean?): string?
 	local here = path or ""
-	if actual == expected then
+	if Values.same(actual, expected) then
 		return nil
 	end
 	if isAsymmetric(expected) then

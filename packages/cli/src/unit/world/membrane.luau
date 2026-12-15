@@ -117,7 +117,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			end
 			return proxy
 		elseif typeof(value) == "EnumItem" then
-			return datatypes.enumItem(value)
+			return datatypes.standIn(value)
 		elseif type(value) == "table" and reals[value] == nil then
 			local out = {}
 			for key, item in value do
@@ -128,9 +128,10 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		return value
 	end
 
-	-- No Lune property or method takes a table, so only an instance itself is unwrapped.
+	-- No Lune property or method takes a table, so only an instance, or an EnumItem's stand-in,
+	-- is unwrapped.
 	local function unwrap(value: any): any
-		return reals[value] or value
+		return reals[value] or datatypes.real(value)
 	end
 
 	local function wrapAll(...: any): ...any
@@ -444,12 +445,26 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end,
 	}
 
+	-- A stub's or built-in's spec-side view: it gets Lune's EnumItems and its own come back as the
+	-- world's stand-ins, as a native method's do.
+	local crossings: { [Method]: Method } = weak()
+	local function crossed(method: Method): Method
+		local found = crossings[method]
+		if found == nil then
+			found = function(proxy: any, ...: any): ...any
+				return datatypes.outward(method(proxy, datatypes.inward(...)))
+			end
+			crossings[method] = found
+		end
+		return found
+	end
+
 	local function original(instance: any, member: string): Method?
 		local real = realOf(instance)
 		for _, class in reflection.lineage(real.ClassName) do
 			local builtin = self.builtins[class] and self.builtins[class][member]
 			if builtin then
-				return builtin
+				return crossed(builtin)
 			end
 		end
 		if instanceMethods[member] then
@@ -494,7 +509,11 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		if over and over[key] ~= nil then
 			return if over[key] == NONE then nil else wrap(over[key])
 		end
-		local method = stubbed(real, key) or original(real, key)
+		local stub = stubbed(real, key)
+		if stub then
+			return crossed(stub)
+		end
+		local method = original(real, key)
 		if method then
 			return method
 		end

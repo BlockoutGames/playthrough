@@ -103,7 +103,7 @@ end
 
 local valueMatchers: { [string]: Matcher } = {
 	toBe = function(actual, expected)
-		return actual == expected,
+		return Values.same(actual, expected),
 			`expected {described(actual)} to be {Values.format(expected)}`,
 			`expected {described(actual)} not to be {Values.format(expected)}`
 	end,

@@ -9,4 +9,9 @@ return {
 	settings = settings,
 	plugin = plugin,
 	DockWidgetPluginGuiInfo = DockWidgetPluginGuiInfo,
+	Enum = Enum,
+	Vector3 = Vector3,
+	Font = Font,
+	TweenInfo = TweenInfo,
+	RaycastParams = RaycastParams,
 }

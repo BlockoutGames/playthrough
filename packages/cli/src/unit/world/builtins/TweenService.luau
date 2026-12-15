@@ -59,7 +59,7 @@ return function(engine: Engine.Engine)
 			if state.timer then
 				return
 			end
-			if tween.PlaybackState ~= PlaybackState.Paused then
+			if datatypes.real(tween.PlaybackState) ~= PlaybackState.Paused then
 				state.left = state.info.DelayTime + state.info.Time
 			end
 			state.started = scheduler.now()
@@ -82,7 +82,7 @@ return function(engine: Engine.Engine)
 		end,
 		Cancel = function(tween: any)
 			local state = stateOf(tween)
-			local playing = state.timer ~= nil or tween.PlaybackState == PlaybackState.Paused
+			local playing = state.timer ~= nil or datatypes.real(tween.PlaybackState) == PlaybackState.Paused
 			stop(tween, state, PlaybackState.Cancelled)
 			if playing then
 				membrane.fire(tween, "Completed", PlaybackState.Cancelled)

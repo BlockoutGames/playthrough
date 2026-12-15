@@ -147,6 +147,16 @@ function world.new(context: Context, given: Options?, Mock: any, Timers: any): a
 			table.insert(engine.output, { kind = kind, text = table.concat(parts :: any, " ", 1, parts.n) })
 		end
 	end
+	-- The world's own globals over the datatypes and Enum its code sees (engine.worldGlobals).
+	local function withWorldGlobals(environment: { [string]: any }): { [string]: any }
+		for name, value in datatypes.worldGlobals do
+			if environment[name] == nil then
+				environment[name] = value
+			end
+		end
+		return environment
+	end
+
 	local modules = loader.new({
 		runtime = context.runtime,
 		runtimeFiles = context.runtimeFiles,
@@ -175,7 +185,7 @@ function world.new(context: Context, given: Options?, Mock: any, Timers: any): a
 			end,
 			root = tree.root,
 		},
-		environment = {
+		environment = withWorldGlobals({
 			Instance = Instance,
 			typeof = worldTypeof,
 			print = writer("print"),
@@ -197,7 +207,7 @@ function world.new(context: Context, given: Options?, Mock: any, Timers: any): a
 				setmemorycategory = noop,
 				resetmemorycategory = noop,
 			}, { __index = debug }),
-		},
+		}),
 	})
 
 	-- The end of every world call that drives the engine: deferred work runs, and an error a world
@@ -220,6 +230,7 @@ function world.new(context: Context, given: Options?, Mock: any, Timers: any): a
 	self.Instance = Instance
 	self.plugin = plugin
 	self.settings = wrappedSettings
+	self.Enum = datatypes.worldGlobals.Enum
 
 	-- Loads a project file with this world's engine, its own module cache, and the mocks given.
 	function self.require(_: any, path: string): any

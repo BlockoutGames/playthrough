@@ -11,6 +11,7 @@
 
 local roblox: any = require("@lune/roblox")
 local Engine = require("../engine")
+local datatypes = require("../../engine")
 
 export type Api = {
 	purchase: (player: any, productId: number) -> any, -- the decision, or nil while it runs
@@ -43,7 +44,7 @@ return function(engine: Engine.Engine): Api
 			if not ok then
 				table.insert(engine.output, { kind = "error", text = tostring(answer) })
 			end
-			decision = if ok then answer else roblox.Enum.ProductPurchaseDecision.NotProcessedYet
+			decision = if ok then datatypes.real(answer) else roblox.Enum.ProductPurchaseDecision.NotProcessedYet
 			if decision ~= roblox.Enum.ProductPurchaseDecision.PurchaseGranted then
 				local list = pending[receipt.PlayerId] or {}
 				pending[receipt.PlayerId] = list
@@ -62,9 +63,9 @@ return function(engine: Engine.Engine): Api
 				PlaceIdWherePurchased = engine.game.PlaceId,
 				PurchaseId = string.format("%08x-0000-4000-8000-%012x", purchases, productId),
 				ProductId = productId,
-				CurrencyType = roblox.Enum.CurrencyType.Robux,
+				CurrencyType = datatypes.standIn(roblox.Enum.CurrencyType.Robux),
 				CurrencySpent = 0,
-				ProductPurchaseChannel = roblox.Enum.ProductPurchaseChannel.InExperience,
+				ProductPurchaseChannel = datatypes.standIn(roblox.Enum.ProductPurchaseChannel.InExperience),
 			})
 		end,
 		rejoined = function(player: any)

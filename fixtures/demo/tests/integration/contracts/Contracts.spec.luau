@@ -9,6 +9,7 @@ return Playthrough.spec(function()
 		return {
 			game = game,
 			Instance = Instance,
+			Enum = Enum,
 			DateTime = DateTime,
 			dataStores = Playthrough.dataStores(),
 			advance = function(seconds: number)
