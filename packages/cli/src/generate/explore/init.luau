@@ -13,11 +13,14 @@ local inspect = require("./inspect")
 local instances = require("../unit/instances")
 local instrument = require("../coverage/instrument")
 local literal = require("@self/literal")
+local measure = require("@self/measure")
 local minimise = require("@self/minimise")
 local render = require("@self/render")
 local sandbox = require("@self/sandbox")
 local search = require("@self/search")
 local trace = require("@self/trace")
+local discover = require("../specs/discover")
+local paths = require("../util/paths")
 local spec = require("./spec")
 local values = require("./values")
 
@@ -41,12 +44,16 @@ export type Options = {
 	treeProblem: string?,
 	existing: string?, -- the spec file's text, when there is one
 	member: string?, -- only this member's tests
+	specs: { discover.SpecFile }?, -- the unit specs that require the module, run to measure before and after
 }
 
 export type Plan = spec.Plan & {
 	findings: { string }, -- calls that crashed or hung: maybe bugs in the module
 	dropped: { string }, -- calls not written, and why
-	survivors: { string }?, -- mutants on lines the tests reach that no test catches
+	before: measure.Score?, -- what the unit specs reach and catch before the tests are written
+	after: measure.Score?, -- and after
+	left: { measure.Left }?, -- what no test reaches after
+	survivors: { measure.Survivor }?, -- mutants on lines the tests reach that no test catches, after
 }
 
 -- The calls to try for one member: its example arguments, then each edge case of each parameter.
@@ -219,9 +226,12 @@ local function learnerOf(candidate: sandbox.Candidate): sandbox.Candidate?
 	return learner
 end
 
--- Plans tests for `report`'s untested members by running them. The same as spec.plan's answer,
--- with what was found and left out.
-function explore.plan(report: inspect.Report, specFile: string, options: Options): Plan
+-- The plan, the sandbox's context and every call that could have been a test.
+local function build(
+	report: inspect.Report,
+	specFile: string,
+	options: Options
+): (Plan, sandbox.Context, { minimise.Entry })
 	local existing = options.existing
 	local alias = (if existing then spec.existingAlias(existing, report.name) else nil) or spec.alias(report)
 	local plan: Plan = { alias = alias, tests = {}, findings = {}, dropped = {} }
@@ -242,7 +252,7 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 	context.timers = not context.world and sandbox.needsTimers(fs.readFile(report.module))
 	if existing and context.world then
 		plan.problem = `{report.module} uses the engine; its tests each make a world: generate them into a new spec`
-		return plan
+		return plan, context, {}
 	end
 
 	local pool = {}
@@ -258,7 +268,7 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 		end
 	end
 	if #pool == 0 and #report.members > 0 then
-		return plan -- each member has tests (a module with none may still make some as it runs)
+		return plan, context, {} -- each member has tests (a module with none may still make some as it runs)
 	end
 	for _, each in table.clone(pool) do
 		local learner = learnerOf(each)
@@ -600,7 +610,7 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 	end
 
 	-- The fewest calls that keep what the kept ones reach, and the mutants any call catches.
-	kept, plan.survivors = minimise.select(context, source, valid)
+	kept = minimise.select(context, source, valid)
 
 	-- The calls again, os.time starting later: what changes reads the clock, and is checked by its type.
 	local shifted = table.clone(context)
@@ -720,6 +730,29 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 		local written, why = text(tests)
 		plan.text, plan.problem = written, why
 	end
+	return plan, context, valid
+end
+
+-- Plans tests for `report`'s untested members by running them. The same as spec.plan's answer,
+-- with what was found and left out and, given the specs, what they reach and catch before and
+-- after.
+function explore.plan(report: inspect.Report, specFile: string, options: Options): Plan
+	local plan, context, entries = build(report, specFile, options)
+	local specs = options.specs
+	if not specs or plan.problem then
+		return plan
+	end
+	local raw = fs.readFile(report.module)
+	local before = measure.module(context, raw, specs, nil, entries)
+	local after = before
+	if plan.text then
+		local all = table.clone(specs)
+		if not fs.isFile(specFile) then
+			table.insert(all, { file = specFile, path = paths.segments((string.gsub(specFile, "%.luau$", ""))) })
+		end
+		after = measure.module(context, raw, all, plan.text, entries)
+	end
+	plan.before, plan.after, plan.left, plan.survivors = before.score, after.score, after.left, after.survivors
 	return plan
 end
 

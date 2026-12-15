@@ -1,0 +1,21 @@
+local Left = {}
+
+function Left.check(code: string, count: number): string
+	if code == string.reverse("olleh") then
+		return "hello"
+	elseif count > 10 then
+		return "many"
+	end
+	-- selene: allow(unused_variable)
+	local function never()
+		return not code
+	end
+	local size = if count > 5 then "big" else "small"
+	return (code ~= "" and code or "none") .. size
+end
+
+function Left.unused(value: number): boolean
+	return value > 1
+end
+
+return Left

@@ -172,9 +172,32 @@ What is not written:
 Of the calls that ran, only the fewest that keep every line the others reach and every **mutant**
 they catch are written. A mutant is the module with one operator changed (`<` for `<=`, `-` for
 `+`, `and` for `or`, ...); a call catches it when, run against it, it does other than it did, so
-its test would fail. Mutants that no call catches are printed as `no test catches: line 54: < -> <=`
-(`survivors` in `--json`): code the tests run but no expectation checks, where a test written by
-hand is worth the most.
+its test would fail.
+
+### What is left for you
+
+At the unit level, the module's unit specs (those that require it) run before the tests are
+written and again after, with them, and `generate` prints what they cover and what is left:
+
+```text
+lines 0% -> 91% (11/12), branches 0% -> 83% (5/6), mutation 0% -> 75% (3/4)
+left 1 (no test reaches these: write a test for each):
+  line 13 Grade.label: make `name == string.rep("ab", 3)` true; closest call: Grade.label("", 1)
+survivors 1 (no test fails when the code changes so: check what it does):
+  line 7: < -> <= in `elseif score < 0 then`
+```
+
+- **left**: each arm of a branch the tests reach but never take, with the condition that decides
+  it and the way it must go (an `else` is its last condition made false; `a and b` is `a` made
+  true or false), and the call the search made that came closest; and each function defined but
+  never called.
+- **survivors**: each mutant on a line the tests run that no test catches, with the change and
+  the line's code. Mutation counts up to 60 mutants, picked evenly through the file.
+
+These are where a test written by hand is worth the most, and the only tests left to write: write
+one for each in the same spec, run it, and generate again to see the lists empty. A module whose
+functions all have tests gets no new ones, only the measure, so the second run is the check.
+`--json` has them as `before`, `after`, `left` and `survivors`.
 
 The spec is run as written before it is saved, twice; a test that fails either time is left out,
 so what is written passes. While exploring, Lune's `fs`, `process`, `net` and `stdio` are mocks:
@@ -297,7 +320,7 @@ with a message saying why. Run it again and it adds nothing.
 | `--member <name>`     | Only that function's tests.                                            |
 | `--static`            | Read the source only, run nothing: tests with a TODO for each exact value. |
 | `--dry-run`           | Print the file it would write; write nothing.                          |
-| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped, survivors }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why; `survivors` the mutants no test catches. |
+| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped, before, after, left, survivors }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why; `before` and `after` are `{ lines, linesTotal, branches, branchesTotal, killed, mutants }`; `left` is `{ line, member, condition, way, closest }` per branch arm no test takes (`{ line, member }` per function never called); `survivors` is `{ line, change, code }` per mutant no test catches. |
 
 ## In VS Code
 

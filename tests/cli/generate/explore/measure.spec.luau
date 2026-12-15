@@ -1,0 +1,103 @@
+--!strict
+-- What a module's specs reach and catch, and what is left for a test written by hand.
+local Playthrough = require("../../../../packages/runtime/src")
+local fs = require("@lune/fs")
+local instrument = require("../../../../packages/cli/src/coverage/instrument")
+local luau = require("@lune/luau")
+local measure = require("../../../../packages/cli/src/generate/explore/measure")
+local test, expect = Playthrough.test, Playthrough.expect
+
+local MODULE = "tests/cli/generate/explore/fixtures/Left.luau"
+local SPEC = "build/explore/Left.spec.luau"
+local RAW = fs.readFile(MODULE)
+local CONTEXT: any = {
+	file = MODULE,
+	alias = "Left",
+	specFile = SPEC,
+	runtime = "packages/runtime/src",
+	instrumented = instrument.safe(RAW, MODULE, luau.compile),
+}
+local SPECS = { { file = SPEC, path = { "build", "explore", "Left.spec" } } }
+local TEXT = [[
+local Playthrough = require("../../packages/runtime/src")
+local Left = require("../../tests/cli/generate/explore/fixtures/Left")
+return Playthrough.spec(function()
+	Playthrough.test("a short code is small", function()
+		Playthrough.expect(Left.check("a", 1)).toBe("asmall")
+	end)
+end)
+]]
+local ENTRIES: any = {
+	{ candidate = { target = "Left.check", args = { '"text"', "1" } }, observation = { hits = { [4] = 1 } } },
+	{ candidate = { target = "Left.check", args = { '""', "1" } }, observation = { hits = { [4] = 1 } } },
+	{ candidate = { target = "Left.unused", args = { "1" } }, observation = { hits = { [18] = 1 } } },
+}
+
+return Playthrough.spec(function()
+	test("with no spec, nothing is reached or caught, and nothing is said to be left", function()
+		expect(measure.module(CONTEXT, RAW, {}, nil, {})).toEqual({
+			score = { lines = 0, linesTotal = 12, branches = 0, branchesTotal = 9, killed = 0, mutants = 8 },
+			left = {},
+			survivors = {},
+		})
+	end)
+
+	test("counts what the spec reaches and the mutants it catches", function()
+		expect(measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES).score).toEqual({
+			lines = 8,
+			linesTotal = 12,
+			branches = 4,
+			branchesTotal = 9,
+			killed = 4,
+			mutants = 8,
+		})
+	end)
+
+	test("each arm left says the condition, the way it must go and the closest call, in the file's order", function()
+		local check = "Left.check"
+		local left: { any } = {
+			{
+				line = 4,
+				member = check,
+				condition = 'code == string.reverse("olleh")',
+				way = true,
+				closest = 'Left.check("", 1)',
+			},
+			{ line = 4, member = check, condition = "count > 10", way = true, closest = 'Left.check("", 1)' },
+			{ line = 10, member = "never" },
+			{ line = 13, member = check, condition = "count > 5", way = true },
+			{ line = 14, member = check, condition = 'code ~= ""', way = false },
+			{ line = 14, member = check, condition = 'code ~= "" and code', way = false },
+			{ line = 17, member = "Left.unused" },
+		}
+		expect(measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES).left).toEqual(left)
+	end)
+
+	test("a mutant that loops forever is stopped, and counts as caught", function()
+		local module = "tests/cli/generate/explore/fixtures/Spin.luau"
+		local raw = fs.readFile(module)
+		local context = table.clone(CONTEXT)
+		context.file, context.instrumented = module, instrument.safe(raw, module, luau.compile)
+		local text = string.gsub(
+			string.gsub(TEXT, "fixtures/Left", "fixtures/Spin"),
+			'Left%.check%("a", 1%)%)%.toBe%("asmall"%)',
+			"Left.count(3)).toBe(3)"
+		)
+		expect(measure.module(context, raw, SPECS, text, {}).score).toEqual({
+			lines = 7,
+			linesTotal = 7,
+			branches = 0,
+			branchesTotal = 0,
+			killed = 2,
+			mutants = 2,
+		})
+	end)
+
+	test("a mutant on a line the spec runs that no test catches is a survivor, with the line's code", function()
+		-- The `not` in never() and the `>` in unused() are in functions never called: left, not survivors.
+		expect(measure.module(CONTEXT, RAW, SPECS, TEXT, ENTRIES).survivors).toEqual({
+			{ line = 6, change = "> -> >=", code = "elseif count > 10 then" },
+			{ line = 13, change = "> -> >=", code = 'local size = if count > 5 then "big" else "small"' },
+		})
+	end)
+end)

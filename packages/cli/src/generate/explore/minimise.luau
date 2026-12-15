@@ -3,8 +3,7 @@
 -- every mutant they catch (EvoSuite's and Pynguin's minimisation). Each mutant (mutate's: `<`
 -- for `<=`, `-` for `+`, ...) on a line some call reached is run against the calls that reach
 -- that line; a call catches it when it then does other than it did (another value, error or
--- change), so its test would fail. The mutants no call catches are the survivors: code the tests
--- reach but no expectation checks.
+-- change), so its test would fail.
 
 local mutants = require("../../mutate/mutants")
 local sandbox = require("./sandbox")
@@ -17,8 +16,8 @@ minimise.MUTANTS = 60 -- mutants run at most, picked evenly through the file
 minimise.BUDGET = 15 -- seconds of running mutants at most
 local PER_MUTANT = 40 -- calls run against one mutant at most
 
--- The calls to write, in the order given, and the mutants none of the calls catches.
-function minimise.select(context: sandbox.Context, source: string, entries: { Entry }): ({ Entry }, { string })
+-- The calls to write, in the order given.
+function minimise.select(context: sandbox.Context, source: string, entries: { Entry }): { Entry }
 	local lines: { [number]: { number } } = {} -- line -> the entries that reach it
 	for index, entry in entries do
 		for key in entry.observation.hits do
@@ -42,7 +41,6 @@ function minimise.select(context: sandbox.Context, source: string, entries: { En
 			catches[index][`l{key}`] = true
 		end
 	end
-	local survivors = {}
 	local started = os.clock()
 	local position = 1
 	while position <= #reached and os.clock() - started < minimise.BUDGET do
@@ -64,16 +62,10 @@ function minimise.select(context: sandbox.Context, source: string, entries: { En
 		local mutated = table.clone(context)
 		mutated.instrumented = { source = mutant.source, lines = {}, functions = {}, branches = {} }
 		local run = sandbox.run(mutated, list)
-		local caught = false
 		for slot, index in picked do
 			if sandbox.outcome(run.observations[slot]) ~= sandbox.outcome(entries[index].observation) then
 				catches[index][`m{number}`] = true
-				caught = true
 			end
-		end
-		local text = `line {mutant.line}: {mutant.from} -> {mutant.to}`
-		if not caught and not table.find(survivors, text) then
-			table.insert(survivors, text)
 		end
 	end
 
@@ -115,7 +107,7 @@ function minimise.select(context: sandbox.Context, source: string, entries: { En
 			table.insert(out, entry)
 		end
 	end
-	return out, survivors
+	return out
 end
 
 return minimise

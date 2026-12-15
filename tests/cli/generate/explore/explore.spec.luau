@@ -17,6 +17,7 @@ local function plan(module: string, options: { [string]: any }?): explore.Plan
 		runtime = RUNTIME,
 		existing = given.existing,
 		member = given.member,
+		specs = given.specs,
 	})
 end
 
@@ -150,7 +151,7 @@ return Playthrough.spec(function()
 	end)
 
 	describe("the search", function()
-		local found = plan(`{FIXTURES}/Search.luau`)
+		local found = plan(`{FIXTURES}/Search.luau`, { specs = {} })
 
 		test("tries the numbers the source compares against, and keeps one that takes another branch", function()
 			expect(code(found, 'grade(50) returns "B"')).toContain('expect(Search.grade(50)).toBe("B")')
@@ -231,7 +232,14 @@ return Playthrough.spec(function()
 			-- total({ count = 1, price = 1 }) returns 1 either way when `*` becomes `/`; count 0 tells them apart.
 			expect(code(found, "total({ count = 0, price = 1 }) returns 0")).never.toBeNil()
 			expect(code(found, "total({ count = 1, price = 1 }) returns 1")).toBeNil()
-			expect(found.survivors).toEqual({ "line 69: * -> /" })
+			expect(found.survivors).toContainEqual({ line = 69, change = "* -> /", code = "return value * 1" })
+		end)
+
+		test("says what the specs reached and caught before the tests and after", function()
+			local before, after = found.before :: any, found.after :: any
+			expect({ before.lines, before.killed }).toEqual({ 0, 0 })
+			expect(after.lines).toBe(after.linesTotal)
+			expect(after.killed).toBeGreaterThan(0)
 		end)
 
 		test("changes each field of a wide record, and names a call by the branch it took", function()

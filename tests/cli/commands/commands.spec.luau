@@ -241,9 +241,12 @@ return Playthrough.spec(function()
 					.. "function Loop.same(value: number): number\n\treturn value * 1\nend\nreturn Loop\n"
 			)
 			code, out = playthrough("generate", `{machine.root}/src/Loop.luau`, "--config", config)
-			expect(out).toContain("finding: Loop.spin() never finished: playthrough: stopped, a loop ran too long")
+			expect(out).toContain(
+				"findings 1 (calls that crashed or never finished):\n  Loop.spin() never finished: playthrough: stopped, a loop ran too long"
+			)
 			expect(out).toContain("left out: Loop.here(): what it gives holds this machine's folders")
-			expect(out).toContain("no test catches: line 10: * -> /")
+			expect(out).toContain("lines 0% -> ")
+			expect(out).toContain("  line 10: * -> / in `return value * 1`")
 			code, out = playthrough("generate", `{machine.root}/src/Loop.luau`, "--config", config, "--json")
 			local report = serde.decode("json", out)
 			expect(#report.findings).toBe(1)

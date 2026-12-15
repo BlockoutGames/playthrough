@@ -6,12 +6,17 @@
 -- whose name it has already is left out.
 --
 -- --json prints { version, module, file, level, alias, exists, specs, written, tests: [{ name,
--- member, kind, code, snippet }], text, problem, findings, dropped, survivors }: `text` is the
--- whole file as it would be written, `specs` the spec files that require the module, `findings`
--- the calls that crashed or never finished, `dropped` the ones left out and why, `survivors` the
--- code changes (mutants) no test catches. --member keeps one function's tests.
+-- member, kind, code, snippet }], text, problem, findings, dropped, before, after, left,
+-- survivors }: `text` is the whole file as it would be written, `specs` the spec files that
+-- require the module, `findings` the calls that crashed or never finished, `dropped` the ones
+-- left out and why. At the unit level the module's unit specs run before and after (with the
+-- new tests): `before` and `after` are { lines, linesTotal, branches, branchesTotal, killed,
+-- mutants }, `left` what no test reaches after ({ line, member, condition, way, closest } per
+-- branch arm, { line, member } per function never called), `survivors` the code changes
+-- (mutants) no test catches ({ line, change, code }). --member keeps one function's tests.
 
 local fs = require("@lune/fs")
+local answer = require("../generate/answer")
 local args = require("../util/args")
 local common = require("../levels/common")
 local embedded = require("../embedded")
@@ -55,6 +60,16 @@ return {
 			plan = spec.plan(report, specFile, settings.runtime, existing, member) :: any
 		else
 			local tree, treeProblem = instances.fromProject(settings.project, settings.builder)
+			-- The unit specs that require the module run before and after, so what is left is left.
+			local measured = nil
+			if level == "unit" then
+				measured = {}
+				for _, each in common.specs(settings, common.UNIT) do
+					if table.find(report.specs, each.file) then
+						table.insert(measured, each)
+					end
+				end
+			end
 			plan = explore.plan(report, specFile, {
 				runtime = settings.runtime,
 				runtimeFiles = embedded.runtime,
@@ -62,6 +77,7 @@ return {
 				treeProblem = treeProblem,
 				existing = existing,
 				member = member,
+				specs = measured,
 			})
 		end
 		local tests, text, problem = plan.tests, plan.text, plan.problem
@@ -74,23 +90,27 @@ return {
 			fs.writeFile(specFile, text)
 			written = true
 		end
+		local result = {
+			version = 1,
+			module = file,
+			file = specFile,
+			level = level,
+			alias = plan.alias,
+			exists = exists,
+			specs = report.specs,
+			written = written,
+			tests = tests,
+			text = text,
+			problem = problem,
+			findings = plan.findings,
+			dropped = plan.dropped,
+			before = plan.before,
+			after = plan.after,
+			left = plan.left,
+			survivors = plan.survivors,
+		}
 		if parsed.flags.json then
-			print(json.encode({
-				version = 1,
-				module = file,
-				file = specFile,
-				level = level,
-				alias = plan.alias,
-				exists = exists,
-				specs = report.specs,
-				written = written,
-				tests = tests,
-				text = text,
-				problem = problem,
-				findings = plan.findings,
-				dropped = plan.dropped,
-				survivors = plan.survivors,
-			}))
+			print(json.encode(result))
 			return if problem then 1 else 0
 		end
 		if problem then
@@ -125,15 +145,11 @@ return {
 				)
 			end
 		end
-		for _, finding in findings do
-			print(`  finding: {finding}`)
-		end
 		for _, dropped in leftOut do
 			print(`  left out: {dropped}`)
 		end
-		local survivors: { string } = plan.survivors or {}
-		for _, survivor in survivors do
-			print(`  no test catches: {survivor}`)
+		for _, line in answer.lines(result, math.huge) do
+			print(line)
 		end
 		return 0
 	end,
