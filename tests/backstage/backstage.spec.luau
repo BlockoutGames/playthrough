@@ -548,6 +548,17 @@ return Playthrough.spec(function()
 			local defaults = { [G.Enum.EasingStyle.Quad] = "tween", [G.Enum.RaycastFilterType.Exclude] = "ray" }
 			expect(defaults[G.TweenInfo.new().EasingStyle]).toBe("tween")
 			expect(defaults[G.RaycastParams.new().FilterType]).toBe("ray")
+			expect(defaults[G.OverlapParams.new().FilterType]).toBe("ray")
+		end)
+
+		test("AddToFilter takes one of the stage's instances, or a list of them", function()
+			local stage = fixture()
+			local params = stage:require(GLOBALS).OverlapParams.new()
+			local part, other = stage.Instance.new("Part"), stage.Instance.new("Part")
+			params:AddToFilter(part)
+			params:AddToFilter({ other })
+			expect(params.FilterDescendantsInstances).toEqual({ part, other })
+			expect(stage:require(GLOBALS).typeof(params)).toBe("OverlapParams")
 		end)
 
 		test("a stub's answer holds the stage's EnumItems, however deep", function()

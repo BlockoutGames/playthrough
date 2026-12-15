@@ -39,12 +39,23 @@ return Playthrough.spec(function()
 		expect(datatypes.typeof(setmetatable({}, Connection))).toBeNil()
 	end)
 
-	test("RaycastParams and DockWidgetPluginGuiInfo have Roblox's defaults, and their typeof", function()
+	test("RaycastParams, OverlapParams and DockWidgetPluginGuiInfo have Roblox's defaults, and their typeof", function()
 		local params = datatypes.globals.RaycastParams.new()
 		expect(params.FilterType).toBe(Enum.RaycastFilterType.Exclude)
 		expect(params.FilterDescendantsInstances).toEqual({})
 		expect(params.CollisionGroup).toBe("Default")
 		expect(datatypes.typeof(params)).toBe("RaycastParams")
+		expect({ params.IgnoreWater, params.Margin, params.SizeGradient } :: { any }).toEqual(
+			{ false, 0, 0 } :: { any }
+		)
+		local folder = Instance.new("Folder")
+		params.IncludeInstances = { folder }
+		expect(params.IncludeInstances).toEqual({ folder })
+		expect(tostring(params)).toBe("RaycastParams")
+		expect(function()
+			(params :: any).MaxParts = 1
+		end).toThrow("MaxParts is not a valid member of RaycastParams")
+		expect(datatypes.typeof(datatypes.globals.OverlapParams.new())).toBe("OverlapParams")
 		local Info = datatypes.globals.DockWidgetPluginGuiInfo
 		local info = Info.new()
 		expect(info.InitialDockState).toBe(Enum.InitialDockState.Right)

@@ -1,7 +1,7 @@
 --!strict
 -- Roblox's datatypes for the modules unit specs load in Lune: Lune's own (@lune/roblox), so
 -- Vector3, Vector2, CFrame, Color3, UDim, UDim2, Enum, Instance.new and the rest behave and print
--- as Roblox's do (`typeof` already knows them), and TweenInfo, RaycastParams and
+-- as Roblox's do (`typeof` already knows them), and TweenInfo, RaycastParams, OverlapParams and
 -- DockWidgetPluginGuiInfo, which Lune lacks.
 -- Each EnumItem is one value, as on Roblox, so code can key a table by one (Lune makes a new
 -- EnumItem each time one is read). In a stage each is a stand-in whose EnumType is the stage's
@@ -38,12 +38,51 @@ local CFrame = setmetatable({
 -- Roblox's TweenInfo, which Lune lacks: its fields, frozen, with Roblox's defaults. Its metatable
 -- names the type, so a second loaded copy of this module knows it too (Playthrough's own specs).
 local TWEEN_INFO = table.freeze({ __type = "TweenInfo" })
-local raycastParams: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local dockInfos: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
--- TweenInfo, RaycastParams and DockWidgetPluginGuiInfo, their default EnumItems through `item`
--- (a stage's stand-ins, or Lune's own outside stages).
-local function madeDatatypes(item: (any) -> any): (any, any, any)
+-- The filter lists a query's params take, which start nil.
+local LISTS = { ExcludeInstances = true, IncludeInstances = true }
+
+-- A new RaycastParams or OverlapParams (`kind`) with `defaults`, as Roblox's: an unknown member
+-- refused, and each instance list copied going in and coming out, so code adds to
+-- FilterDescendantsInstances with AddToFilter. Its metatable names the type, as TweenInfo's does.
+local function queryParams(kind: string, defaults: { [string]: any }): any
+	local values = table.clone(defaults)
+	local function known(key: string)
+		if defaults[key] == nil and not LISTS[key] then
+			error(`{key} is not a valid member of {kind}`, 3)
+		end
+	end
+	local function copy(list: any): any
+		return if type(list) == "table" then table.clone(list) else list
+	end
+	local function addToFilter(_: any, instances: any)
+		-- An array, or one instance (a stage's is a table whose metatable is locked).
+		local added = if type(instances) == "table" and getmetatable(instances) == nil then instances else { instances }
+		table.move(added, 1, #added, #values.FilterDescendantsInstances + 1, values.FilterDescendantsInstances)
+	end
+	return setmetatable({}, {
+		__type = kind,
+		__index = function(_, key: string): any
+			if key == "AddToFilter" then
+				return addToFilter
+			end
+			known(key)
+			return copy(values[key])
+		end,
+		__newindex = function(_, key: string, value: any)
+			known(key)
+			values[key] = copy(value)
+		end,
+		__tostring = function(): string
+			return kind
+		end,
+	})
+end
+
+-- TweenInfo, RaycastParams, OverlapParams and DockWidgetPluginGuiInfo, their default EnumItems
+-- through `item` (a stage's stand-ins, or Lune's own outside stages).
+local function madeDatatypes(item: (any) -> any): (any, any, any, any)
 	local TweenInfo = table.freeze({
 		new = function(
 			time: number?,
@@ -64,20 +103,32 @@ local function madeDatatypes(item: (any) -> any): (any, any, any)
 		end,
 	})
 
-	-- Roblox's RaycastParams, which Lune lacks: its fields with Roblox's defaults, for code that
-	-- builds one for a Raycast (which a spec stubs: unit specs have no physics).
+	-- Roblox's RaycastParams and OverlapParams, with Roblox's defaults, for code that builds one
+	-- for a query (which a spec stubs: unit specs have no physics).
+	local function filterDefaults(): { [string]: any }
+		return {
+			FilterDescendantsInstances = {},
+			FilterType = item(roblox.Enum.RaycastFilterType.Exclude),
+			CollisionGroup = "Default",
+			RespectCanCollide = false,
+			BruteForceAllSlow = false,
+		}
+	end
 	local RaycastParams = table.freeze({
 		new = function(): any
-			local params = {
-				FilterDescendantsInstances = {},
-				FilterType = item(roblox.Enum.RaycastFilterType.Exclude),
-				IgnoreWater = false,
-				CollisionGroup = "Default",
-				RespectCanCollide = false,
-				BruteForceAllSlow = false,
-			}
-			raycastParams[params] = true
-			return params
+			local defaults = filterDefaults()
+			defaults.IgnoreWater = false
+			defaults.Margin = 0
+			defaults.SizeGradient = 0
+			return queryParams("RaycastParams", defaults)
+		end,
+	})
+	local OverlapParams = table.freeze({
+		new = function(): any
+			local defaults = filterDefaults()
+			defaults.MaxParts = 0 -- no limit
+			defaults.Tolerance = 0
+			return queryParams("OverlapParams", defaults)
 		end,
 	})
 
@@ -106,7 +157,7 @@ local function madeDatatypes(item: (any) -> any): (any, any, any)
 			return info
 		end,
 	})
-	return TweenInfo, RaycastParams, DockWidgetPluginGuiInfo
+	return TweenInfo, RaycastParams, OverlapParams, DockWidgetPluginGuiInfo
 end
 
 -- The one EnumItem equal to `item`. In a copy of this module a unit run loaded (a spec's stage),
@@ -143,9 +194,11 @@ end
 -- The datatype name of a value Lune's typeof does not know ("TweenInfo"), or nil.
 function engine.typeof(value: any): string?
 	local named = marked(value, "__type")
-	return if named == "TweenInfo" or named == "EnumItem"
+	return if named == "TweenInfo"
+			or named == "EnumItem"
+			or named == "RaycastParams"
+			or named == "OverlapParams"
 		then named
-		elseif raycastParams[value] then "RaycastParams"
 		elseif dockInfos[value] then "DockWidgetPluginGuiInfo"
 		else enums[value]
 end
@@ -267,7 +320,7 @@ for name, value in roblox do
 	end
 end
 engine.globals.CFrame = CFrame
-engine.globals.TweenInfo, engine.globals.RaycastParams, engine.globals.DockWidgetPluginGuiInfo = madeDatatypes(
+engine.globals.TweenInfo, engine.globals.RaycastParams, engine.globals.OverlapParams, engine.globals.DockWidgetPluginGuiInfo = madeDatatypes(
 	function(item: any): any
 		return item
 	end
@@ -295,7 +348,7 @@ for name, value in engine.globals do
 		})
 		else value
 end
-engine.stageGlobals.TweenInfo, engine.stageGlobals.RaycastParams, engine.stageGlobals.DockWidgetPluginGuiInfo =
+engine.stageGlobals.TweenInfo, engine.stageGlobals.RaycastParams, engine.stageGlobals.OverlapParams, engine.stageGlobals.DockWidgetPluginGuiInfo =
 	madeDatatypes(engine.standIn)
 engine.stageGlobals.Enum = stageEnum
 
