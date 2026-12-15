@@ -29,4 +29,37 @@ return Playthrough.spec(function()
 		expect(engine.typeof(info)).toBe("TweenInfo")
 		expect(engine.typeof({ Time = 1 })).toBeNil()
 	end)
+
+	test("RaycastParams and DockWidgetPluginGuiInfo have Roblox's defaults, and their typeof", function()
+		local params = engine.globals.RaycastParams.new()
+		expect(params.FilterType).toBe(Enum.RaycastFilterType.Exclude)
+		expect(params.FilterDescendantsInstances).toEqual({})
+		expect(params.CollisionGroup).toBe("Default")
+		expect(engine.typeof(params)).toBe("RaycastParams")
+		local Info = engine.globals.DockWidgetPluginGuiInfo
+		local info = Info.new()
+		expect(info.InitialDockState).toBe(Enum.InitialDockState.Right)
+		expect(info.InitialEnabled).toBe(false)
+		expect(info.MinWidth).toBe(0)
+		expect(engine.typeof(info)).toBe("DockWidgetPluginGuiInfo")
+		local float = Info.new(Enum.InitialDockState.Float, true, true, 300, 200, 150, 100)
+		expect({ float.FloatingXSize, float.FloatingYSize, float.MinWidth, float.MinHeight }).toEqual({
+			300,
+			200,
+			150,
+			100,
+		})
+		expect(float.InitialEnabledShouldOverrideRestore).toBe(true)
+		expect(function()
+			(float :: any).MinWidth = 1
+		end).toThrow()
+	end)
+
+	test("Enum hands out one item for each name, in its lists too", function()
+		local Enums = engine.globals.Enum
+		expect(Enums.Material).toBe(Enums.Material)
+		expect(tostring(Enums.Material)).toBe(tostring(Enum.Material))
+		expect(Enums.Material.Plastic).toBe(Enum.Material.Plastic)
+		expect(table.find(Enums.Material:GetEnumItems(), Enum.Material.Plastic)).never.toBeNil()
+	end)
 end)

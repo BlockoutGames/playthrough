@@ -20,6 +20,23 @@ local FILES: { [string]: string } = {
 		.. 'return P.spec(function() P.test("has a world", function() P.expect(P.world().game.ClassName).toBe("DataModel") end) end)',
 }
 
+FILES["Greet.luau"] = 'return { hello = function(name) return "hi " .. name end }'
+FILES["Name.luau"] = 'return "Bob"'
+FILES["Reads.luau"] = "return function() return Answer end"
+FILES["Mocks.spec.luau"] = HEAD
+	.. table.concat({
+		"return P.spec(function()",
+		'\tP.test("mocks and stubs", function()',
+		'\t\tlocal greet = P.mock("build/run-fixture/Greet.luau")',
+		'\t\tP.mock("build/run-fixture/Name.luau", "Ann")',
+		'\t\tP.stubGlobal("Answer", 42)',
+		'\t\tP.expect(require("./Reads")()).toBe(42)',
+		'\t\tP.expect(require("./Name")).toBe("Ann")',
+		'\t\tP.expect(greet.hello("x")).toBeNil()',
+		"\tend)",
+		"end)",
+	}, "\n")
+
 local function make()
 	if fs.isDir(ROOT) then
 		fs.removeDir(ROOT)
@@ -76,5 +93,11 @@ return Playthrough.spec(function()
 		local results = run({ "Slow.spec.luau", "World.spec.luau" })
 		expect(results[1].tests[1].status).toBe("failed")
 		expect(results[2].tests[1].status).toBe("passed")
+	end)
+
+	test("gives specs Playthrough.mock and stubGlobal over the run's own modules", function()
+		local results = run({ "Mocks.spec.luau" })
+		expect(results[1].tests[1].error).toBeNil()
+		expect(results[1].tests[1].status).toBe("passed")
 	end)
 end)
