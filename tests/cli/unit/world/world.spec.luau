@@ -3,6 +3,7 @@
 -- (fixtures/world), mocks, stubs, fired events, engine-owned values, callbacks, the clock and
 -- the counts world:stats gives.
 local Mock = require("../../../../packages/runtime/src/Shared/Doubles/Mock")
+local Timers = require("../../../../packages/runtime/src/Shared/Doubles/Timers")
 local Playthrough = require("../../../../packages/runtime/src")
 local instances = require("../../../../packages/cli/src/unit/instances")
 local world = require("../../../../packages/cli/src/unit/world")
@@ -65,13 +66,13 @@ return Playthrough.spec(function()
 			end)
 			freed[w] = true
 		end
-		for _ = 1, 50 do
+		-- Garbage by the megabyte until the collector runs: a fixed amount is not always a cycle
+		-- when an earlier spec left a large heap.
+		for _ = 1, 2000 do
 			if next(freed) == nil then
 				break
 			end
-			for _ = 1, 2000 do
-				local _garbage = table.create(64)
-			end
+			local _garbage = buffer.create(1048576)
 		end
 		expect(next(freed)).toBeNil()
 	end)
@@ -270,6 +271,20 @@ return Playthrough.spec(function()
 	end)
 
 	describe("advance", function()
+		test("fake timers count, run and advance the world's own timers", function()
+			Timers.useFake()
+			local tree = assert(instances.fromProject("fixtures/world/default.project.json", "rojo"))
+			local w = world.new({ runtime = "packages/runtime/src", tree = tree }, nil, Mock, Timers)
+			local Waits = w:require("tests/runtime/Shared/Doubles/Waits.luau")
+			Waits.start("shop")
+			expect(Timers.pending()).toBe(2)
+			Timers.advance(2)
+			expect(Waits.log).toEqual({ "shop delay" })
+			Timers.runAll()
+			expect(Waits.log).toEqual({ "shop delay", "shop wait" })
+			Timers.useReal()
+		end)
+
 		test("runs 60 Hz frames, then the delays due, and moves every clock", function()
 			local w = fixture()
 			local Lamp = w:require(LAMP)
