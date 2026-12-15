@@ -14,6 +14,9 @@ export interface Entry {
 	kind: Kind;
 }
 
+// One tag per level, so the Testing view's filter can show one: @playthrough:unit.
+const TAGS = { unit: new vscode.TestTag("unit"), integration: new vscode.TestTag("integration"), e2e: new vscode.TestTag("e2e") };
+
 export class Tests implements vscode.Disposable {
 	readonly controller = vscode.tests.createTestController("playthrough", "Playthrough");
 	private entries = new Map<string, Entry>();
@@ -50,6 +53,7 @@ export class Tests implements vscode.Disposable {
 				if (node.line) item.range = new vscode.Range(node.line - 1, 0, node.line - 1, 0);
 				if (node.error) item.error = node.error;
 				if (node.skip) item.description = "skipped";
+				item.tags = [TAGS[kind]];
 				item.children.replace(node.children.map((child) => toItem(child, kind)));
 				next.set(node.id, { item, node, kind });
 				return item;

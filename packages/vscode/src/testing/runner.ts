@@ -125,7 +125,10 @@ export class Runner {
 			// Tests outside the request ran only because they share its file.
 			const item = leaves.get(outcome.id);
 			if (!item) continue;
-			if (outcome.status === "passed") run.passed(item, outcome.duration);
+			if (outcome.status === "passed") {
+				run.passed(item, outcome.duration);
+				if (outcome.flaky) run.appendOutput(`Flaky: "${item.label}" passed only after a retry.\r\n`, undefined, item);
+			}
 			else if (outcome.status === "skipped") run.skipped(item);
 			else {
 				const message = new vscode.TestMessage(outcome.error ?? "failed");
