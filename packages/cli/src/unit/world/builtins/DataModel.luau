@@ -1,5 +1,6 @@
 --!strict
--- The game itself in a world. Keeps: IsLoaded (a world's game is loaded from the start);
+-- The game itself in a world. Keeps: IsLoaded (a client's game is loaded from the start; a
+-- server's says false, as a running Studio server does);
 -- Workspace:GetServerTimeNow, the cloud's clock as Unix time, which every world of a cloud shares;
 -- BindToClose, whose functions world:close runs, each in its own thread, after every player has
 -- left, moving the clock on until they return or 30 seconds pass, as Roblox waits for them. Does
@@ -16,7 +17,7 @@ return function(engine: Engine.Engine)
 	})
 	engine.builtin("DataModel", {
 		IsLoaded = function(): boolean
-			return true
+			return engine.side == "client"
 		end,
 		BindToClose = function(_, callback: () -> ())
 			assert(engine.side == "server", "BindToClose can only be called on the server")

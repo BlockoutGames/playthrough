@@ -29,7 +29,7 @@ expect(player:GetAttribute("Coins")).toBe(90)
   the Enum item; a part's `Position` moves its `CFrame`; a reference (`Adornee`) goes back to
   `nil`; each EnumItem is one value, so a table keyed by one finds it; `GetDescendants` is in
   tree order; a label's `ContentText` is its `Text` as a player reads it (rich text tags out); a
-  ModuleScript the code made at run time runs its `Source` when required; the game `IsLoaded`, and
+  ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does), and
   `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` has Roblox's
   defaults (unit specs have no physics: stub the `Raycast`). `settings()` is Studio's
   GlobalSettings, with its `Network` settings.
