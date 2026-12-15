@@ -18,7 +18,28 @@ local MAIN = `{ROOT}/packages/cli/src/main.luau`
 local DEMO = "build/mcpsize"
 
 -- Characters an answer may take; the tools list is what every session reads before any call.
-local BUDGET: { [string]: number } = {}
+-- About 15% over what they took when last cut.
+local BUDGET: { [string]: number } = {
+	["tools/list"] = 9500,
+	["demo list_tests"] = 1300,
+	['demo list_tests {"files":["tests/unit"]}'] = 1200,
+	['demo run_tests {"level":"unit"}'] = 1400,
+	["demo last_results"] = 1350,
+	['demo get_failure {"file":"Shop","test":"unknown item"}'] = 450,
+	['demo get_failure {"file":"Shop","test":"potions"}'] = 600,
+	['demo read_log {"path":".playthrough/mcp/run_tests.log"}'] = 1650,
+	['demo rerun_failed {"level":"unit"}'] = 1400,
+	["demo flaky_tests"] = 300,
+	["demo survey_game"] = 700,
+	["demo e2e_targets"] = 1800,
+	['demo generate_survey_specs {"dryRun":true}'] = 480,
+	["demo get_config"] = 1100,
+	["demo doctor"] = 380,
+	["repo list_tests"] = 4300,
+	['repo run_tests {"files":["tests/cli/util"],"level":"unit"}'] = 800,
+	["repo get_config"] = 1100,
+	["repo doctor"] = 420,
+}
 local SHOW = table.find(process.args, "--show") ~= nil
 
 local SHOP = [[
