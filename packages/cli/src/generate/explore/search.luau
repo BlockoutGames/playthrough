@@ -16,10 +16,13 @@ export type Constants = {
 	numbers: { number },
 	strings: { string },
 	exact: { [number]: boolean }, -- the numbers the source itself holds, without their neighbours
+	sizes: { number }?, -- the lengths the source compares with `#`: `#list > 5`, `#name <= MAX`
 }
 
 local MAX_NUMBERS, MAX_STRINGS, MAX_ALIASES = 16, 16, 10
 local MAX_KEYS, MAX_BORROWED = 6, 8 -- keys of one required table, strings from required modules
+local MAX_SIZES, LONGEST = 4, 200 -- lengths compared with `#`, and the longest of them tried
+local COMPARISONS = { ["<"] = true, ["<="] = true, [">"] = true, [">="] = true, ["=="] = true, ["~="] = true }
 local CHARACTERS = { " ", "\n", "1", '"', "'", ",", ".", "-", "(", "[", "{", "/", "\\" }
 local PATTERNS = { match = true, find = true, gsub = true, gmatch = true }
 local SINGLES = { "a", "1", " ", ".", "A", "_", "-", ":", "/", "\n", "!" } -- tried for a class or set
@@ -185,9 +188,9 @@ end
 
 -- The numbers (each, and one either side), short strings and table field names the module's
 -- source holds, and strings its patterns do and do not match (those first, after `borrowed`: the
--- values it reads from the modules it requires).
+-- values it reads from the modules it requires), and the lengths it compares with `#`.
 function search.constants(source: string, borrowed: { any }?): Constants
-	local numbers, strings, exact = {}, {}, {}
+	local numbers, strings, exact, sizes = {}, {}, {}, {}
 	local seenNumbers, seenStrings = {}, {}
 	local matched, calls = {}, {} -- calls: for each open bracket, the name it follows (`match`)
 	local function addNumber(value: number)
@@ -208,8 +211,40 @@ function search.constants(source: string, borrowed: { any }?): Constants
 		end
 	end
 	local tokens = lexer.tokenize(source)
+	local named = {} -- `MAX = 50` and `Module.MAX = 50`: the number a name holds
+	for index, token in tokens do
+		local value = tokens[index + 2]
+		if token.kind == "name" and tokens[index + 1].value == "=" and value and value.kind == "number" then
+			named[token.value] = tonumber(value.value)
+		end
+	end
+	local function size(token: lexer.Token?)
+		local value = if not token
+			then nil
+			elseif token.kind == "number" then tonumber(token.value)
+			else named[token.value]
+		if value and value >= 0 and value <= LONGEST and #sizes < MAX_SIZES and not table.find(sizes, value) then
+			table.insert(sizes, value)
+		end
+	end
 	for index, token in tokens do
 		local before, after = tokens[index - 1], tokens[index + 1]
+		if token.value == "#" then
+			-- `#self.items >= MAX`: past the operand to the comparison, then to the end of the other side.
+			local at = index + 1
+			while tokens[at + 1] and (tokens[at].kind == "name" or tokens[at].value == ".") do
+				at += 1
+			end
+			if COMPARISONS[tokens[at].value] then
+				at += 1
+				while tokens[at + 2] and tokens[at + 1].value == "." and tokens[at + 2].kind == "name" do
+					at += 2
+				end
+				size(tokens[at])
+			end
+		elseif COMPARISONS[token.value] and after.value == "#" then
+			size(before) -- `MAX < #list`
+		end
 		if token.value == "(" then
 			table.insert(calls, if before then before.value else "")
 		elseif token.value == ")" then
@@ -276,13 +311,14 @@ function search.constants(source: string, borrowed: { any }?): Constants
 		numbers = { table.unpack(numbers, 1, math.min(#numbers, MAX_NUMBERS)) },
 		strings = { table.unpack(strings, 1, math.min(#strings, MAX_STRINGS)) },
 		exact = exact,
+		sizes = sizes,
 	}
 end
 
 -- A value of the argument's code, when it is plain data (numbers, strings, tables of them).
 function search.value(code: string): (boolean, any)
 	local ran, value = pcall(function()
-		return luau.load(`return {code}`, { environment = { string = string, math = math } })()
+		return luau.load(`return {code}`, { environment = { string = string, math = math, table = table } })()
 	end)
 	if not ran or not literal.plain(value) then
 		return false, nil
@@ -305,7 +341,7 @@ end
 -- Each value one change away from `value`, without duplicates, and none over four tables deep
 -- (changes of changes would nest further each round).
 function search.variants(value: any, constants: Constants, depth: number?): { any }
-	local out, seen = {}, {}
+	local out, seen = {}, { [literal.write(value) or ""] = true }
 	local function add(candidate: any)
 		local text = literal.write(candidate)
 		if text and not seen[text] and candidate ~= value and deepest(candidate) <= 4 then
@@ -315,6 +351,14 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 	end
 	local level = depth or 0
 	local kind = type(value)
+	local lengths = {} -- each length the source compares with `#`, and one either side
+	for _, each in constants.sizes or ({} :: { number }) do
+		for _, length in { each - 1, each, each + 1 } do
+			if length >= 0 and not table.find(lengths, length) then
+				table.insert(lengths, length)
+			end
+		end
+	end
 	if kind == "number" then
 		for _, each in { 0, value + 1, value - 1, -value, value * 2 } do
 			add(each)
@@ -324,6 +368,9 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 		end
 	elseif kind == "string" then
 		add("")
+		for _, length in lengths do
+			add(string.rep(string.sub(value, 1, 1) ~= "" and string.sub(value, 1, 1) or "a", length))
+		end
 		for _, each in constants.strings do
 			add(each)
 		end
@@ -360,6 +407,11 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 			local longer = table.clone(value)
 			table.insert(longer, value[1])
 			add(longer)
+		end
+		if #value > 0 or next(value) == nil then
+			for _, length in lengths do
+				add(table.create(length, if value[1] == nil then 1 else value[1]))
+			end
 		end
 		local keys = {}
 		for key in value do

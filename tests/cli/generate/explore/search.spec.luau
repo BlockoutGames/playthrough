@@ -47,7 +47,7 @@ return Playthrough.spec(function()
 			.. 'local Missing = require("./Missing")\nlocal Aliased = require("@src/Limits")\n'
 			.. "return Limits.capacity + Limits.items[id] + Limits.sizes.small + Limits.other + Limits.greeting"
 			.. " + Missing.capacity + Aliased.capacity"
-		expect(search.borrowed(source, `{FIXTURES}/Search.luau`)).toEqual({
+		expect(search.borrowed(source, `{FIXTURES}/Guess.luau`)).toEqual({
 			"sword" :: any,
 			"shield",
 			64,
@@ -57,7 +57,7 @@ return Playthrough.spec(function()
 		})
 		-- From an init file, `./` is beside its folder and `@self/` inside it.
 		local found = search.borrowed(source, `{FIXTURES}/Folder/init.luau`)
-		expect(found).toEqual(search.borrowed(source, `{FIXTURES}/Search.luau`))
+		expect(found).toEqual(search.borrowed(source, `{FIXTURES}/Guess.luau`))
 		expect(search.borrowed(string.gsub(source, "%./Limits", "@self/Limits"), `{FIXTURES}/init.luau`)).toEqual(found)
 	end)
 
@@ -102,6 +102,30 @@ return Playthrough.spec(function()
 
 	test("aliases try ten at most", function()
 		expect(#search.aliases({ 1, 2, 3, 4, 5 }, 5)).toBe(10)
+	end)
+
+	test("constants hold the lengths the source compares with #, from a number or a name holding one", function()
+		local found = search.constants(
+			"local MAX = 50\nlocal M = {}\nM.LIMIT = 3\n"
+				.. "if #self.items >= MAX or 2 < #list or #t.x > M.LIMIT or #a == 0 or #b > n or #c then end\n"
+				.. "if #d > 500 or #e > 4 or #f > 5 then end"
+		)
+		expect(found.sizes).toEqual({ 50, 2, 3, 0 })
+	end)
+
+	test("a table or a string becomes as long as each length the source compares with, and one either side", function()
+		local sized: search.Constants = { numbers = {}, strings = {}, exact = {}, sizes = { 0, 2 } }
+		expect(search.variants({}, sized)).toEqual({
+			{ 1 } :: any,
+			{ "text" },
+			{ text = 1 },
+			{ 1, 1 },
+			{ 1, 1, 1 },
+		})
+		expect(search.variants({ "x" }, sized)).toContainEqual({ "x", "x", "x" })
+		expect(search.variants({ name = "x" }, sized)).never.toContainEqual({ 1, 1 })
+		expect(search.variants("ab", sized)).toContainEqual("aaa")
+		expect(search.variants("", sized)).toContainEqual("aa")
 	end)
 
 	test("value reads an argument's code when it is plain data", function()

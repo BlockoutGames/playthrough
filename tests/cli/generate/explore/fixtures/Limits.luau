@@ -1,5 +1,5 @@
 --!strict
--- The settings tests/cli/generate/explore/fixtures/Search.luau reads: a number, keys and text the
+-- The settings tests/cli/generate/explore/fixtures/Guess.luau reads: a number, keys and text the
 -- generator takes from here, past a type, a call and a field that is no literal.
 local items: { [string]: { price: number } } = {
 	sword = { price = 10 },

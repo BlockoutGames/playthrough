@@ -45,6 +45,15 @@ return Playthrough.spec(function()
 		expect(literal.write(plain)).toBe(literal.string(plain))
 	end)
 
+	test("a long list of one value is written as table.create", function()
+		expect(literal.write(table.create(20, "a"))).toBe('table.create(20, "a")')
+		expect(literal.write(table.create(19, 1))).toBe(`\{ {string.rep("1, ", 18)}1 }`)
+		local mixed = table.create(20, 1)
+		mixed[20] = 2
+		expect(literal.write(mixed)).never.toContain("table.create")
+		expect(literal.write(table.create(20, {}))).never.toContain("table.create")
+	end)
+
 	test("tables are sorted, inline when they fit, one field a line when not", function()
 		expect(literal.write({ 3, 1, 2 })).toBe("{ 3, 1, 2 }")
 		local mixed: { [any]: any } = { b = 1, a = true, ["two words"] = "x" }

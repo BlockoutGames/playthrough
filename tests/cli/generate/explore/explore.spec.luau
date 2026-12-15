@@ -159,15 +159,19 @@ return Playthrough.spec(function()
 			expect(code(found, 'grade(51) returns "B"')).toBeNil() -- the same branch as grade(50)
 		end)
 
-		test("tries a field equal to another argument, and a string the module's pattern matches", function()
-			expect(code(found, 'owner({ from = 1 }, 1) returns "mine"')).never.toBeNil()
-			expect(code(found, 'year("1111-11") returns 1111')).never.toBeNil()
-		end)
-
-		test("tries the numbers and keys the module reads from a module it requires", function()
-			expect(code(found, "fits(64) returns true")).never.toBeNil()
-			expect(code(found, 'price("sword") returns 10')).never.toBeNil()
-		end)
+		test(
+			"tries what no one change finds: a field equal to another argument, a string the pattern matches, the settings it requires and a length it compares",
+			function()
+				local guessed = plan(`{FIXTURES}/Guess.luau`)
+				expect(code(guessed, 'owner({ from = 1 }, 1) returns "mine"')).never.toBeNil()
+				expect(code(guessed, 'year("1111-11") returns 1111')).never.toBeNil()
+				expect(code(guessed, "fits(64) returns true")).never.toBeNil()
+				expect(code(guessed, 'price("sword") returns 10')).never.toBeNil()
+				expect(code(guessed, 'seat returns "full"')).toContain(
+					'Guess.seat({ "text", "text", "text", "text", "text" })'
+				)
+			end
+		)
 
 		test("learns an argument of no type from what the code does with it", function()
 			expect(code(found, "total({ count = 0, price = 1 }) returns 0")).toContain(
@@ -242,7 +246,7 @@ return Playthrough.spec(function()
 			-- total({ count = 1, price = 1 }) returns 1 either way when `*` becomes `/`; count 0 tells them apart.
 			expect(code(found, "total({ count = 0, price = 1 }) returns 0")).never.toBeNil()
 			expect(code(found, "total({ count = 1, price = 1 }) returns 1")).toBeNil()
-			expect(found.survivors).toContainEqual({ line = 84, change = "* -> /", code = "return value * 1" })
+			expect(found.survivors).toContainEqual({ line = 69, change = "* -> /", code = "return value * 1" })
 		end)
 
 		test("says what the specs reached and caught before the tests and after", function()

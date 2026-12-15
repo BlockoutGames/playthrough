@@ -120,7 +120,9 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   (a space, a newline, a digit, a quote, ...); a table loses its last element, repeats its
   first, drops a field or changes one (the fields take turns, down to tables three levels deep),
   and an empty one becomes a list or a map keyed by the source's words and table field names
-  (`{ tests = {} }`).
+  (`{ tests = {} }`). A list or a string also takes each length the source compares with `#`
+  (`#guests >= SEATS`, with `local SEATS = 5`) and one either side; a long list of one value is
+  written as `table.create(50, 1)`.
   Before those, each argument, or field of a table argument, is made equal to another of its
   type, so a check such as `trade.from == userId` takes both ways.
   The members take turns too, so one with many changes leaves room for the rest. A call at a
