@@ -26,6 +26,7 @@ rokit install        # Lune, Rojo, StyLua, Selene, luau-lsp and actionlint, pinn
 lune run check       # format, lint, strict types, unit specs: what CI runs
 lune run selftest    # builds the executable and runs fixtures/demo in Studio
 lune run plugincheck # runs three specs through the Studio plugin's modules and playthrough serve
+lune run genbench    # scores playthrough generate: pass rate, coverage, mutation score vs the specs
 ```
 
 `lune run bundle` builds `build/playthrough(.exe)` on its own, and
