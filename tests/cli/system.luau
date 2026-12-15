@@ -114,11 +114,9 @@ local function split(line: string): { string }
 	return out
 end
 
--- The files Rojo reads and writes: the machine's, so machine.chdir moves them too.
-local rojoDisk: any = fs
-
--- Builds a Rojo project's tree as Rojo does, for the node kinds Playthrough's projects use.
-local function build(projectFile: string): (any, any)
+-- Builds a Rojo project's tree as Rojo does, for the node kinds Playthrough's projects use. It reads
+-- the machine's disk, so machine.chdir moves the files too.
+local function build(rojoDisk: any, projectFile: string): (any, any)
 	local project = serde.decode("json", rojoDisk.readFile(projectFile))
 	local folder = string.match(projectFile, "^(.*)[/\\][^/\\]+$") or "."
 	local function script(file: string): string
@@ -194,7 +192,7 @@ local function build(projectFile: string): (any, any)
 	return visit(project.name, project.tree, nil)
 end
 
-local function rojo(arguments: { string }): Result
+local function rojo(rojoDisk: any, arguments: { string }): Result
 	if arguments[1] == "--version" then
 		return result(true, "Rojo 7.4.4\n")
 	end
@@ -202,7 +200,7 @@ local function rojo(arguments: { string }): Result
 	if not rojoDisk.isFile(projectFile) then
 		return result(false, "", `[ERROR rojo] Failed to load project {projectFile}\n`)
 	end
-	local instance, node = build(projectFile)
+	local instance, node = build(rojoDisk, projectFile)
 	if command == "sourcemap" then
 		rojoDisk.writeFile(output, serde.encode("json", node))
 	elseif string.match(output, "%.rbxl$") then
@@ -234,7 +232,6 @@ function system.install(name: string): any
 	local process = Playthrough.mock("@lune/process")
 	local net = Playthrough.mock("@lune/net")
 	local disk = Playthrough.spy("@lune/fs")
-	rojoDisk = disk
 	local stdio = Playthrough.spy("@lune/stdio")
 	local task = Playthrough.spy("@lune/task")
 	local printed: { string } = {}
@@ -542,7 +539,9 @@ function system.install(name: string): any
 		end
 	end
 
-	machine.programs.rojo = rojo
+	machine.programs.rojo = function(arguments: { string }): Result
+		return rojo(disk, arguments)
+	end
 	machine.programs.powershell = function(arguments: { string }): Result
 		local command = arguments[#arguments]
 		local needle = string.match(command, "%-like '%*(.-)%*'")
