@@ -127,8 +127,8 @@ In a `.luau` file, type a prefix and press Tab:
 | `when`       | `Playthrough.when(fn, …).returns(…)`, with a choice of `returns`, `returnsOnce`, `errors`, `calls`. |
 | `strict`     | A strict mock of a module.                       |
 | `stubGlobal` | `print` (or another global) stubbed with a `jest.fn()`. |
-| `world`      | A [world](../guide/world.md) and a module required in it. |
-| `advance`    | `world:advance(…)`.                              |
+| `backstage`  | A [stage](../guide/backstage.md) and a module required in it. |
+| `advance`    | `stage:advance(…)`.                              |
 
 ## Settings
 

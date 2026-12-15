@@ -24,13 +24,13 @@ local function isAsymmetric(value: any): boolean
 	return type(value) == "table" and getmetatable(value) == ASYMMETRIC
 end
 
--- A table that hides its metatable (a unit-spec world's Instance) is a value of its own: compared
+-- A table that hides its metatable (a unit-spec stage's Instance) is a value of its own: compared
 -- by identity and printed with tostring, like the userdata it stands for.
 local function isOpaque(value: any): boolean
 	return type(value) == "table" and type(getmetatable(value)) == "string"
 end
 
--- A unit-spec world's Instance: an opaque table with a ClassName.
+-- A unit-spec stage's Instance: an opaque table with a ClassName.
 function Values.isInstance(value: any): boolean
 	return isOpaque(value)
 		and pcall(function()
@@ -83,7 +83,7 @@ function Values.format(value: any, depth: number?): string
 	return tostring(value)
 end
 
--- Whether two values are one: `==`, or two EnumItems of one name. (A unit spec's world hands out
+-- Whether two values are one: `==`, or two EnumItems of one name. (A unit spec's stage hands out
 -- its own stand-in for each EnumItem; the spec names Lune's.)
 function Values.same(actual: any, expected: any): boolean
 	return actual == expected

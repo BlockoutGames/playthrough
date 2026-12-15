@@ -1,5 +1,5 @@
 --!strict
--- The session a test gets, over a server world and client worlds running the real harnesses.
+-- The session a test gets, over a server stage and client stages running the real harnesses.
 local Playthrough = require("../../../packages/runtime/src")
 local session = require("../session")
 local test, expect = Playthrough.test, Playthrough.expect
@@ -140,10 +140,10 @@ return Playthrough.spec(function()
 		local server, s = session.server()
 		local client = session.client(server)
 		s:waitForClients(1, 10)
-		for _, world in { server, client } do
-			local remote = world.Instance.new("RemoteEvent")
+		for _, stage in { server, client } do
+			local remote = stage.Instance.new("RemoteEvent")
 			remote.Name = "Buy"
-			remote.Parent = world.game:GetService("ReplicatedStorage")
+			remote.Parent = stage.game:GetService("ReplicatedStorage")
 		end
 		expect(function()
 			s:remoteEvents()

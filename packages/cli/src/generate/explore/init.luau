@@ -10,7 +10,7 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local inspect = require("./inspect")
-local instances = require("../unit/instances")
+local sourcemap = require("../unit/sourcemap")
 local instrument = require("../coverage/instrument")
 local literal = require("@self/literal")
 local measure = require("@self/measure")
@@ -40,7 +40,7 @@ local PER_MEMBER = 12 -- calls kept for one member at most (its first is kept wh
 export type Options = {
 	runtime: string,
 	runtimeFiles: { [string]: string }?,
-	tree: instances.Tree?,
+	tree: sourcemap.Tree?,
 	treeProblem: string?,
 	existing: string?, -- the spec file's text, when there is one
 	member: string?, -- only this member's tests
@@ -269,12 +269,12 @@ local function build(
 		tree = options.tree,
 		treeProblem = options.treeProblem,
 		instrumented = instrumented,
-		world = sandbox.needsWorld(instrumented.source),
+		backstage = sandbox.needsBackstage(instrumented.source),
 		stubs = {},
 	}
-	context.timers = not context.world and sandbox.needsTimers(fs.readFile(report.module))
-	if existing and context.world then
-		plan.problem = `{report.module} uses the engine; its tests each make a world: generate them into a new spec`
+	context.timers = not context.backstage and sandbox.needsTimers(fs.readFile(report.module))
+	if existing and context.backstage then
+		plan.problem = `{report.module} uses the engine; its tests each make a stage: generate them into a new spec`
 		return plan, context, {}
 	end
 
@@ -734,8 +734,8 @@ local function build(
 			list :: any,
 			comment(string.format(HEADER, report.module)),
 			before,
-			if context.world then sandbox.worldSetup(context) elseif context.timers then sandbox.TIMERS else nil,
-			context.world
+			if context.backstage then sandbox.backstageSetup(context) elseif context.timers then sandbox.TIMERS else nil,
+			context.backstage
 		)
 	end
 	local passes = 0

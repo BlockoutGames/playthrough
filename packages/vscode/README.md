@@ -37,7 +37,7 @@ server. This extension runs them all from the Testing view.
 - **Coverage in the editor**: covered and missed lines, functions and branches.
 - **One-click Studio plugin link**: start `playthrough serve` from the status bar.
 - **`playthrough.toml` checking**: completion and errors for every setting.
-- **Snippets** for specs, tests, hooks, expectations, mocks and worlds.
+- **Snippets** for specs, tests, hooks, expectations, mocks and Backstage stages.
 
 ## Table of contents
 
@@ -67,7 +67,7 @@ Integration and end-to-end specs also need Roblox Studio, installed and signed i
 <summary><b>The Testing view</b></summary>
 <br>
 
-Spec files are grouped under **Unit**, **Integration** and **End-to-end**, each with its
+Spec files are grouped under your project, then **Unit**, **Integration** and **End-to-end**, each with its
 `describe` blocks and tests. The tree refreshes when you save a spec or `playthrough.toml`.
 
 <img src="images/test-explorer.png" width="900" alt="The Testing view listing spec files, describe blocks and tests">
@@ -140,7 +140,7 @@ extension. Every setting is completed and described, and unknown keys or bad val
 <br>
 
 In a `.luau` file, type `spec`, `unitspec`, `test`, `describe`, `beforeEach`, `expect`, `click`,
-`mock`, `spy`, `when`, `strict`, `stubGlobal`, `world` or `advance` and press Tab.
+`mock`, `spy`, `when`, `strict`, `stubGlobal`, `backstage` or `advance` and press Tab.
 </details>
 
 ## Commands

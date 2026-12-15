@@ -1,0 +1,24 @@
+--!strict
+-- A project's instance tree (packages/backstage/src/instances.luau): Lune's WaitForChild.
+local Playthrough = require("../../packages/runtime/src")
+local instances = require("../../packages/backstage/src/instances")
+local test, expect = Playthrough.test, Playthrough.expect
+
+local EMPTY = { name = "Game", className = "DataModel", children = {} }
+
+return Playthrough.spec(function()
+	test("WaitForChild finds a child, makes an empty one in a lenient tree, and errors in a strict one", function()
+		local lenient = instances.new(EMPTY, true).game:GetService("Workspace")
+		local built = instances.waitForChild(lenient, "Built")
+		expect(built.Parent).toBe(lenient)
+		expect(instances.waitForChild(lenient, "Built")).toBe(built)
+		expect(instances.waitForChild(built, "Deeper").Parent).toBe(built)
+		local strict = instances.new(EMPTY).game:GetService("Workspace")
+		expect(function()
+			instances.waitForChild(strict, "Built")
+		end).toThrow("WaitForChild: Built is not a child of Workspace")
+		expect(function()
+			strict:WaitForChild("Built") -- the method Lune's instances get
+		end).toThrow("is not a child")
+	end)
+end)

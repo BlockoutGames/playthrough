@@ -1,5 +1,5 @@
 --!strict
--- Game code that waits, for the fake timers spec to run in a world: what it did, in order.
+-- Game code that waits, for the fake timers spec to run in a stage: what it did, in order.
 local Waits = { log = {} :: { string } }
 
 function Waits.start(name: string)

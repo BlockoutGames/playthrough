@@ -1,0 +1,170 @@
+# Unit specs with Backstage
+
+`Playthrough.backstage()` runs your game's own modules in Lune, on Backstage, a small Roblox
+engine. A stage is one side of the game: a server, or a client with its `LocalPlayer`. It has its
+own `game` built from your Rojo sourcemap, its own module cache, its own clock. Unit specs only:
+at the integration and end-to-end levels the engine is real, and `backstage()` errors there.
+
+Backstage lives in [`packages/backstage`](../../packages/backstage) and needs nothing from the
+rest of Playthrough. It will move to a repository of its own, with Playthrough depending on it
+([roadmap](../roadmap.md)).
+
+```luau
+local stage = Playthrough.backstage()                   -- a server
+local Shop = stage:require("src/server/Services/Shop.luau")
+local player = stage:join(7)
+Shop.buy(player, "sword")
+expect(player:GetAttribute("Coins")).toBe(90)
+```
+
+## What it gives
+
+- **Real instances.** Every `Instance` is one of Lune's (`@lune/roblox`), so class names,
+  properties, defaults, attributes, tags, `Clone` and `FindFirstChild` are Roblox's own. Code
+  holds a stand-in that forwards to it; `typeof` says `"Instance"`.
+- **Every event, by Roblox's reflection.** `Changed`, `GetPropertyChangedSignal`,
+  `ChildAdded`/`ChildRemoved`, `DescendantAdded`/`DescendantRemoving`, `AncestryChanged`,
+  `Destroying`, `AttributeChanged` and `GetAttributeChangedSignal` fire when code writes through
+  them. They run at once or deferred, as your place's `Workspace.SignalBehavior` says (deferred
+  when it says nothing, as on Roblox); `backstage({ signals = "immediate" })` overrides it.
+- **Roblox's rules where Lune is looser or stricter.** `Destroy` leaves an instance readable with
+  its `Parent` locked and its connections gone; read-only properties refuse writes; a callback
+  (`OnServerInvoke`) cannot be read back; `Text = 5` becomes `"5"`; `Material = "Neon"` becomes
+  the Enum item; a part's `Position` moves its `CFrame`; a reference (`Adornee`) goes back to
+  `nil`; each EnumItem is one value, so a table keyed by one finds it, and belongs to its Enum
+  (`item.EnumType == Enum.SortDirection`, `item:IsA("SortDirection")`). The stage's code holds
+  the stage's own EnumItems, which reach Lune and your stubs as Lune's; `expect` counts one of
+  each as the same item, but a spec calling the stage's modules straight with an EnumItem passes
+  `stage.Enum`'s (`stage.Enum.KeyCode.E`), which is the Enum the stage's code sees. Lune's own
+  datatypes' fields (`font.Weight`) give Lune's. `GetDescendants` is in
+  tree order; a label's `ContentText` is its `Text` as a player reads it (rich text tags out); a
+  ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does), and
+  `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` has Roblox's
+  defaults (unit specs have no physics: stub the `Raycast`). `settings()` (also `stage.settings`) is
+  Studio's GlobalSettings, with its `Network` settings, and in a `plugin = true` stage its
+  `Studio` settings: stub `StudioTheme`'s `GetColor` for `settings().Studio.Theme`, and
+  `stage:fire` its `ThemeChanged`.
+- **Time that moves only when you say.** `stage:advance(seconds)` runs 60 Hz frames:
+  RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the
+  `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
+  `time` and `DateTime.now` read the stage's clock. A wait on the spec's own thread
+  (`task.wait`, a signal's `Wait`, `WaitForChild`, `InvokeServer`) moves the clock until it is
+  answered, so a spec can call code that waits. Fake timers (`Playthrough.timers`,
+  `jest.useFakeTimers`) move the clock of each stage the test made with their own: `advance(2)` is `stage:advance(2)`.
+- **A short list of services**, each in its own file under
+  [`packages/backstage/src/builtins`](../../packages/backstage/src/builtins) with what it
+  keeps and what it does not claim: Players (join, leave, spawn, `PlayerAdded`, `LocalPlayer`,
+  `PlayerGui`, `Kick`), RunService, remotes and bindables, HttpService's JSON and GUIDs,
+  CollectionService's tags, TweenService (goals set after the tween's time, `Completed`),
+  DataStoreService (the in-memory stores integration specs get: versions, key info, listing),
+  MessagingService, MemoryStoreService (hash maps, sorted maps, queues), MarketplaceService's
+  receipts and `BindToClose`. The real ProfileStore runs on them.
+- **Several servers and their clients.** Stages made with one `Playthrough.cloud()` share its
+  clock, DataStores, MessagingService and MemoryStoreService, as the servers of one game do. A
+  client stage made with `server = serverStage` joins that server as a player; its remotes fire
+  the remote at the same path in the other stage at the next advance (a stage does not
+  replicate, so each makes its own).
+- **What the code printed.** `print` and `warn` go to `stage:output()`, not the console.
+
+## What it refuses
+
+Any engine method with no stand-in errors when called:
+
+```text
+Humanoid:MoveTo has no stand-in in unit specs: stage:stub it, or test this at the integration level
+```
+
+A property the engine owns and Lune has no value for (`Humanoid.Health`, `AbsoluteSize`,
+`Player.UserId`) errors until the spec gives it one with `stage:set`; for instances the code makes
+itself, set the class: `stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))`. A stage has no physics,
+rendering, replication, pathfinding, sound or web services: stub what your module calls, or test
+it at the integration level.
+
+## The API
+
+| Call | Does |
+| ---- | ---- |
+| `Playthrough.backstage(options?)` | A new stage. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`; `cloud`: a `Playthrough.cloud()` to share; `server`: the server stage a client stage joins; `plugin = true`: code gets Studio's `plugin` global (below). |
+| `Playthrough.cloud()` | What several stages share: one clock (advancing any stage runs every stage's frames), DataStores, MessagingService, MemoryStoreService. |
+| `stage.game`, `stage.Instance` | The stage's `game` and `Instance.new`. |
+| `stage.player` | The client's own player (client side only). |
+| `stage:require(path)` | A project file run in this stage, with `script` and `game` from its tree; instrumented with `--coverage`. |
+| `stage:mock(path, value?)`, `stage:spy(path)` | Every later require of that file, or of `"@lune/<name>"`, in this stage gets `value`, or a copy of the real module whose functions are mocks returning nil (`spy`: calling the real ones). A ModuleScript of the stage in place of `path` (with a `value`) stands in for a module the code makes at run time, which has no file. Returns what requires get ([Mocking](mocking.md)). |
+| `stage:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance, and the built-in as `(instance, ...)` for an `fn` that acts and then lets the engine answer. Without `fn`, a spy on the built-in. |
+| `stage:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... |
+| `stage:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
+| `stage:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none. |
+| `stage.Enum` | The Enum the stage's code sees: its EnumItems for a spec to pass straight to the stage's modules. |
+| `stage.plugin` | In a stage made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `stage:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the stage; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
+| `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. |
+| `stage:advance(seconds)` | Moves the clock on in 60 Hz frames. `advance(0)` runs what is deferred. |
+| `stage:close()` | Every player leaves, `BindToClose` runs and the clock moves until it returns (30 seconds at most), then the stage's frames stop. A client stage closing leaves its server. |
+| `stage:purchase(player, productId)` | `ProcessReceipt` runs with Roblox's receipt; returns its decision. Not granted, the receipt is offered again (same `PurchaseId`) when the player joins again. |
+| `stage:dataStores()` | The cloud's DataStoreService, with `fail(method, message?, times?)`, `budget(requestType, n)` and `requests` ([Saves](../reference/api/remotes.md#saves)). |
+| `stage:output()` | What the stage's code printed and warned, and errors the engine logged: `{ { kind, text } }`. |
+| `stage:stats()` | `{ connections, threads, timers, instances, requires }`: what is still live, for leak checks. |
+
+An error in code the stage runs (an event handler, a delayed thread) fails the stage call that
+ran it, so it fails the test.
+
+## Examples
+
+A lamp a `ProximityPrompt` toggles, which turns itself off 10 seconds later
+([`fixtures/backstage`](../../fixtures/backstage/src/server/Lamp.luau)):
+
+```luau
+prompt.Triggered:Connect(function(player: Player)
+	part:SetAttribute("On", not part:GetAttribute("On"))
+	part:SetAttribute("By", player.UserId)
+end)
+part:GetAttributeChangedSignal("On"):Connect(function()
+	task.delay(10, function()
+		part:SetAttribute("On", false)
+	end)
+end)
+```
+
+Only the engine fires `Triggered`, so the spec does, and moves the clock:
+
+```luau
+test("a prompt turns the lamp on for 10 seconds", function()
+	local stage = Playthrough.backstage()
+	local lamp = stage:require("src/server/Lamp.luau").build()
+	local player = stage:join(42)
+
+	stage:fire(lamp:FindFirstChildOfClass("ProximityPrompt"), "Triggered", player)
+	expect(lamp:GetAttribute("On")).toBe(true)
+	expect(lamp:GetAttribute("By")).toBe(42)
+
+	stage:advance(10)
+	expect(lamp:GetAttribute("On")).toBe(false)
+end)
+```
+
+A client controller, its sibling modules mocked, an engine method stubbed and a size the engine
+would measure set by hand:
+
+```luau
+local stage = Playthrough.backstage({ side = "client" })
+local play, playFn = Playthrough.jest.fn()
+stage:mock("src/client/Controllers/SoundController.luau", { play = playFn })
+stage:stub("GuiService", "GetGuiInset", function()
+	return Vector2.zero, Vector2.zero
+end)
+local Effects = stage:require("src/client/Controllers/EffectsController.luau")
+
+local layer = stage.Instance.new("Frame")
+stage:set(layer, "AbsoluteSize", Vector2.new(800, 600))
+layer.Parent = stage.player.PlayerGui
+```
+
+## Held to the real engine
+
+Each promise above is a contract spec in
+[`fixtures/demo/tests/shared/contracts`](../../fixtures/demo/tests/shared/contracts), written
+against `{ game, Instance, advance }`. Playthrough's own unit run holds a stage to them
+([`tests/backstage/contracts.spec.luau`](../../tests/backstage/contracts.spec.luau)); the demo's
+integration run holds Studio to the same checks, with Roblox's `game`, `Instance` and `task.wait`.
+
+The events, methods and callbacks each class has come from Roblox's API dump: `lune run api`
+regenerates `packages/backstage/src/api.luau` from the Studio build of the day.

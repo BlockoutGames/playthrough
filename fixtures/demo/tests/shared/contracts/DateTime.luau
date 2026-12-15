@@ -1,6 +1,6 @@
 --!strict
--- The DateTime contract: the conversions a unit-spec world's DateTime promises
--- (packages/cli/src/unit/world/datetime.luau), checked on it (tests/contracts) and on Roblox's own
+-- The DateTime contract: the conversions a unit-spec stage's DateTime promises
+-- (packages/backstage/src/datetime.luau), checked on it (tests/backstage/contracts.spec.luau) and on Roblox's own
 -- DateTime in Studio (tests/integration/contracts).
 
 export type Engine = { DateTime: any }

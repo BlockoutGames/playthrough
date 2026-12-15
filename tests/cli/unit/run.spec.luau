@@ -1,6 +1,6 @@
 --!strict
 -- The unit runner (packages/cli/src/unit/run.luau) over spec files written to disk: what it says
--- of a file that is not a spec, retries, the failure limit, timeouts and worlds.
+-- of a file that is not a spec, retries, the failure limit, timeouts and stages.
 local Playthrough = require("../../../packages/runtime/src")
 local fs = require("@lune/fs")
 local unit = require("../../../packages/cli/src/unit/run")
@@ -16,8 +16,8 @@ local FILES: { [string]: string } = {
 	["Fails.spec.luau"] = HEAD .. 'return P.spec(function() P.test("fails", function() error("no", 0) end) end)',
 	["Slow.spec.luau"] = HEAD
 		.. 'return P.spec(function() P.test("hangs", { timeout = 0.05 }, function() task.wait(5) end) end)',
-	["World.spec.luau"] = HEAD
-		.. 'return P.spec(function() P.test("has a world", function() P.expect(P.world().game.ClassName).toBe("DataModel") end) end)',
+	["Backstage.spec.luau"] = HEAD
+		.. 'return P.spec(function() P.test("has a stage", function() P.expect(P.backstage().game.ClassName).toBe("DataModel") end) end)',
 }
 
 FILES["Greet.luau"] = 'return { hello = function(name) return "hi " .. name end }'
@@ -89,8 +89,8 @@ return Playthrough.spec(function()
 		expect(#results).toBe(1)
 	end)
 
-	test("fails a test that runs past its timeout, and gives specs Playthrough.world", function()
-		local results = run({ "Slow.spec.luau", "World.spec.luau" })
+	test("fails a test that runs past its timeout, and gives specs Playthrough.backstage", function()
+		local results = run({ "Slow.spec.luau", "Backstage.spec.luau" })
 		expect(results[1].tests[1].status).toBe("failed")
 		expect(results[2].tests[1].status).toBe("passed")
 	end)

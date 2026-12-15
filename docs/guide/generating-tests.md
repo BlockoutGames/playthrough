@@ -224,15 +224,15 @@ nothing the module does reaches the disk, other programs or the network.
 ### Modules that need the engine
 
 A module whose code names `game`, `workspace`, `script`, `Instance`, `Enum`, `DateTime` or
-`plugin` runs in a [world](world.md): each test makes a fresh `Playthrough.world()` and
-requires the module in it, so its services, instances and clock are the world's.
+`plugin` runs on a [stage](backstage.md): each test makes a fresh `Playthrough.backstage()` and
+requires the module in it, so its services, instances and clock are the stage's.
 
 ```luau
-local world: any, Lamp: any
+local stage: any, Lamp: any
 test.beforeEach(function()
-	world = Playthrough.world()
-	world:stub("StudioTestService", "GetTestArgs", function() end)
-	Lamp = world:require("src/server/Lamp.luau")
+	stage = Playthrough.backstage()
+	stage:stub("StudioTestService", "GetTestArgs", function() end)
+	Lamp = stage:require("src/server/Lamp.luau")
 end)
 
 test("build() returns a Part", function()
@@ -244,17 +244,17 @@ end)
 test('later({ "text" }) changes log', function()
 	local log = { "text" }
 	Lamp.later(log)
-	world:advance(3)
+	stage:advance(3)
 	expect(log).toEqual({ "text", "done" })
 end)
 ```
 
-- An engine method the world has no stand-in for is stubbed to return nothing, in the setup, and
+- An engine method the stage has no stand-in for is stubbed to return nothing, in the setup, and
   the calls run again.
 - An Instance a call returns is expected by its class and full name; one inside a table as
   `expect.any("Instance")`.
-- What the world printed or warned during a call is expected with `world:output()`.
-- Waits, delays and threads a call started are run first (`world:advance`, 30 seconds at most),
+- What the stage printed or warned during a call is expected with `stage:output()`.
+- Waits, delays and threads a call started are run first (`stage:advance`, 30 seconds at most),
   so the test checks what they changed.
 
 An existing spec is left alone for such a module: generate its tests into a new spec.

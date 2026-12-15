@@ -2,7 +2,7 @@
 -- An in-memory stand-in for DataStoreService, so a game's saves work in the test place (a local
 -- file with no universe, where Roblox's DataStores are not available) and a spec can start each
 -- player from a given save. The spec's `dataStores` option seeds it; everything is gone when the
--- session ends, so nothing reaches the live keys. Unit worlds use the same module.
+-- session ends, so nothing reaches the live keys. Backstage's stages use the same module.
 --
 -- The game picks it up only in a test build, where the folder ReplicatedStorage.Playthrough exists:
 --

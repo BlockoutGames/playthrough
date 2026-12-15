@@ -4,7 +4,7 @@
 -- `Timers.task` and `Timers.os` stand in for the globals: each call goes to the real one until a
 -- spec calls useFake. `playthrough test` gives them to every module it loads except the runtime's
 -- own, so the runner's timeouts keep real time. Jest's jest.useFakeTimers and Playthrough.timers
--- drive them, and the clocks of the spec's worlds with them (Timers.attach). Times are seconds,
+-- drive them, and the clocks of the spec's stages with them (Timers.attach). Times are seconds,
 -- as Roblox's are. Pure.
 
 local Timers = {}
@@ -23,12 +23,12 @@ type Entry = {
 local realTask: any = task
 local realOs: any = os
 
--- A world's clock (Playthrough.world): fake timers move it as they move their own. `id` is the
--- clock itself, which worlds on one cloud share.
+-- A stage's clock (Playthrough.backstage): fake timers move it as they move their own. `id` is the
+-- clock itself, which stages on one cloud share.
 export type Clock = { id: any, advance: (seconds: number) -> (), timers: () -> (number, number?, number?) }
 
--- By the world that owns each, both held weakly so a world the spec lets go of is freed: a clock
--- reaches its world's handlers, which may reach the world, and a weak key alone would keep that.
+-- By the stage that owns each, both held weakly so a stage the spec lets go of is freed: a clock
+-- reaches its stage's handlers, which may reach the stage, and a weak key alone would keep that.
 -- The owner keeps its clock alive (Timers.attach).
 local clocks: { [any]: Clock } = setmetatable({}, { __mode = "kv" }) :: any
 
@@ -108,8 +108,8 @@ local function eachClock(): { Clock }
 	return list
 end
 
--- shortcut: a world's timers run after the spec's own, not interleaved with them by due time;
--- interleave them if a spec ever needs the two orders mixed. runOnlyPending moves a world to its
+-- shortcut: a stage's timers run after the spec's own, not interleaved with them by due time;
+-- interleave them if a spec ever needs the two orders mixed. runOnlyPending moves a stage to its
 -- last pending timer, so what those timers schedule before then runs too.
 local function runClock(clock: Clock, onlyPending: boolean)
 	if onlyPending then
@@ -144,8 +144,8 @@ function Timers.useFake()
 	systemAt = realOs.time()
 end
 
--- Back to real time; timers still pending are dropped, and the worlds made so far are let go
--- (the runner calls this after each test, so fake time moves the worlds of its own test).
+-- Back to real time; timers still pending are dropped, and the stages made so far are let go
+-- (the runner calls this after each test, so fake time moves the stages of its own test).
 function Timers.useReal()
 	fake = false
 	table.clear(queue)

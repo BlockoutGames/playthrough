@@ -76,10 +76,10 @@ end)
   attribute). Actions and locator assertions wait on their own. Tests in a file share a session:
   each sets up what it needs. Saves: `dataStores = { PlayerData = { ["Player_-1"] = {...} } }`
   in the spec's options. Remotes against exploiters: `client:fuzzServer("Buy", { args = {...} })`.
-- **Unit, Roblox code:** `Playthrough.world()` runs the game's own modules in Lune against a
-  small engine: `world:require(path)`, `world:join(userId)`, `world:fire(instance, event, ...)`,
-  `world:advance(seconds)`, `world:dataStores()`.
-  https://github.com/BlockoutGames/playthrough/blob/main/docs/guide/world.md
+- **Unit, Roblox code:** `local stage = Playthrough.backstage()` runs the game's own modules in
+  Lune on Backstage, a small engine: `stage:require(path)`, `stage:join(userId)`,
+  `stage:fire(instance, event, ...)`, `stage:advance(seconds)`, `stage:dataStores()`.
+  https://github.com/BlockoutGames/playthrough/blob/main/docs/guide/backstage.md
 - **Collaborators:** `Playthrough.mock("src/X.luau")` (or `"@lune/process"`) before requiring the
   code under test, `Playthrough.when(fn, args).returns(value)`, `toHaveBeenCalledWith`.
   https://github.com/BlockoutGames/playthrough/blob/main/docs/guide/mocking.md

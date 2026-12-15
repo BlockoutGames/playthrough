@@ -1,5 +1,5 @@
 --!strict
--- What a test does through `session:client(n)`, carried out by a client world's harness: input
+-- What a test does through `session:client(n)`, carried out by a client stage's harness: input
 -- through VirtualInput, client functions, remotes fired from the client, leaving the test.
 local Playthrough = require("../../../packages/runtime/src")
 local session = require("../session")
@@ -21,22 +21,22 @@ local function calls(sent: { session.Sent }, method: string?): { string }
 end
 
 -- A session with one client ready.
-local function joined(before: ((world: any, folder: any) -> ())?): (any, any, any, { session.Sent })
+local function joined(before: ((stage: any, folder: any) -> ())?): (any, any, any, { session.Sent })
 	local server, s = session.server()
 	local client, _, sent = session.client(server, before)
 	s:waitForClients(1, 10)
 	return s:client(1), server, client, sent
 end
 
--- A RemoteEvent and a RemoteFunction at ReplicatedStorage.Remotes in a world.
-local function remotes(world: any): (any, any)
-	local folder = world.Instance.new("Folder")
+-- A RemoteEvent and a RemoteFunction at ReplicatedStorage.Remotes in a stage.
+local function remotes(stage: any): (any, any)
+	local folder = stage.Instance.new("Folder")
 	folder.Name = "Remotes"
-	local event = world.Instance.new("RemoteEvent", folder)
+	local event = stage.Instance.new("RemoteEvent", folder)
 	event.Name = "Buy"
-	local fn = world.Instance.new("RemoteFunction", folder)
+	local fn = stage.Instance.new("RemoteFunction", folder)
 	fn.Name = "Price"
-	folder.Parent = world.game:GetService("ReplicatedStorage")
+	folder.Parent = stage.game:GetService("ReplicatedStorage")
 	return event, fn
 end
 
@@ -209,17 +209,17 @@ return Playthrough.spec(function()
 	end)
 
 	test("a client starts once its game has loaded, and passes over messages that are not commands", function()
-		local player, server = joined(function(world: any)
-			world:stub("DataModel", "IsLoaded", function()
+		local player, server = joined(function(stage: any)
+			stage:stub("DataModel", "IsLoaded", function()
 				return false
 			end)
 			local frames = 0
 			local loading
-			loading = world.game:GetService("RunService").Heartbeat:Connect(function()
+			loading = stage.game:GetService("RunService").Heartbeat:Connect(function()
 				frames += 1
 				if frames == 3 then
 					loading:Disconnect()
-					world:fire(world.game, "Loaded")
+					stage:fire(stage.game, "Loaded")
 				end
 			end)
 		end)
@@ -368,13 +368,13 @@ return Playthrough.spec(function()
 		end)
 		-- The kiosk as the server has it and as it replicated to the client.
 		local kiosk, prompt
-		for _, world in { client, server } do
-			kiosk = world.Instance.new("Part")
+		for _, stage in { client, server } do
+			kiosk = stage.Instance.new("Part")
 			kiosk.Name = "Kiosk"
 			kiosk.Position = Vector3.new(3, 0, 0)
-			kiosk.Parent = world.game.Workspace
-			prompt = world.Instance.new("ProximityPrompt", kiosk)
-			if world == client then
+			kiosk.Parent = stage.game.Workspace
+			prompt = stage.Instance.new("ProximityPrompt", kiosk)
+			if stage == client then
 				local own = prompt
 				client:stub(own, "InputHoldBegin", function() end)
 				client:stub(own, "InputHoldEnd", function()

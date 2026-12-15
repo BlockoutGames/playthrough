@@ -77,7 +77,7 @@ local function expectation(subject: string, value: any): string
 		return `{head}{literal.write(value, { used = #head + 1, indent = 2 }) or "nil"})`
 	elseif kind == "function" then
 		return `expect(typeof({subject})).toBe("function")`
-	elseif kind == "table" and value.className then -- a world's Instance (sandbox's copy)
+	elseif kind == "table" and value.className then -- a stage's Instance (sandbox's copy)
 		return `expect({subject}.ClassName).toBe({literal.string(value.className)})\n`
 			.. `expect({subject}:GetFullName()).toBe({literal.string(value.fullName)})`
 	end
@@ -251,7 +251,7 @@ function render.test(
 		end
 	end
 	if observation.output then
-		local line = `expect(world:output()).toEqual({literal.write(observation.output, { indent = 2, used = 32 })})`
+		local line = `expect(stage:output()).toEqual({literal.write(observation.output, { indent = 2, used = 32 })})`
 		table.insert(lines, (string.gsub(line, "\n\t\t", "\n")))
 	end
 	table.sort(changedNames)

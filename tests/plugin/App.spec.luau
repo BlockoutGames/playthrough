@@ -1,5 +1,5 @@
 --!strict
--- The Playthrough plugin in Studio's edit place, in a world with the `plugin` global: its toolbar
+-- The Playthrough plugin in Studio's edit place, in a stage with the `plugin` global: its toolbar
 -- button and window, and the test explorer talking to a stand-in for `playthrough serve`.
 local serde = require("@lune/serde")
 local Playthrough = require("../../packages/runtime/src")
@@ -23,7 +23,7 @@ local function node(className: string, name: string, children: { any }?, source:
 end
 
 -- A stand-in for `playthrough serve`: what each request gets back, and the requests it got.
-local function serve(world: any): any
+local function serve(stage: any): any
 	local self = {
 		calls = {},
 		fail = nil :: string?,
@@ -71,7 +71,7 @@ local function serve(world: any): any
 			local version = self.version
 			if since and since >= version then
 				-- serve holds the request a while before it answers "none".
-				world.game:GetService("RunService").Heartbeat:Wait()
+				stage.game:GetService("RunService").Heartbeat:Wait()
 				return { version = version, files = {} }
 			end
 			return { version = self.version, files = self.changed }
@@ -83,7 +83,7 @@ local function serve(world: any): any
 			return { file = "e2e/Recorded.e2e.luau" }
 		end,
 	}
-	world:stub("HttpService", "RequestAsync", function(_: any, request: any): any
+	stage:stub("HttpService", "RequestAsync", function(_: any, request: any): any
 		local path, query = string.match(request.Url, "^http://[^/]+(/[^?]*)%??(.*)$")
 		local body = if request.Body then serde.decode("json", request.Body) else nil
 		table.insert(self.calls, { method = request.Method, path = path, body = body })
@@ -142,23 +142,23 @@ local function runButton(widget: any, text: string): any
 	return nil
 end
 
--- The plugin loaded in an edit place, its window open: the world, the window, the serve stand-in,
+-- The plugin loaded in an edit place, its window open: the stage, the window, the serve stand-in,
 -- and helpers to click a button by its text and read the status line.
 local function studio(): (any, any, any, (string) -> (), () -> string)
-	local world = Playthrough.world({ plugin = true })
-	world:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))
-	world:set("NetworkSettings", "IncomingReplicationLag", 0)
-	world:stub("RunService", "IsRunning", function()
+	local stage = Playthrough.backstage({ plugin = true })
+	stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))
+	stage:set("NetworkSettings", "IncomingReplicationLag", 0)
+	stage:stub("RunService", "IsRunning", function()
 		return false
 	end)
-	world.Instance.new("StarterPlayerScripts").Parent = world.game:GetService("StarterPlayer")
-	local server = serve(world)
-	world:require(`{SRC}/init.server.luau`)
-	local toolbar = world.plugin:FindFirstChild("Playthrough")
-	world:fire(toolbar:FindFirstChild("Playthrough"), "Click")
-	local widget = world.plugin:FindFirstChild("Playthrough") :: any
+	stage.Instance.new("StarterPlayerScripts").Parent = stage.game:GetService("StarterPlayer")
+	local server = serve(stage)
+	stage:require(`{SRC}/init.server.luau`)
+	local toolbar = stage.plugin:FindFirstChild("Playthrough")
+	stage:fire(toolbar:FindFirstChild("Playthrough"), "Click")
+	local widget = stage.plugin:FindFirstChild("Playthrough") :: any
 	if not widget:IsA("DockWidgetPluginGui") then
-		widget = world.plugin:FindFirstChildOfClass("DockWidgetPluginGui")
+		widget = stage.plugin:FindFirstChildOfClass("DockWidgetPluginGui")
 	end
 	local function click(text: string)
 		local button = nil
@@ -170,8 +170,8 @@ local function studio(): (any, any, any, (string) -> (), () -> string)
 		end
 		button = button or find(widget, text)
 		assert(button and button:IsA("GuiButton"), `no button {text}`)
-		world:fire(button, "Activated")
-		world:advance(5)
+		stage:fire(button, "Activated")
+		stage:advance(5)
 	end
 	local function status(): string
 		for _, child in widget.Playthrough.Top:GetChildren() do
@@ -181,33 +181,33 @@ local function studio(): (any, any, any, (string) -> (), () -> string)
 		end
 		return ""
 	end
-	return world, widget, server, click, status
+	return stage, widget, server, click, status
 end
 
 return Playthrough.spec(function()
 	test("the toolbar button opens and closes the window, and unloading takes the panel out", function()
-		local world = Playthrough.world({ plugin = true })
-		world:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))
-		world:require(`{SRC}/init.server.luau`)
-		local toolbar = world.plugin:FindFirstChildOfClass("PluginToolbar")
+		local stage = Playthrough.backstage({ plugin = true })
+		stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))
+		stage:require(`{SRC}/init.server.luau`)
+		local toolbar = stage.plugin:FindFirstChildOfClass("PluginToolbar")
 		local button = toolbar:FindFirstChildOfClass("PluginToolbarButton")
-		local widget = world.plugin:FindFirstChildOfClass("DockWidgetPluginGui")
+		local widget = stage.plugin:FindFirstChildOfClass("DockWidgetPluginGui")
 		expect(toolbar.Name).toBe("Playthrough")
 		expect(button.ClickableWhenViewportHidden).toBe(true)
 		expect(widget.Title).toBe("Playthrough")
 		expect(widget.Enabled).toBe(false)
-		world:fire(button, "Click")
+		stage:fire(button, "Click")
 		expect(widget.Enabled).toBe(true)
 		expect(find(widget, "Start `playthrough serve` in your project, then Connect.")).never.toBeNil()
-		world:fire(world.plugin, "Unloading")
+		stage:fire(stage.plugin, "Unloading")
 		expect(#widget:GetChildren()).toBe(0)
 	end)
 
 	test("connecting lists each spec's tests, and remembers the address", function()
-		local world, widget, _, click, status = studio()
+		local stage, widget, _, click, status = studio()
 		click("Connect")
 		expect(status()).toBe("Connected to playthrough 1.2.3: 1 spec file.")
-		expect(world.plugin:GetSetting("PlaythroughServeAddress")).toBe("localhost:34873")
+		expect(stage.plugin:GetSetting("PlaythroughServeAddress")).toBe("localhost:34873")
 		expect(find(widget, "tests/Shop.spec.luau")).never.toBeNil()
 		expect(find(widget, "buys a sword")).never.toBeNil()
 		expect(find(widget, "sells it")).never.toBeNil()
@@ -229,9 +229,9 @@ return Playthrough.spec(function()
 	end)
 
 	test("Run all runs each spec in a test session and shows its results; Rerun failed runs the failures", function()
-		local world, widget, server, click, status = studio()
+		local stage, widget, server, click, status = studio()
 		local sessions = {}
-		world:stub("StudioTestService", "ExecuteMultiplayerTestAsync", function(_: any, clients: number, args: any): any
+		stage:stub("StudioTestService", "ExecuteMultiplayerTestAsync", function(_: any, clients: number, args: any): any
 			table.insert(sessions, { clients = clients, args = args })
 			return {
 				file = args.file,
@@ -248,10 +248,10 @@ return Playthrough.spec(function()
 				},
 			}
 		end)
-		local opened = world:stub(world.plugin, "OpenScript", function() end)
-		local shop = world.Instance.new("Script")
+		local opened = stage:stub(stage.plugin, "OpenScript", function() end)
+		local shop = stage.Instance.new("Script")
 		shop.Name = "Shop"
-		shop.Parent = world.game:GetService("ServerScriptService")
+		shop.Parent = stage.game:GetService("ServerScriptService")
 		click("Connect")
 		click("Run all")
 		expect(status()).toBe("1 failed. The report and the terminal running playthrough serve have the details.")
@@ -268,10 +268,10 @@ return Playthrough.spec(function()
 		end
 		expect(posted).toEqual({ "/api/results", "/api/finish" })
 		-- The harness is out of the place again.
-		expect(world.game:GetService("ReplicatedStorage"):FindFirstChild("Playthrough")).toBeNil()
+		expect(stage.game:GetService("ReplicatedStorage"):FindFirstChild("Playthrough")).toBeNil()
 
 		click("Open ServerScriptService.Shop:12 in Studio")
-		expect(opened).toHaveBeenCalledWith(world.plugin, shop, 12)
+		expect(opened).toHaveBeenCalledWith(stage.plugin, shop, 12)
 		click("Open tests/Shop.spec.luau:9")
 		expect(server.calls[#server.calls].path).toBe("/api/open")
 		expect(server.calls[#server.calls].body).toEqual({ file = "tests/Shop.spec.luau", line = 9 })
@@ -281,12 +281,12 @@ return Playthrough.spec(function()
 	end)
 
 	test("a spec that cannot run, or a test session that cannot start, shows why", function()
-		local world, widget, server, click, status = studio()
+		local stage, widget, server, click, status = studio()
 		server.specs = {
 			{ file = "tests/Shop.spec.luau", path = { "Shop.spec" } },
 			{ file = "tests/Gone.spec.luau", path = { "Gone.spec" } },
 		}
-		world:stub("StudioTestService", "ExecuteMultiplayerTestAsync", function(): any
+		stage:stub("StudioTestService", "ExecuteMultiplayerTestAsync", function(): any
 			error("Studio is busy", 0)
 		end)
 		click("Connect")
@@ -297,12 +297,12 @@ return Playthrough.spec(function()
 	end)
 
 	test("Trace, Report, Coverage and the Recorder tab do what they say", function()
-		local world, widget, server, click, status = studio()
-		local opened = world:stub(world.plugin, "OpenScript", function() end)
+		local stage, widget, server, click, status = studio()
+		local opened = stage:stub(stage.plugin, "OpenScript", function() end)
 		click("Connect")
 		click("Trace")
 		expect(status()).toBe("Trace on: each failed test keeps its commands and screens, in the report.")
-		expect(world.plugin:GetSetting("PlaythroughTrace")).toBe(true)
+		expect(stage.plugin:GetSetting("PlaythroughTrace")).toBe(true)
 		click("Trace")
 		expect(status()).toBe("Trace off.")
 		click("Report")
@@ -312,23 +312,23 @@ return Playthrough.spec(function()
 		expect(find(widget, "50.0%")).never.toBeNil()
 		click("src/Shop.luau  (1/2)")
 		expect(server.calls[#server.calls].path).toBe("/api/open")
-		local shop = world.Instance.new("Script")
+		local shop = stage.Instance.new("Script")
 		shop.Name = "Shop"
-		shop.Parent = world.game:GetService("ServerScriptService")
+		shop.Parent = stage.game:GetService("ServerScriptService")
 		click("src/Shop.luau  (1/2)")
-		expect(opened).toHaveBeenCalledWith(world.plugin, shop, 7)
+		expect(opened).toHaveBeenCalledWith(stage.plugin, shop, 7)
 
 		click("Recorder")
 		click("Save as script")
 		expect(status()).toBe("Nothing recorded yet: press Play, then Record in the Recorder window.")
-		world.plugin:SetSetting("PlaythroughRecording", "-- a recording")
-		world:stub("ChangeHistoryService", "TryBeginRecording", function()
+		stage.plugin:SetSetting("PlaythroughRecording", "-- a recording")
+		stage:stub("ChangeHistoryService", "TryBeginRecording", function()
 			return "save"
 		end)
-		local committed = world:stub("ChangeHistoryService", "FinishRecording", function() end)
+		local committed = stage:stub("ChangeHistoryService", "FinishRecording", function() end)
 		click("Save as script")
 		click("Save as script")
-		local saved = world.game:GetService("ServerStorage").PlaythroughRecordings
+		local saved = stage.game:GetService("ServerStorage").PlaythroughRecordings
 		expect(saved:FindFirstChild("Recorded.e2e").Source).toBe("-- a recording")
 		expect(saved:FindFirstChild("Recorded2.e2e")).never.toBeNil()
 		expect(committed).toHaveBeenCalledTimes(2)
@@ -337,7 +337,7 @@ return Playthrough.spec(function()
 	end)
 
 	test("each button says why it cannot do its work now", function()
-		local world, widget, server, click, status = studio()
+		local stage, widget, server, click, status = studio()
 		click("Coverage")
 		click("Recorder")
 		click("Save as spec")
@@ -345,7 +345,7 @@ return Playthrough.spec(function()
 		click("Connect")
 		click("Save as spec")
 		expect(status()).toBe("Nothing recorded yet: press Play, then Record in the Recorder window.")
-		world.plugin:SetSetting("PlaythroughRecording", "-- a recording")
+		stage.plugin:SetSetting("PlaythroughRecording", "-- a recording")
 		server.fail = "disk full"
 		click("Save as spec")
 		expect(status()).toBe("playthrough serve: disk full")
@@ -359,7 +359,7 @@ return Playthrough.spec(function()
 		server.fail = nil
 		click("Rerun failed")
 		expect(status()).toBe("Nothing failed in the last run.")
-		world:stub("RunService", "IsRunning", function()
+		stage:stub("RunService", "IsRunning", function()
 			return true
 		end)
 		click("Run all")
@@ -374,7 +374,7 @@ return Playthrough.spec(function()
 				code = descendant
 			end
 		end
-		world:fire(code, "Focused") -- the whole recording is selected, ready to copy
+		stage:fire(code, "Focused") -- the whole recording is selected, ready to copy
 		expect(code.SelectionStart).toBe(1)
 		expect(code.CursorPosition).toBe(#code.Text + 1)
 	end)
@@ -388,9 +388,9 @@ return Playthrough.spec(function()
 	end)
 
 	test("a spec's and a test's own buttons run it, and a test's name opens it", function()
-		local world, widget, server, click = studio()
+		local stage, widget, server, click = studio()
 		local names = {}
-		world:stub(
+		stage:stub(
 			"StudioTestService",
 			"ExecuteMultiplayerTestAsync",
 			function(_: any, _clients: number, args: any): any
@@ -399,18 +399,18 @@ return Playthrough.spec(function()
 			end
 		)
 		click("Connect")
-		world:fire(runButton(widget, "tests/Shop.spec.luau"), "Activated")
-		world:advance(5)
-		world:fire(runButton(widget, "sells it"), "Activated")
-		world:advance(5)
+		stage:fire(runButton(widget, "tests/Shop.spec.luau"), "Activated")
+		stage:advance(5)
+		stage:fire(runButton(widget, "sells it"), "Activated")
+		stage:advance(5)
 		expect(names).toEqual({ "all", { "sells it" } } :: { any })
-		world:fire(find(widget, "buys a sword"), "Activated")
+		stage:fire(find(widget, "buys a sword"), "Activated")
 		expect(server.calls[#server.calls].body).toEqual({ file = "tests/Shop.spec.luau", line = 4 })
 	end)
 
 	test("a failure's links say when they cannot open what they name", function()
-		local world, widget, server, click, status = studio()
-		world:stub(
+		local stage, widget, server, click, status = studio()
+		stage:stub(
 			"StudioTestService",
 			"ExecuteMultiplayerTestAsync",
 			function(_: any, _clients: number, args: any): any
@@ -446,9 +446,9 @@ return Playthrough.spec(function()
 	end)
 
 	test("specs that cannot be listed say why, and a harness in the way is named", function()
-		local world, widget, server, click, status = studio()
-		local storage = world.game:GetService("ReplicatedStorage")
-		local leftover = world.Instance.new("Folder")
+		local stage, widget, server, click, status = studio()
+		local storage = stage.game:GetService("ReplicatedStorage")
+		local leftover = stage.Instance.new("Folder")
 		leftover:SetAttribute("PlaythroughHarness", true)
 		leftover.Parent = storage
 		addSpec(server, "Broken.spec", "error('typo', 0)")
@@ -466,7 +466,7 @@ return Playthrough.spec(function()
 		addSpec(server, "Odd.spec", "return { kind = 'PlaythroughSpec', collect = function() return {} end }")
 		click("Connect")
 		expect(status()).toContain("Could not list the tests: ")
-		local mine = world.Instance.new("Folder")
+		local mine = stage.Instance.new("Folder")
 		mine.Name = "Playthrough"
 		mine.Parent = storage
 		click("Connect")
@@ -478,7 +478,7 @@ return Playthrough.spec(function()
 	end)
 
 	test("a test session that ends at once is tried again, and a Run session waits for an idle place", function()
-		local world, widget, server, click = studio()
+		local stage, widget, server, click = studio()
 		server.specs = {}
 		server.harness.folder.children[1].children = {}
 		addSpec(
@@ -493,16 +493,16 @@ return Playthrough.spec(function()
 		)
 		addSpec(server, "Gone.spec", SPEC)
 		local tries = 0
-		world:stub("StudioTestService", "ExecuteRunModeAsync", function(_: any, args: any): any
+		stage:stub("StudioTestService", "ExecuteRunModeAsync", function(_: any, args: any): any
 			return { file = args.file, seconds = 1, tests = { { name = "alone", status = "passed", seconds = 1 } } }
 		end)
-		world:stub("StudioTestService", "ExecuteMultiplayerTestAsync", function(): any
+		stage:stub("StudioTestService", "ExecuteMultiplayerTestAsync", function(): any
 			tries += 1
 			return nil
 		end)
 		click("Connect")
 		click("Run all")
-		world:advance(10)
+		stage:advance(10)
 		expect(shows(widget, "alone")).toBe(true)
 		expect(shows(widget, "Bogus is not a valid member")).toBe(true)
 		expect(tries).toBe(2)
@@ -510,49 +510,49 @@ return Playthrough.spec(function()
 	end)
 
 	test("selecting a GUI element in the Explorer shows its locators on the Picker tab", function()
-		local world, widget = studio()
-		local hud = world.Instance.new("ScreenGui")
+		local stage, widget = studio()
+		local hud = stage.Instance.new("ScreenGui")
 		hud.Name = "Hud"
-		local buy = world.Instance.new("TextButton")
+		local buy = stage.Instance.new("TextButton")
 		buy.Name = "Buy"
 		buy.Text = "Buy"
 		buy.Parent = hud
-		hud.Parent = world.game:GetService("StarterGui")
+		hud.Parent = stage.game:GetService("StarterGui")
 		local selected = { buy }
-		world:stub("Selection", "Get", function()
+		stage:stub("Selection", "Get", function()
 			return selected
 		end)
-		world:fire(world.game:GetService("Selection"), "SelectionChanged")
+		stage:fire(stage.game:GetService("Selection"), "SelectionChanged")
 		expect(shows(widget, 'the only button with "Buy" in its text')).toBe(true)
-		buy.Parent = world.game:GetService("ReplicatedStorage")
-		world:fire(world.game:GetService("Selection"), "SelectionChanged")
+		buy.Parent = stage.game:GetService("ReplicatedStorage")
+		stage:fire(stage.game:GetService("Selection"), "SelectionChanged")
 		expect(shows(widget, "Locators search the player's PlayerGui")).toBe(true)
 	end)
 
 	test("the window takes Studio's theme colours and follows a change of theme", function()
-		local world = Playthrough.world({ plugin = true })
-		world:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))
+		local stage = Playthrough.backstage({ plugin = true })
+		stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))
 		local colour = Color3.new(1, 0, 0)
-		world:stub("StudioTheme", "GetColor", function()
+		stage:stub("StudioTheme", "GetColor", function()
 			return colour
 		end)
-		world:require(`{SRC}/init.server.luau`)
-		local widget = world.plugin:FindFirstChildOfClass("DockWidgetPluginGui")
+		stage:require(`{SRC}/init.server.luau`)
+		local widget = stage.plugin:FindFirstChildOfClass("DockWidgetPluginGui")
 		local hint = find(widget, "Start `playthrough serve` in your project, then Connect.")
 		expect(hint.TextColor3).toBe(colour)
 		colour = Color3.new(0, 0, 1)
-		world:fire(world.settings.Studio, "ThemeChanged")
+		stage:fire(stage.settings.Studio, "ThemeChanged")
 		expect(hint.TextColor3).toBe(colour)
-		world:fire(world.plugin, "Unloading")
+		stage:fire(stage.plugin, "Unloading")
 		colour = Color3.new(0, 1, 0)
-		world:fire(world.settings.Studio, "ThemeChanged")
+		stage:fire(stage.settings.Studio, "ThemeChanged")
 		expect(hint.TextColor3).toBe(Color3.new(0, 0, 1))
 	end)
 
 	test("Watch runs the specs a save touches, until it is turned off", function()
-		local world, widget, server, click, status = studio()
+		local stage, widget, server, click, status = studio()
 		local runs = 0
-		world:stub(
+		stage:stub(
 			"StudioTestService",
 			"ExecuteMultiplayerTestAsync",
 			function(_: any, _clients: number, args: any): any
@@ -568,17 +568,17 @@ return Playthrough.spec(function()
 		click("Watch")
 		expect(status()).toBe("Watching: saving a spec or the game's code runs the specs again.")
 		server.version = 2
-		world:advance(5)
+		stage:advance(5)
 		expect(runs).toBe(1)
 		expect(status()).toBe("All passed.")
 		-- a new end-to-end spec lists the specs again and runs them all
 		table.insert(server.specs, { file = "e2e/Shop.e2e.luau", path = { "Shop.spec" } })
 		server.changed = { "e2e/Shop.e2e.luau" }
 		server.version = 3
-		world:advance(5)
+		stage:advance(5)
 		expect(runs).toBe(3)
 		server.fail = "serve stopped"
-		world:advance(5)
+		stage:advance(5)
 		expect(status()).toBe("Watch stopped: playthrough serve: serve stopped")
 		expect(find(widget, "Watch")).never.toBeNil()
 		server.fail = nil
@@ -592,7 +592,7 @@ return Playthrough.spec(function()
 		click("Watching")
 		expect(status()).toBe("Stopped watching.")
 		server.version = 4
-		world:advance(5)
+		stage:advance(5)
 		expect(runs).toBe(3)
 	end)
 end)

@@ -1,7 +1,7 @@
 --!strict
--- The Players contract: joining, spawning and leaving as a unit-spec world promises them
--- (packages/cli/src/unit/world/builtins/Players.luau). It needs an engine that can add players,
--- so only worlds run it for now (tests/contracts); an end-to-end run can hold Studio to it later.
+-- The Players contract: joining, spawning and leaving as a unit-spec stage promises them
+-- (packages/backstage/src/builtins/Players.luau). It needs an engine that can add players,
+-- so only stages run it for now (tests/backstage/contracts.spec.luau); an end-to-end run can hold Studio to it later.
 
 export type Engine = {
 	game: any,

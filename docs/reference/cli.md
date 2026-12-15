@@ -261,7 +261,7 @@ are written. At the unit level the module's unit specs run before
 and after: it prints the lines, branches and mutants they cover and catch, then what is left, each
 branch arm no test takes (its condition and the way it must go) and each mutant no test catches,
 marked when it is likely equivalent. A module
-that names the engine (`game`, `Instance`, ...) runs in a `Playthrough.world()` made by each
+that names the engine (`game`, `Instance`, ...) runs on a stage (`Playthrough.backstage()`) made by each
 test. The spec is run
 twice before it is written; what fails is left out. Calls that crashed or never finished are printed as findings. `--static`
 writes tests from the source alone instead, with a TODO where the exact value is yours to write.

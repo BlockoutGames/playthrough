@@ -1,5 +1,5 @@
 --!strict
--- Actions on one element in a client world: each waits for its element as Playwright's do and
+-- Actions on one element in a client stage: each waits for its element as Playwright's do and
 -- says what it was still waiting for; what it sends goes to the stubbed VirtualInput.
 local Playthrough = require("../../../../packages/runtime/src")
 local session = require("../../session")
@@ -23,10 +23,10 @@ end
 
 -- A screen with a Buy button at (100, 200), 200x50, in a ScreenGui Shop.
 local function shop(): (any, any, any, { session.Sent }, any)
-	local world, ui, sent = session.screen()
+	local stage, ui, sent = session.screen()
 	local buy = ui("TextButton", { Name = "Buy", Text = "Buy", AbsolutePosition = Vector2.new(100, 200) })
-	ui("ScreenGui", { Name = "Shop" }, { buy }).Parent = world.player.PlayerGui
-	return world, ui, world:require(`{session.RUNTIME}/Client/Input/Actions.luau`), sent, buy
+	ui("ScreenGui", { Name = "Shop" }, { buy }).Parent = stage.player.PlayerGui
+	return stage, ui, stage:require(`{session.RUNTIME}/Client/Input/Actions.luau`), sent, buy
 end
 
 return Playthrough.spec(function()
@@ -41,7 +41,7 @@ return Playthrough.spec(function()
 	end)
 
 	test("several matches fail at once and list them", function()
-		local world, ui, Actions, _, buy = shop()
+		local stage, ui, Actions, _, buy = shop()
 		ui("TextButton", { Name = "Buy", Text = "Buy again" }).Parent = buy.Parent
 		expect(function()
 			Actions.run("click", BUY, {}, 1)
@@ -55,11 +55,11 @@ return Playthrough.spec(function()
 		expect(function()
 			Actions.run("drag", BUY, {}, 1)
 		end).toThrow("unknown action drag")
-		expect(world.player.PlayerGui).never.toBeNil()
+		expect(stage.player.PlayerGui).never.toBeNil()
 	end)
 
 	test("an action that times out says what it was still waiting for", function()
-		local world, _, Actions, _, buy = shop()
+		local stage, _, Actions, _, buy = shop()
 		local function problem(steps: { any }?): string
 			local ok, message = pcall(Actions.run, "click", steps or BUY, {}, 0.5)
 			assert(not ok, "the click went through")
@@ -74,9 +74,9 @@ return Playthrough.spec(function()
 		buy:SetAttribute("Disabled", true)
 		expect(problem()).toBe('click getByName("Buy"): waited 0.5s; TextButton Shop > Buy "Buy" is disabled')
 		buy:SetAttribute("Disabled", nil)
-		local cover = world.Instance.new("TextButton")
-		world:set(cover, "AbsolutePosition", Vector2.new(0, 0))
-		world:set(cover, "AbsoluteSize", Vector2.new(1280, 662))
+		local cover = stage.Instance.new("TextButton")
+		stage:set(cover, "AbsolutePosition", Vector2.new(0, 0))
+		stage:set(cover, "AbsoluteSize", Vector2.new(1280, 662))
 		cover.Name = "Cover"
 		cover.Text = ""
 		cover.Parent = buy.Parent
@@ -85,36 +85,36 @@ return Playthrough.spec(function()
 		)
 		cover:Destroy()
 		local x = 100
-		world.game:GetService("RunService").Heartbeat:Connect(function()
+		stage.game:GetService("RunService").Heartbeat:Connect(function()
 			x += 10
-			world:set(buy, "AbsolutePosition", Vector2.new(x, 200))
+			stage:set(buy, "AbsolutePosition", Vector2.new(x, 200))
 		end)
 		expect(problem()).toBe('click getByName("Buy"): waited 0.5s; TextButton Shop > Buy "Buy" is still moving')
 	end)
 
 	test("an element a list clips is scrolled into view before the click", function()
-		local world, ui, sent = session.screen()
+		local stage, ui, sent = session.screen()
 		local far = ui("TextButton", { Name = "Far", Text = "Far", AbsolutePosition = Vector2.new(0, 400) })
 		local list = ui("ScrollingFrame", { AbsoluteSize = Vector2.new(200, 300) }, { far })
-		ui("ScreenGui", {}, { list }).Parent = world.player.PlayerGui
+		ui("ScreenGui", {}, { list }).Parent = stage.player.PlayerGui
 		-- The engine would lay the list out again; here the element moves as the canvas does.
 		list:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-			world:set(far, "AbsolutePosition", Vector2.new(0, 400) - list.CanvasPosition)
+			stage:set(far, "AbsolutePosition", Vector2.new(0, 400) - list.CanvasPosition)
 		end)
-		local Actions = world:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
+		local Actions = stage:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
 		Actions.run("click", { { kind = "name", name = "Far" } }, {}, 1)
 		expect(list.CanvasPosition).toBe(Vector2.new(0, 150))
 		expect(log(sent)[1]).toBe("SendMousePosition 100, 333")
 	end)
 
 	test("fill clicks a TextBox to focus it, clears its text and types, then submits", function()
-		local world, ui, sent = session.screen()
+		local stage, ui, sent = session.screen()
 		local box = ui("TextBox", { Name = "Box", Text = "old" })
-		ui("ScreenGui", {}, { box }).Parent = world.player.PlayerGui
-		world:stub(box, "IsFocused", function()
+		ui("ScreenGui", {}, { box }).Parent = stage.player.PlayerGui
+		stage:stub(box, "IsFocused", function()
 			return #sent > 0
 		end)
-		local Actions = world:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
+		local Actions = stage:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
 		Actions.run("fill", BOX, { text = "new", submit = true }, 1)
 		expect(log(sent)).toEqual({
 			"SendMousePosition 100, 83",
@@ -131,14 +131,14 @@ return Playthrough.spec(function()
 	end)
 
 	test("clearing an empty, focused TextBox sends nothing, and fill refuses what is not one", function()
-		local world, ui, sent = session.screen()
+		local stage, ui, sent = session.screen()
 		local box = ui("TextBox", { Name = "Box", Text = "" })
 		ui("ScreenGui", {}, { box, ui("TextButton", { Name = "Buy", AbsolutePosition = Vector2.new(0, 100) }) }).Parent =
-			world.player.PlayerGui
-		world:stub(box, "IsFocused", function()
+			stage.player.PlayerGui
+		stage:stub(box, "IsFocused", function()
 			return true
 		end)
-		local Actions = world:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
+		local Actions = stage:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
 		Actions.run("fill", BOX, { text = "" }, 1)
 		expect(sent).toEqual({})
 		expect(function()
@@ -147,29 +147,29 @@ return Playthrough.spec(function()
 	end)
 
 	test("a TextBox that never takes focus fails the fill", function()
-		local world, ui = session.screen()
+		local stage, ui = session.screen()
 		local box = ui("TextBox", { Name = "Box", Text = "" })
-		ui("ScreenGui", {}, { box }).Parent = world.player.PlayerGui
-		world:stub(box, "IsFocused", function()
+		ui("ScreenGui", {}, { box }).Parent = stage.player.PlayerGui
+		stage:stub(box, "IsFocused", function()
 			return false
 		end)
-		local Actions = world:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
+		local Actions = stage:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
 		expect(function()
 			Actions.run("fill", BOX, { text = "x" }, 1)
 		end).toThrow("TextBox ScreenGui > Box did not take focus when clicked")
 	end)
 
 	test("type and press focus a TextBox first and type at its end; elsewhere they just send", function()
-		local world, ui, sent = session.screen()
+		local stage, ui, sent = session.screen()
 		local box = ui("TextBox", { Name = "Box", Text = "ab" })
 		ui("ScreenGui", {}, { box, ui("TextButton", { Name = "Buy", AbsolutePosition = Vector2.new(0, 100) }) }).Parent =
-			world.player.PlayerGui
+			stage.player.PlayerGui
 		local clicked = false
-		world:stub(box, "IsFocused", function()
+		stage:stub(box, "IsFocused", function()
 			clicked = clicked or #sent > 0
 			return clicked
 		end)
-		local Actions = world:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
+		local Actions = stage:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
 		Actions.run("type", BOX, { text = "c" }, 1)
 		expect(box.SelectionStart).toBe(-1)
 		expect(box.CursorPosition).toBe(3)
@@ -188,13 +188,13 @@ return Playthrough.spec(function()
 	end)
 
 	test("press clicks into a TextBox that is not focused before it sends the key", function()
-		local world, ui, sent = session.screen()
+		local stage, ui, sent = session.screen()
 		local box = ui("TextBox", { Name = "Box" })
-		ui("ScreenGui", {}, { box }).Parent = world.player.PlayerGui
-		world:stub(box, "IsFocused", function()
+		ui("ScreenGui", {}, { box }).Parent = stage.player.PlayerGui
+		stage:stub(box, "IsFocused", function()
 			return #sent > 0
 		end)
-		local Actions = world:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
+		local Actions = stage:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
 		Actions.run("press", BOX, { key = "Return" }, 1)
 		local done = log(sent)
 		expect(done[2]).toContain("SendMouseButton")
@@ -202,16 +202,16 @@ return Playthrough.spec(function()
 	end)
 
 	test("focus captures a TextBox and selects anything else; hover, wheel and scrollIntoView", function()
-		local world, ui, sent = session.screen()
+		local stage, ui, sent = session.screen()
 		local box = ui("TextBox", { Name = "Box", Text = "" })
 		local buy = ui("TextButton", { Name = "Buy", AbsolutePosition = Vector2.new(0, 100) })
-		ui("ScreenGui", {}, { box, buy }).Parent = world.player.PlayerGui
-		local capture = world:stub(box, "CaptureFocus")
-		local Actions = world:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
+		ui("ScreenGui", {}, { box, buy }).Parent = stage.player.PlayerGui
+		local capture = stage:stub(box, "CaptureFocus")
+		local Actions = stage:require(`{session.RUNTIME}/Client/Input/Actions.luau`)
 		Actions.run("focus", BOX, {}, 1)
 		expect(capture).toHaveBeenCalledTimes(1)
 		Actions.run("focus", BUY, {}, 1)
-		expect(world.game:GetService("GuiService").SelectedObject).toBe(buy)
+		expect(stage.game:GetService("GuiService").SelectedObject).toBe(buy)
 		Actions.run("hover", BUY, {}, 1)
 		Actions.run("wheel", BUY, { delta = 2 }, 1)
 		Actions.run("scrollIntoView", BUY, {}, 1)
@@ -221,7 +221,7 @@ return Playthrough.spec(function()
 	end)
 
 	test("waitFor waits for an element to be attached, detached, visible or hidden", function()
-		local world, _, Actions, _, buy = shop()
+		local stage, _, Actions, _, buy = shop()
 		Actions.waitFor(BUY, "attached", 1)
 		Actions.waitFor(BUY, "visible", 1)
 		buy.Visible = false
@@ -229,7 +229,7 @@ return Playthrough.spec(function()
 		expect(function()
 			Actions.waitFor(BUY, "visible", 0.5)
 		end).toThrow('waitFor getByName("Buy") to be visible: waited 0.5s')
-		world.game:GetService("RunService").Heartbeat:Once(function()
+		stage.game:GetService("RunService").Heartbeat:Once(function()
 			buy:Destroy()
 		end)
 		Actions.waitFor(BUY, "detached", 1)

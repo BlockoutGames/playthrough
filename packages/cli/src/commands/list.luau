@@ -11,7 +11,7 @@ local args = require("../util/args")
 local common = require("../levels/common")
 local config = require("../config/config")
 local embedded = require("../embedded")
-local instances = require("../unit/instances")
+local sourcemap = require("../unit/sourcemap")
 local unit = require("../unit/run")
 
 -- What a spec prints while it loads goes to stderr, so stdout stays the JSON alone.
@@ -30,7 +30,7 @@ return {
 	options = { "config" },
 	run = function(parsed: args.Parsed): number
 		local settings = config.load(args.text(parsed, "config"))
-		local tree, treeProblem = instances.fromProject(settings.project, settings.builder, true)
+		local tree, treeProblem = sourcemap.tree(settings.project, settings.builder, true)
 		local files = {}
 		-- End-to-end and unit first, in the order editors have always had them.
 		local order: { common.Level } = { common.E2E, common.UNIT, common.INTEGRATION }

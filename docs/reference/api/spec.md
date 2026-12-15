@@ -18,8 +18,8 @@ Declaring a spec and its tests: options, `test`, `describe`, fixtures, fake time
 | `Playthrough.mocked(fn)`                 | The mock object behind a mock function, with `mock.calls` and Jest's methods. |
 | `Playthrough.timers`                     | Fake timers for unit specs ([Fake timers](#fake-timers)).             |
 | `Playthrough.source(path)`               | A file's text for a unit spec that loads it itself with its own stand-ins; with `--coverage` it is the instrumented copy, counted when the chunk's environment has the spec's `_G`. Unit specs only. |
-| `Playthrough.world(options?)`            | A small Roblox engine that runs your game's modules in a unit spec ([Unit specs with a world](../../guide/world.md#the-api)). Unit specs only. |
-| `Playthrough.cloud()`                    | What several unit worlds share: their clock, DataStores, MessagingService and MemoryStoreService ([Unit specs with a world](../../guide/world.md#the-api)). Unit specs only. |
+| `Playthrough.backstage(options?)`        | A stage of Backstage, a small Roblox engine that runs your game's modules in a unit spec ([Unit specs with Backstage](../../guide/backstage.md#the-api)). Unit specs only. |
+| `Playthrough.cloud()`                    | What several stages share: their clock, DataStores, MessagingService and MemoryStoreService ([Unit specs with Backstage](../../guide/backstage.md#the-api)). Unit specs only. |
 | `Playthrough.dataStores()`               | The session's in-memory DataStoreService on the server ([Saves](remotes.md#saves)). |
 | `Playthrough.clientFunction(name, fn)`   | Declares code a test can run on one client with `client:call`. Call it at the top level of the spec module; `name` is unique across the session. |
 | `Playthrough.version`                    | The runtime's version, such as `"0.1.0"`.                             |
@@ -181,9 +181,9 @@ end)
 In a unit spec, `Playthrough.timers` takes over time for the modules the spec requires:
 `task.delay`, `task.wait`, `task.defer`, `os.clock` and `os.time` follow a clock the test moves,
 so code that waits runs at once. Times are seconds. Every test starts with real time.
-While fake time is on, it moves each [world](../../guide/world.md) the test made as well:
-`advance` advances the world's clock, `runAll` and `runOnlyPending` run its waits and delays,
-and `pending` counts them (worlds on one cloud share one clock, moved once).
+While fake time is on, it moves each [stage](../../guide/backstage.md) the test made as well:
+`advance` advances the stage's clock, `runAll` and `runOnlyPending` run its waits and delays,
+and `pending` counts them (stages on one cloud share one clock, moved once).
 
 | Call                            | Does                                                            |
 | ------------------------------- | --------------------------------------------------------------- |

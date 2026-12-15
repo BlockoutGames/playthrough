@@ -22,7 +22,7 @@ local common = require("../levels/common")
 local embedded = require("../embedded")
 local explore = require("../generate/explore")
 local inspect = require("../generate/inspect")
-local instances = require("../unit/instances")
+local sourcemap = require("../unit/sourcemap")
 local inspectCommand = require("./inspect")
 local json = require("../util/json")
 local spec = require("../generate/spec")
@@ -59,7 +59,7 @@ return {
 		if parsed.flags.static then
 			plan = spec.plan(report, specFile, settings.runtime, existing, member) :: any
 		else
-			local tree, treeProblem = instances.fromProject(settings.project, settings.builder)
+			local tree, treeProblem = sourcemap.tree(settings.project, settings.builder)
 			-- The unit specs that require the module run before and after, so what is left is left.
 			local measured = nil
 			if level == "unit" then

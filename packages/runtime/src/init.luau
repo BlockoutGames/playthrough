@@ -146,34 +146,34 @@ function Playthrough.source(path: string): string
 	return read(path)
 end
 
--- A small Roblox engine for unit specs: one side of the game (a server, or a client with its
--- LocalPlayer) with its own DataModel from the project's sourcemap, module cache and clock.
--- world:require loads project code in it; world:mock, world:stub, world:fire, world:set,
--- world:callback, world:join/leave/spawn and world:advance drive it (docs/guide/world.md).
--- Unit specs only: at the integration and e2e levels the engine is real.
-local function worlds(): any
+-- Backstage, a small Roblox engine for unit specs: a stage is one side of the game (a server, or
+-- a client with its LocalPlayer) with its own DataModel from the project's sourcemap, module cache
+-- and clock. stage:require loads project code in it; stage:mock, stage:stub, stage:fire,
+-- stage:set, stage:callback, stage:join/leave/spawn and stage:advance drive it
+-- (docs/guide/backstage.md). Unit specs only: at the integration and e2e levels the engine is real.
+local function stages(): any
 	-- selene: allow(global_usage) -- the unit runner puts the factories in the run's shared _G
-	local factories = (_G :: any)[Protocol.WORLD_GLOBAL]
+	local factories = (_G :: any)[Protocol.BACKSTAGE_GLOBAL]
 	if factories == nil then
-		error("world() is for unit specs; at the integration and e2e levels the engine is real", 3)
+		error("backstage() is for unit specs; at the integration and e2e levels the engine is real", 3)
 	end
 	return factories
 end
 
-function Playthrough.world(options: {
+function Playthrough.backstage(options: {
 	side: ("server" | "client")?,
 	userId: number?,
 	signals: ("immediate" | "deferred")?,
 	cloud: any,
 	server: any,
 }?): any
-	return worlds().world(options, Mock, Timers)
+	return stages().backstage(options, Mock, Timers)
 end
 
--- What several worlds share as servers of one game do: the clock, DataStores, MessagingService
--- and MemoryStoreService. Pass it as world({ cloud = cloud }).
+-- What several stages share as servers of one game do: the clock, DataStores, MessagingService
+-- and MemoryStoreService. Pass it as backstage({ cloud = cloud }).
 function Playthrough.cloud(): any
-	return worlds().cloud()
+	return stages().cloud()
 end
 
 -- Jest-Lua's globals on Playthrough's runner. An integration test place puts a JestGlobals module

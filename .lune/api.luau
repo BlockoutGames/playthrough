@@ -1,16 +1,16 @@
 --!strict
 -- lune run api
 --
--- Writes packages/cli/src/unit/world/api.luau from Roblox's API dump for the current Studio: each
+-- Writes packages/backstage/src/api.luau from Roblox's API dump for the current Studio: each
 -- class's superclass and the names of its events, methods, callbacks and read-only properties,
--- which Lune's reflection database leaves out. Unit-spec worlds read it to know what an instance
--- has (packages/cli/src/unit/world/reflection.luau). Never edit the output; run this again.
+-- which Lune's reflection database leaves out. Backstage's stages read it to know what an instance
+-- has (packages/backstage/src/reflection.luau). Never edit the output; run this again.
 
 local fs = require("@lune/fs")
 local net = require("@lune/net")
 local serde = require("@lune/serde")
 
-local OUT = "packages/cli/src/unit/world/api.luau"
+local OUT = "packages/backstage/src/api.luau"
 
 -- The live Studio build (setup.rbxcdn.com/versionQTStudio lags behind it).
 local client = net.request("https://clientsettings.roblox.com/v2/client-version/WindowsStudio64")

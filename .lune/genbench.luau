@@ -21,7 +21,7 @@ local config = require("../packages/cli/src/config/config")
 local discover = require("../packages/cli/src/specs/discover")
 local explore = require("../packages/cli/src/generate/explore")
 local inspect = require("../packages/cli/src/generate/inspect")
-local instances = require("../packages/cli/src/unit/instances")
+local sourcemap = require("../packages/cli/src/unit/sourcemap")
 local instrument = require("../packages/cli/src/coverage/instrument")
 local json = require("../packages/cli/src/util/json")
 local mutants = require("../packages/cli/src/mutate/mutants")
@@ -50,7 +50,7 @@ local CORPUS = {
 	"packages/runtime/src/Server/DataStores.luau",
 	"packages/runtime/src/Client/Query/Accessibility.luau",
 	"fixtures/demo/src",
-	"fixtures/world/src",
+	"fixtures/backstage/src",
 }
 
 local OUT = ".playthrough/genbench"
@@ -94,16 +94,16 @@ while index <= #rawArgs do
 end
 
 local settings = config.load(nil)
-local tree, treeProblem = instances.fromProject(settings.project, settings.builder)
+local tree, treeProblem = sourcemap.tree(settings.project, settings.builder)
 local projectTree, projectProblem = tree, treeProblem
 
 -- A module under a project of its own (a fixture game) runs with that project's tree.
-local function treeFor(file: string): (instances.Tree?, string?)
+local function treeFor(file: string): (sourcemap.Tree?, string?)
 	local folder = string.match(file, "^(.*)/") or ""
 	while folder ~= "" do
 		local project = `{folder}/default.project.json`
 		if fs.isFile(project) then
-			return instances.fromProject(project, settings.builder)
+			return sourcemap.tree(project, settings.builder)
 		end
 		folder = string.match(folder, "^(.*)/") or ""
 	end

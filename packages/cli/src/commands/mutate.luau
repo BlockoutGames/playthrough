@@ -10,7 +10,7 @@ local common = require("../levels/common")
 local config = require("../config/config")
 local discover = require("../specs/discover")
 local embedded = require("../embedded")
-local instances = require("../unit/instances")
+local sourcemap = require("../unit/sourcemap")
 local mutants = require("../mutate/mutants")
 local paths = require("../util/paths")
 local unit = require("../unit/run")
@@ -60,7 +60,7 @@ return {
 		local settings = config.load(args.text(parsed, "config"))
 		local minScore = args.integer(parsed, "min-score", 0, 0, 100)
 		local specs = common.specs(settings, common.UNIT)
-		local tree, treeProblem = instances.fromProject(settings.project, settings.builder)
+		local tree, treeProblem = sourcemap.tree(settings.project, settings.builder)
 
 		-- The first failure of the specs with `source` in place of `file`, if any; and how many loop
 		-- ticks the run took.

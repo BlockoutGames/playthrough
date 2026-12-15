@@ -1,5 +1,5 @@
 --!strict
--- Integration specs as a Studio Run session runs them, in a server world with no players: the
+-- Integration specs as a Studio Run session runs them, in a server stage with no players: the
 -- harness gets the batch of files from StudioTestService, prints each file's result for the
 -- command line and ends the test.
 local serde = require("@lune/serde")
@@ -26,7 +26,7 @@ local function printed(server: any): { any }
 end
 
 -- Runs `files` (name -> body(P) giving the module's value, or a Source string) as one batch.
--- Returns the printed results, what the test ended with, and the server world.
+-- Returns the printed results, what the test ended with, and the server stage.
 local function run(files: { { name: string, body: any } }, extra: { [string]: any }?): ({ any }, any, any)
 	local server, folder = session.place()
 	local args: { [string]: any } = { playthrough = true, integration = true, files = {} }
