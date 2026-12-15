@@ -1,0 +1,628 @@
+--!strict
+-- The commands that do not run specs in Studio: doctor, hooks, inspect, generate, list, mutate,
+-- merge-reports, show-report, survey, serve and mcp, each on the fake OS (tests/cli/system.luau).
+local Playthrough = require("../../../packages/runtime/src")
+local system = require("../system")
+local test, expect, describe, when = Playthrough.test, Playthrough.expect, Playthrough.describe, Playthrough.when
+
+local machine = system.install("commands")
+local args = require("../../../packages/cli/src/util/args")
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
+local place = require("../../../packages/cli/src/studio/place")
+place.WORK = `{machine.root}/work`
+
+local COMMANDS = {}
+for _, name in
+	{
+		"initialize",
+		"doctor",
+		"hooks",
+		"inspect",
+		"generate",
+		"list",
+		"mutate",
+		"mergeReports",
+		"showReport",
+		"survey",
+		"serve",
+		"mcp",
+	}
+do
+	COMMANDS[name] = (require :: any)(`../../../packages/cli/src/commands/{name}`)
+end
+
+-- Runs a command (by its module name) with these words: its exit code and what it printed.
+local function playthrough(name: string, ...: string): (number, string)
+	local command = COMMANDS[name]
+	local code = command.run(args.parse({ command.name, ... }))
+	return code, machine.output()
+end
+
+local function failure(name: string, ...: string): string
+	local ok, problem = pcall(playthrough :: any, name, ...)
+	expect(ok).toBe(false)
+	machine.output()
+	return tostring(problem)
+end
+
+local SHOP_SPEC = 'local Playthrough = require("../../../../../packages/runtime/src")\n'
+	.. 'local Shop = require("../../src/Shop")\n'
+	.. "return Playthrough.spec(function()\n"
+	.. '\tPlaythrough.test("price is ten", function()\n'
+	.. "\t\tPlaythrough.expect(Shop.price()).toBe(10)\n"
+	.. "\tend)\n"
+	.. "end)\n"
+
+return Playthrough.spec(function()
+	describe("doctor", function()
+		test("lists what a run needs, and exits 2 for each thing missing", function()
+			machine.installStudio()
+			local config = machine.project(nil, { ["tests/unit/Shop.spec.luau"] = SHOP_SPEC })
+			local code, out = playthrough("doctor", "--config", config)
+			expect(code).toBe(0)
+			expect(out).toContain("ok    Roblox Studio at build/system/commands/LocalAppData")
+			expect(out).toContain("ok    rojo Rojo 7.4.4")
+			expect(out).toContain("ok    project build/system/commands/default.project.json")
+			expect(out).toContain("ok    1 unit spec file(s)")
+			expect(out).toContain("ok    runtime from the project (packages/runtime/src)")
+			expect(out).toContain("ready to run")
+			-- On a CI runner: the desktop session and Rokit.
+			code, out = playthrough("doctor", "--config", config, "--runner")
+			expect(code).toBe(2)
+			expect(out).toContain("ok    desktop session (Console)")
+			expect(out).toContain("FAIL  rokit is not installed (the Playthrough runner kit's setup.ps1 installs it)")
+			machine.programs.rokit = function()
+				return system.result(true, "rokit 1.0.0")
+			end
+			machine.process.os = "macos"
+			machine.programs.launchctl = function()
+				return system.result(true, "Aqua\n")
+			end
+			code, out = playthrough("doctor", "--config", config, "--runner", "--studio", machine.installStudio())
+			machine.process.os = "windows"
+			expect(code).toBe(0)
+			expect(out).toContain("ok    desktop session (Aqua)")
+			expect(out).toContain("ok    rokit")
+		end)
+
+		test("a broken config, no Studio and no builder each fail with what to do", function()
+			machine.write({ ["broken.toml"] = "runtime = [" })
+			fs.removeDir(`{machine.root}/LocalAppData`)
+			local rojo = machine.programs.rojo
+			machine.programs.rojo = nil
+			local code, out = playthrough("doctor", "--config", `{machine.root}/broken.toml`)
+			machine.programs.rojo = rojo
+			expect(code).toBe(2)
+			expect(out).toContain("FAIL  build/system/commands/broken.toml is not valid TOML")
+			expect(out).toContain("FAIL  Roblox Studio was not found")
+			expect(out).toContain("FAIL  rojo is not installed (rokit add rojo-rbx/rojo)")
+			expect(out).toContain("problem(s)")
+			machine.installStudio()
+			local config = machine.project({ builder = "argon", runtime = `{machine.root}/Packages/Playthrough` })
+			code, out = playthrough("doctor", "--config", config)
+			expect(code).toBe(2)
+			expect(out).toContain("FAIL  argon is not installed (rokit add argon-rbx/argon)")
+			expect(out).toContain("FAIL  runtime built into playthrough dev (run playthrough init for editor types)")
+		end)
+	end)
+
+	describe("hooks", function()
+		test("install writes Playthrough's hooks, leaves others', and uninstall removes only its own", function()
+			machine.programs.git = function()
+				return system.result(true, `{machine.root}/git-hooks\n`)
+			end
+			machine.write({ ["git-hooks/pre-push"] = "#!/bin/sh\necho mine\n" })
+			local code, out = playthrough("hooks", "install")
+			expect(code).toBe(0)
+			expect(out).toContain("pre-commit: installed")
+			expect(out).toContain("pre-push: left as it is: someone else wrote it")
+			expect(fs.readFile(`{machine.root}/git-hooks/pre-commit`)).toContain("# playthrough-hook")
+			code, out = playthrough("hooks", "uninstall")
+			expect(out).toContain("pre-commit: removed")
+			expect(fs.isFile(`{machine.root}/git-hooks/pre-push`)).toBe(true)
+			code, out = playthrough("hooks", "uninstall")
+			expect(out).toBe("  no Playthrough hooks to remove")
+		end)
+
+		test("off Windows the hooks are made runnable; outside git, or without hooks, it says so", function()
+			local made = {}
+			machine.programs.git = function()
+				return system.result(true, `{machine.root}/unix-hooks\n`)
+			end
+			machine.programs.chmod = function(arguments: { string })
+				table.insert(made, arguments[2])
+				return system.result(true)
+			end
+			machine.process.os = "linux"
+			playthrough("hooks", "install")
+			machine.process.os = "windows"
+			expect(made).toContain(`{machine.root}/unix-hooks/pre-commit`)
+			machine.programs.git = function()
+				return system.result(false, "", "fatal: not a git repository")
+			end
+			expect(failure("hooks", "install")).toBe(
+				"hooks install works in a git repository: git rev-parse found none here"
+			)
+			machine.chdir(machine.root)
+			expect(failure("hooks", "install")).toBe(
+				"this playthrough has no git hooks built in; build it with lune run bundle"
+			)
+		end)
+	end)
+
+	describe("inspect and generate", function()
+		test("inspect shows a module's functions, which are tested, and its specs", function()
+			machine.chdir(machine.root)
+			machine.project(nil, { ["tests/unit/Shop.spec.luau"] = SHOP_SPEC })
+			fs.writeFile("playthrough.toml", "")
+			local code, out = playthrough("inspect", "src/Shop.luau")
+			expect(code).toBe(0)
+			expect(out).toContain("src/Shop.luau (Shop)")
+			expect(out).toContain("  Shop.price(): number  line 2, untested")
+			expect(out).toContain("specs: tests/unit/Shop.spec.luau")
+			code, out = playthrough("inspect", "src/Shop.luau", "--json")
+			expect(serde.decode("json", out).name).toBe("Shop")
+			fs.writeFile("src/Empty.luau", "--!strict\nexport type Coins = number\nreturn {}\n")
+			code, out = playthrough("inspect", "src/Empty.luau")
+			expect(out).toContain("no exported functions found")
+			expect(out).toContain("types: Coins")
+			expect(out).toContain("specs: none require it")
+			fs.writeFile("src/Untyped.luau", "local M = {}\nfunction M.add(a, b)\n\treturn a + b\nend\nreturn M\n")
+			code, out = playthrough("inspect", "src/Untyped.luau")
+			expect(out).toContain("Untyped.add(a, b)  line 2, untested")
+			expect(failure("inspect")).toBe("inspect takes one module file: playthrough inspect src/shared/Prices.luau")
+			expect(failure("inspect", "src/Nope.luau")).toBe("there is no module at src/Nope.luau")
+		end)
+
+		test("generate writes tests for untested functions, once", function()
+			machine.chdir(machine.root)
+			machine.project()
+			fs.writeFile("playthrough.toml", "")
+			fs.writeFile(
+				"src/Bag.luau",
+				"local Bag = {}\nfunction Bag.add(item: string): boolean\n\treturn true\nend\nfunction Bag.count(): number\n\treturn 0\nend\nreturn Bag\n"
+			)
+			local code, out = playthrough("generate", "src/Bag.luau", "--dry-run")
+			expect(code).toBe(0)
+			expect(out).toContain("Bag.add")
+			code, out = playthrough("generate", "src/Bag.luau", "--member", "add")
+			expect(out).toMatch("^wrote tests/unit/Bag%.spec%.luau: %d+ tests for add")
+			code, out = playthrough("generate", "src/Bag.luau", "--json")
+			local report = serde.decode("json", out)
+			expect(report.exists).toBe(true)
+			expect(report.written).toBe(true)
+			code, out = playthrough("generate", "src/Bag.luau")
+			expect(out).toContain("every function of src/Bag.luau is tested already")
+			fs.writeFile("src/None.luau", "return {}\n")
+			code, out = playthrough("generate", "src/None.luau")
+			expect(out).toBe("src/None.luau exports no functions to test")
+			fs.writeFile("src/Odd.luau", "local Odd = {}\nfunction Odd.one(): number\n\treturn 1\nend\nreturn Odd\n")
+			fs.writeFile("tests/unit/Odd.spec.luau", "return 1\n")
+			expect(failure("generate", "src/Odd.luau")).toBe(
+				"tests/unit/Odd.spec.luau is not a Playthrough spec (Playthrough.spec(...)); add the tests by hand"
+			)
+			expect(failure("generate", "src/Bag.luau", "--level", "e2e")).toBe("--level takes unit or integration")
+			expect(failure("generate", "src/Bag.luau", "--member", "nope")).toBe(
+				"src/Bag.luau exports no function named nope"
+			)
+		end)
+	end)
+
+	describe("list and mutate", function()
+		test("list prints every spec and its tests as JSON, with the file's level", function()
+			local config = machine.project(nil, {
+				["tests/unit/Shop.spec.luau"] = SHOP_SPEC,
+				["tests/e2e/Join.spec.luau"] = machine.spec(),
+			})
+			local code, out = playthrough("list", "--config", config)
+			expect(code).toBe(0)
+			local listed = serde.decode("json", out)
+			expect(listed.files[1].kind).toBe("e2e")
+			expect(listed.files[2].tests[1].name).toBe("price is ten")
+		end)
+
+		test("mutate lists the bugs no spec caught, and holds the score to --min-score", function()
+			local config = machine.project(nil, {
+				["tests/unit/Shop.spec.luau"] = SHOP_SPEC,
+				["src/Weak.luau"] = "return { big = function(n: number) return n > 5 end }\n",
+				["tests/unit/Weak.spec.luau"] = SHOP_SPEC:gsub("Shop", "Weak")
+					:gsub("price%(%)%).toBe%(10%)", "big(10)).toBe(true)"),
+				["src/Loop.luau"] = "return { count = function() local i = 0 while i < 3 do i += 1 end return i end }\n",
+				["tests/unit/Loop.spec.luau"] = SHOP_SPEC:gsub("Shop", "Loop")
+					:gsub("price%(%)%).toBe%(10%)", "count()).toBe(3)"),
+				["src/Load.luau"] = "local LIMIT = 5\nassert(LIMIT == 5)\nreturn { limit = function() return LIMIT end }\n",
+				["tests/unit/Load.spec.luau"] = SHOP_SPEC:gsub("Shop", "Load")
+					:gsub("price%(%)%).toBe%(10%)", "limit()).toBe(5)"),
+				["src/Lonely.luau"] = "return { one = function() return 1 end }\n",
+				["src/Broken.luau"] = "return { two = function() return 2 end }\n",
+				["tests/unit/Broken.spec.luau"] = SHOP_SPEC:gsub("Shop", "Broken")
+					:gsub("price%(%)%).toBe%(10%)", "two()).toBe(3)"),
+			})
+			local code, out = playthrough("mutate", "--config", config, `{machine.root}/src/Shop.luau`)
+			expect(code).toBe(0)
+			expect(out).toContain("mutants caught")
+			expect(out).toContain("Mutation score: 100%")
+			code, out = playthrough("mutate", "--config", config, `{machine.root}/src`, "--min-score", "100")
+			expect(code).toBe(1)
+			expect(out).toContain("src/Loop.luau: 2 of 2 mutants caught (100%)")
+			expect(out).toContain("src/Load.luau: 1 of 1 mutants caught (100%)")
+			expect(out).toContain("line 1: > → >= survived    return { big = function(n: number) return n > 5 end }")
+			expect(out).toContain("src/Lonely.luau: no unit spec requires it, so nothing can catch a mutant")
+			expect(out).toContain("src/Broken.luau: its unit specs fail without a mutant; make them pass first")
+			expect(out).toContain("below --min-score 100")
+			code, out = playthrough("mutate", "--config", config, `{machine.root}/src/Lonely.luau`)
+			expect(code).toBe(1)
+			expect(failure("mutate", "--config", config)).toBe(
+				"mutate takes the modules to mutate: playthrough mutate src/shared/Prices.luau"
+			)
+			expect(failure("mutate", "--config", config, "nowhere")).toBe("there is no module or folder at nowhere")
+		end)
+	end)
+
+	describe("reports", function()
+		test("merge-reports joins runs of each kind and checks the minimums on the whole", function()
+			local config = machine.project({ coverage = { enabled = true, lines = 100 } }, {
+				["tests/unit/Shop.spec.luau"] = SHOP_SPEC,
+				["src/Lonely.luau"] = "local x = 1\nreturn x\n",
+			})
+			local testCommand = require("../../../packages/cli/src/commands/test")
+			testCommand.run(args.parse({ "test", "--config", config, "--report", `{machine.root}/shard-1` }))
+			machine.output()
+			local code, out = playthrough("mergeReports", "--config", config, `{machine.root}/shard-1`)
+			expect(code).toBe(1)
+			expect(out).toContain("unit: Line coverage 66.7% is below 100%")
+			expect(out).toContain("unit: 1 report, 1 passed, 0 flaky, 0 failed, 0 skipped")
+			expect(out).toContain("Wrote build/system/commands/report/index.html")
+			machine.write({ ["combine.toml"] = fs.readFile(config) .. "" })
+			local combined = machine.project({ coverage = { enabled = true, lines = 100, combine = true } })
+			code, out = playthrough("mergeReports", "--config", combined, `{machine.root}/shard-1`)
+			expect(out).toContain("all levels: 66.67% of lines")
+			expect(out).toContain("all levels: Line coverage 66.7% is below 100%")
+			expect(failure("mergeReports", "--config", config)).toBe(
+				"name the reports to merge: playthrough merge-reports shard-1 shard-2"
+			)
+			expect(failure("mergeReports", "--config", config, `{machine.root}/src`)).toContain("no report data in")
+		end)
+
+		test("show-report opens the report in the browser, or says where it is", function()
+			local config = machine.project()
+			pcall(fs.removeDir, `{machine.root}/report`)
+			expect(failure("showReport", "--config", config)).toBe(
+				"there is no report at build/system/commands/report/index.html: run playthrough run or playthrough test first"
+			)
+			machine.write({ ["report/index.html"] = "<html></html>" })
+			local code, out = playthrough("showReport", "--config", config)
+			expect(code).toBe(0)
+			expect(out).toMatch("^Could not open a browser; open .*index%.html yourself%.$")
+			local opened = {}
+			machine.programs.rundll32 = function(arguments: { string })
+				table.insert(opened, arguments[2])
+				return system.result(true)
+			end
+			code, out = playthrough("showReport", `{machine.root}/report`)
+			expect(out).toMatch("^Opened .*index%.html$")
+			expect(opened[1]).toMatch("\\report\\index%.html$")
+		end)
+	end)
+
+	describe("survey", function()
+		test("prints what the game has, as JSON too, and writes specs from it", function()
+			local survey = Playthrough.spy("packages/cli/src/survey/survey.luau")
+			local found = {
+				version = 1,
+				at = 0,
+				project = "default.project.json",
+				remotes = {},
+				prompts = {},
+				clickDetectors = {},
+				guis = {},
+				dataStores = {},
+				modules = {},
+				tools = {},
+				spawns = {},
+				starterGuis = {},
+			}
+			when(survey.run, expect.anything(), expect.anything()).returns(found)
+			local surveyCommand = require("../../../packages/cli/src/commands/survey")
+			local config = machine.project()
+			machine.installStudio()
+			local code =
+				surveyCommand.run(args.parse({ "survey", "--config", config, "--json", `{machine.root}/survey.json` }))
+			expect(code).toBe(0)
+			expect(serde.decode("json", fs.readFile(`{machine.root}/survey.json`)).version).toBe(1)
+			expect(machine.output()).toContain("Survey: ")
+			table.clear(machine.stderr)
+			surveyCommand.run(args.parse({ "survey", "--config", config, "--json", "-", "--targets" }))
+			expect(table.concat(machine.stderr)).toContain("Survey: ")
+			expect(machine.output()).toMatch("^{")
+			when(survey.load, expect.anything()).returns(found)
+			surveyCommand.run(args.parse({ "survey", "--config", config, "--cached", "--dry-run" }))
+			expect(machine.output()).toContain("Would write:")
+			surveyCommand.run(args.parse({ "survey", "--config", config, "--cached", "--write" }))
+			expect(machine.output()).toContain("Specs:")
+			when(survey.load, expect.anything()).returns(nil)
+			local ok, problem = pcall(surveyCommand.run, args.parse({ "survey", "--config", config, "--cached" }))
+			expect(ok).toBe(false)
+			expect(tostring(problem)).toContain("no saved survey at")
+		end)
+	end)
+
+	describe("serve", function()
+		test("answers the Studio plugin: results, the report, files, coverage", function()
+			local opened = {}
+			machine.programs.code = function(arguments: { string })
+				table.insert(opened, arguments[2])
+				return system.result(true)
+			end
+			machine.programs.rundll32 = function()
+				return system.result(true)
+			end
+			local config = machine.project({ coverage = { enabled = true } }, {
+				["tests/e2e/Join.spec.luau"] = machine.spec(),
+				["tests/unit/Shop.spec.luau"] = SHOP_SPEC,
+				["src/Lonely.luau"] = "local x = 1\nreturn x\n",
+				["src/Alone.luau"] = "local x = 1\nreturn x\n",
+			})
+			pcall(fs.removeDir, `{machine.root}/report`)
+			local problems = {}
+			local thread = task.spawn(function()
+				local ok, problem =
+					pcall(COMMANDS.serve.run, args.parse({ "serve", "--config", config, "--port", "34990" }))
+				table.insert(problems, if ok then "returned" else problem)
+			end)
+			-- File reads yield, so the server is up a moment after the command starts.
+			while not machine.servers[34990] and #problems == 0 do
+				task.wait()
+			end
+			expect(problems).toEqual({})
+			local server = machine.servers[34990]
+			local function post(path: string, body: any): (number, any)
+				local response = server.handleRequest({
+					method = "POST",
+					path = path,
+					body = serde.encode("json", body),
+					query = {},
+					headers = { ["x-playthrough"] = "1" },
+				})
+				return response.status, serde.decode("json", response.body)
+			end
+			expect(machine.output()).toContain("playthrough serve: listening on localhost:34990")
+			local function coverage(): any
+				local response =
+					server.handleRequest({ method = "GET", path = "/api/coverage", query = {}, headers = {} })
+				return serde.decode("json", response.body)
+			end
+			expect(coverage()).toEqual({ files = {} })
+			-- The plugin's coverage view shows the last run measured, the least covered file first.
+			local testCommand = require("../../../packages/cli/src/commands/test")
+			testCommand.run(args.parse({ "test", "--config", config, "--unit" }))
+			machine.output()
+			local measured = coverage()
+			expect(measured.files[1].file).toMatch("src/Alone%.luau$")
+			expect(measured.files[2].file).toMatch("src/Lonely%.luau$")
+			expect(measured.files[3].percent).toBe(100)
+			local result = system.passed({ file = `{machine.root}/tests/e2e/Join.spec.luau` }).result
+			expect(post("/api/results", result)).toBe(200)
+			expect(post("/api/results", result)).toBe(200)
+			local _, finished = post("/api/finish", { seconds = 1 })
+			expect(finished.report).toBe(`{machine.root}/report/index.html`)
+			local _, again = post("/api/finish", { seconds = 1 })
+			expect(again.report).toBeNil()
+			expect(post("/api/open", { file = "src/Shop.luau", line = 2 })).toBe(200)
+			expect(opened[1]).toMatch("Shop%.luau:2$")
+			expect(post("/api/show-report", {})).toBe(200)
+			local changes =
+				server.handleRequest({ method = "GET", path = "/api/changes", query = { since = "-1" }, headers = {} })
+			expect(changes.status).toBe(200)
+			task.cancel(thread)
+		end)
+	end)
+
+	describe("mcp", function()
+		test("answers JSON-RPC from stdin, running playthrough as a child for its tools", function()
+			local ran = {}
+			machine.programs.lune = function(arguments: { string }, options: any)
+				table.insert(ran, { arguments = arguments, env = options.env })
+				return { ok = true, code = 0, stdout = "1 passed", stderr = "" }
+			end
+			machine.process.env.PLAYTHROUGH_MCP_CLI = "lune run packages/cli/src/main.luau"
+			local config = machine.project()
+			machine.input = {
+				'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n',
+				"\n",
+				'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"doctor","arguments":{}}}\n',
+				'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_config","arguments":{}}}\n',
+				'{"jsonrpc":"1.0","id":5,"method":"tools/list"}\n',
+				'{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"run_tests","arguments":"all"}}\n',
+				'{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"run_tests","arguments":{"level":"all"}}}\n',
+				'{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"run_tests","arguments":{"files":["Shop",3]}}}\n',
+			}
+			table.clear(machine.stdout)
+			table.clear(machine.stderr)
+			local code = COMMANDS.mcp.run(args.parse({ "mcp", "--config", config }))
+			machine.process.env.PLAYTHROUGH_MCP_CLI = nil
+			expect(code).toBe(0)
+			expect(table.concat(machine.stderr)).toMatch(
+				"^playthrough mcp dev: %d+ tools, reading JSON%-RPC from stdin"
+			)
+			local answers = table.concat(machine.stdout)
+			expect(#machine.stdout).toBe(7)
+			expect(answers).toContain(`"project":"build/system/commands/default.project.json"`)
+			expect(answers).toContain("not a JSON-RPC 2.0 request")
+			expect(answers).toContain("arguments must be an object")
+			expect(answers).toContain("level must be one of unit, integration, e2e")
+			expect(answers).toContain("files must be a list of strings")
+			expect(serde.decode("json", machine.stdout[1]).result.serverInfo.name).toBe("playthrough")
+			expect(ran[1].arguments).toEqual({ "run", "packages/cli/src/main.luau", "doctor", `--config={config}` })
+			expect(ran[1].env.NO_COLOR).toBe("1")
+			expect(fs.readFile(`{machine.root}/report/mcp/doctor.log`)).toBe("1 passed")
+			-- A command line that does not start is the tool's answer, not the server's end.
+			machine.input = {
+				'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n',
+				'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"doctor","arguments":{}}}\n',
+			}
+			table.clear(machine.stdout)
+			COMMANDS.mcp.run(args.parse({ "mcp", "--config", config }))
+			expect(machine.stdout[2]).toContain('"ready":false')
+			expect(fs.readFile(`{machine.root}/report/mcp/doctor.log`)).toBe(
+				"could not start playthrough: program not found"
+			)
+		end)
+	end)
+
+	describe("init", function()
+		local function fresh()
+			local folder = `{machine.root}/fresh`
+			pcall(fs.removeDir, folder)
+			fs.writeDir(folder)
+			machine.chdir(folder)
+		end
+
+		test("writes the config, an empty game and a spec per level, and leaves what is there", function()
+			fresh()
+			fs.writeFile(".gitignore", "node_modules")
+			fs.writeDir(".claude/skills")
+			local code, out = playthrough("initialize")
+			expect(code).toBe(0)
+			expect(out).toContain("wrote playthrough.toml")
+			expect(out).toContain("wrote default.project.json")
+			expect(out).toContain("not written: this development build has no runtime built in")
+			expect(out).toContain("wrote tests/unit/Example.spec.luau")
+			expect(out).toContain("added /.playthrough/ to .gitignore")
+			expect(out).toContain(
+				".claude/skills/playthrough/SKILL.md not written: this development build has no skill built in"
+			)
+			expect(out).toContain("next: playthrough doctor, then playthrough test")
+			expect(fs.readFile(".gitignore")).toBe("node_modules\n/.playthrough/\n")
+			-- Run again over a broken config and another project file, nothing is written over.
+			fs.removeDir(".claude")
+			fs.writeFile("playthrough.toml", "runtime = [")
+			fs.removeFile("default.project.json")
+			fs.writeFile("game.project.json", "{}")
+			code, out = playthrough("initialize")
+			expect(out).toContain("playthrough.toml already exists; left as it is")
+			expect(out).toContain("; the rest uses the defaults")
+			expect(out).toContain(
+				"no default.project.json: set project in playthrough.toml to your Rojo project (game.project.json)"
+			)
+			expect(out).toContain("tests/unit/Example.spec.luau already exists; left as it is")
+			expect(out).toContain("AI agents: copy packages/skill/SKILL.md")
+			expect(fs.readFile(".gitignore")).toBe("node_modules\n/.playthrough/\n")
+			-- A runtime the project installed itself is its own.
+			fs.writeFile("playthrough.toml", 'runtime = "Packages/Playthrough"\n')
+			fs.writeDir("Packages/Playthrough")
+			code, out = playthrough("initialize", "--runtime")
+			expect(out).toBe("Packages/Playthrough is the project's own runtime (a Wally install); left as it is")
+		end)
+
+		test("a bundled playthrough writes its runtime, skill and hooks, and keeps them up to date", function()
+			Playthrough.mock("packages/cli/src/embedded.luau", {
+				version = "9.9.9",
+				runtime = { ["init.luau"] = "return {}\n" },
+				skill = "# skill\n",
+				hooks = { ["pre-commit"] = "#!/bin/sh\n# playthrough-hook\nlune run check\n" },
+			})
+			local initialize = require("../../../packages/cli/src/commands/initialize")
+			local doctor = require("../../../packages/cli/src/commands/doctor")
+			local hooks = require("../../../packages/cli/src/commands/hooks")
+			fresh()
+			fs.writeDir(".agents/skills")
+			initialize.run(args.parse({ "init" }))
+			local out = machine.output()
+			expect(out).toMatch("wrote (%S+) %(the runtime, playthrough 9%.9%.9%)")
+			expect(out).toContain("wrote .agents/skills/playthrough/SKILL.md")
+			expect(fs.readFile(".agents/skills/playthrough/SKILL.md")).toBe("# skill\n")
+			local runtime = string.match(out, "wrote (%S+) %(the runtime") :: string
+			initialize.run(args.parse({ "init", "--runtime" }))
+			expect(machine.output()).toBe(`{runtime} is up to date`)
+			doctor.run(args.parse({ "doctor" }))
+			expect(machine.output()).toContain(
+				`ok    runtime built into playthrough 9.9.9 (editor types from {runtime})`
+			)
+			fs.writeFile(`{runtime}/init.luau`, "return 1\n")
+			doctor.run(args.parse({ "doctor" }))
+			expect(machine.output()).toContain(
+				`runtime built into playthrough 9.9.9 ({runtime} differs from it: run playthrough init to update the editor's types)`
+			)
+			initialize.run(args.parse({ "init", "--runtime" }))
+			expect(machine.output()).toBe(`updated {runtime} (the runtime, playthrough 9.9.9)`)
+			machine.programs.git = function()
+				return system.result(true, ".git/hooks\n")
+			end
+			hooks.run(args.parse({ "hooks", "install" }))
+			machine.output()
+			expect(fs.readFile(".git/hooks/pre-commit")).toContain("lune run check")
+		end)
+	end)
+
+	describe("opener", function()
+		test("opens a file with each system's own program, and the editor at a line", function()
+			local opener = require("../../../packages/cli/src/util/opener")
+			local ran = {}
+			for _, program in { "open", "xdg-open", "rundll32" } do
+				machine.programs[program] = function(arguments: { string })
+					table.insert(ran, `{program} {arguments[#arguments]}`)
+					return system.result(true)
+				end
+			end
+			machine.process.os = "macos"
+			expect((opener.file("a.html"))).toBe(true)
+			machine.process.os = "linux"
+			opener.file("b.html")
+			machine.process.os = "windows"
+			expect(ran).toEqual({ "open a.html", "xdg-open b.html" })
+
+			machine.process.env.PLAYTHROUGH_EDITOR = "subl"
+			local _, problem = opener.atLine("C:/game/src/Shop.luau", 3)
+			expect(problem).toBe(
+				"could not start subl: program not found (set PLAYTHROUGH_EDITOR to your editor's command)"
+			)
+			machine.programs.subl = function()
+				return system.result(false, "", "no such window")
+			end
+			_, problem = opener.atLine("C:/game/src/Shop.luau")
+			expect(problem).toMatch("^subl exited with %d+: no such window$")
+			machine.process.env.PLAYTHROUGH_EDITOR = nil
+
+			-- The report opens when a run ends as [report] open asks, and never in CI.
+			machine.process.env.CI = "true"
+			opener.report("r.html", "always", false)
+			machine.process.env.CI = nil
+			opener.report("s.html", "on-failure", false)
+			opener.report("t.html", "on-failure", true)
+			expect(ran[3]).toBe("rundll32 t.html")
+			expect(ran[4]).toBeNil()
+		end)
+	end)
+
+	describe("a level's run", function()
+		test("random order prints its seed, and a snapshot written is counted", function()
+			local testCommand = require("../../../packages/cli/src/commands/test")
+			local config = machine.project({ unit = { order = "random" } }, {
+				["tests/unit/Shop.spec.luau"] = SHOP_SPEC:gsub("toBe%(10%)", "toMatchSnapshot()"),
+				["tests/unit/Price.spec.luau"] = SHOP_SPEC,
+			})
+			pcall(fs.removeDir, `{machine.root}/tests/unit/__snapshots__`)
+			local code = testCommand.run(args.parse({ "test", "--config", config, "--unit" }))
+			local out = machine.output()
+			expect(code).toBe(0)
+			expect(out).toMatch("Spec files in random order, seed (%d+) %(to repeat: PLAYTHROUGH_UNIT_SEED=%1%)")
+			expect(out).toContain("1 snapshot written")
+			code = testCommand.run(args.parse({ "test", "--config", config, "--unit", "--last-failed" }))
+			expect(code).toBe(0)
+			expect(machine.output()).toBe("no test failed in the last run")
+		end)
+
+		test("a swap whose game file is missing stops the run", function()
+			local runCommand = require("../../../packages/cli/src/commands/run")
+			local config = machine.project({ studio = { swap = { "src/Nope.luau=src/Shop.luau" } } }, {
+				["tests/e2e/Join.spec.luau"] = machine.spec(),
+			})
+			local ok, problem = pcall(runCommand.run, args.parse({ "run", "--config", config }))
+			machine.output()
+			expect(ok).toBe(false)
+			expect(problem).toBe("[studio] swap: src/Nope.luau is not a file")
+		end)
+	end)
+end)

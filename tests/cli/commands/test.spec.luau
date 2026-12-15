@@ -128,7 +128,8 @@ return Playthrough.spec(function()
 			Playthrough.timers.useFake()
 			local watching = require("../../../packages/cli/src/commands/test")
 			machine.studio.answer = system.passed
-			local config = machine.project(nil, BOTH)
+			-- Unit specs only: fake timers move os.time ahead, past the integration session's log.
+			local config = machine.project(nil, { ["tests/unit/Price.spec.luau"] = BOTH["tests/unit/Price.spec.luau"] })
 			local ok, problem = pcall(watching.run, args.parse({ "test", "--config", config, "--watch" }))
 			expect(ok).toBe(false)
 			expect(problem).toBe(STOP)
@@ -136,10 +137,10 @@ return Playthrough.spec(function()
 			expect(out).toContain(`Watching {machine.root}/tests/unit, {machine.root}/tests/integration`)
 			expect(out).toContain("Changed: build/system/test/src/Shop.luau\nNo spec file is touched by the change.")
 			expect(out).toContain(
-				"Changed: build/system/test/tests/unit/Price.spec.luau, build/system/test/src/Shop.luau\n\nUnit specs\n\n  ✓"
+				"Changed: build/system/test/tests/unit/Price.spec.luau, build/system/test/src/Shop.luau\n  ✓"
 			)
 			local _, runs = string.gsub(out, "1 passed", "")
-			expect(runs).toBe(3)
+			expect(runs).toBe(2)
 		end)
 
 		test("a run that fails to start prints why and keeps watching", function()
