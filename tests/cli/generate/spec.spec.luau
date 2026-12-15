@@ -162,6 +162,7 @@ return Playthrough.spec(function()
 			expect(labels("{ number }")).toEqual({ "an empty table" })
 			expect(labels("CFrame")).toEqual({ "the identity CFrame" })
 			expect(labels("any")).toEqual({ "a number", "text" })
+			expect(labels("string | BigNum")).toEqual({ "an empty string", "a long string" })
 		end)
 	end)
 

@@ -295,7 +295,7 @@ end)
 | a record with functions (an interface) | a mock, made above the call: `Playthrough.mock({ send = function() end, ... })`, each function returning an example of its result | |
 | `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim`, `UDim2` | a value | the zero or identity value          |
 | `Instance`             | `Instance.new("Folder")`  |                                                  |
-| a literal or a union   | its first member          |                                                  |
+| a literal or a union   | its first member          | those of its first member                        |
 | a function type        | a function that returns a value of its result type |                         |
 | optional (`T?`)        | as `T`                    | and `nil`                                        |
 | anything else          | `{}` (`{} :: any`, with a TODO, in `--static`) |                                   |

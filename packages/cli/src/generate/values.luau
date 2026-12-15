@@ -303,7 +303,8 @@ end
 -- The edge cases of a parameter of type `text`: per type, and nil when it is optional.
 function values.edges(text: string, aliases: Aliases): { Edge }
 	local base, optional = values.optional(text)
-	local kind = values.kind(base, aliases)
+	-- A union of kinds (`number | BigNum`) is built as its first part, and gets that part's.
+	local kind = values.kind(base, aliases) or values.kind(values.split(base, "|")[1], aliases)
 	local out: { Edge } = {}
 	local typed: { Edge } = EDGES[kind or base] or {}
 	for _, edge in typed do
