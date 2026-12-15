@@ -139,6 +139,15 @@ return {
 			expect(members[1].params[1].optional).toBe(false)
 		end)
 
+		test("a frozen module exports what it would unfrozen", function()
+			local named = inspect.source("local M = {}\nfunction M.add(a: number) end\nreturn table.freeze(M)")
+			expect(#named).toBe(1)
+			expect(named[1].name).toBe("add")
+			local literal = inspect.source("return table.freeze({ sub = function(a: number) end })")
+			expect(#literal).toBe(1)
+			expect(literal[1].name).toBe("sub")
+		end)
+
 		test("a module that returns no table exports nothing", function()
 			expect((inspect.source("return function(a: number) end"))).toEqual({})
 		end)

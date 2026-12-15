@@ -27,7 +27,8 @@ types: Ready, Log, Reply, Command, LogEntry, StepTiming, TestStatus, TraceEntry,
 specs: tests/cli/coverage/coverage.spec.luau, tests/cli/report/retries.spec.luau, tests/runtime/Shared/Trace.spec.luau
 ```
 
-The exports are the functions of the table the module returns (`return M` or `return { ... }`):
+The exports are the functions of the table the module returns (`return M`, `return { ... }`, or
+either in `table.freeze(...)`):
 
 | Written as                                     | Read as                                     |
 | ---------------------------------------------- | ------------------------------------------- |
