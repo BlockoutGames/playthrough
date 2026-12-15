@@ -7,6 +7,8 @@
 -- An existing spec only gains tests: they go before its spec function's closing `end)`, and
 -- nothing it has is changed or removed.
 
+local fs = require("@lune/fs")
+
 local discover = require("../specs/discover")
 local inspect = require("./inspect")
 local paths = require("../util/paths")
@@ -240,10 +242,52 @@ function spec.instanceName(alias: string): string
 end
 
 -- The module's type declarations, by name, as values.luau reads them.
+-- The file a string require in `file` names (`require("./Result")`), if it exists.
+local function requiredFile(file: string, path: string): string?
+	local folder = string.match(file, "^(.*)/[^/]*$") or "."
+	local inside = string.match(path, "^@self/(.*)$") -- an init file's own folder
+	if not inside and string.match(file, "/init%.luau?$") then
+		folder = string.match(folder, "^(.*)/[^/]*$") or "." -- an init file requires beside its folder
+	end
+	local parts = paths.segments(folder)
+	for _, part in string.split(inside or path, "/") do
+		if part == ".." then
+			table.remove(parts)
+		elseif part ~= "." then
+			table.insert(parts, part)
+		end
+	end
+	local base = (if string.sub(folder, 1, 1) == "/" then "/" else "") .. table.concat(parts, "/")
+	for _, ending in { ".luau", ".lua", "/init.luau", "/init.lua" } do
+		if fs.isFile(base .. ending) then
+			return base .. ending
+		end
+	end
+	return nil
+end
+
+-- What a type declaration's text says the type is, without its comments.
+local function typeText(text: string): string
+	local uncommented = string.gsub(text, "%-%-[^\n]*", "")
+	return string.match(uncommented, "=%s*(.*)$") or ""
+end
+
+-- The module's own types, and those of the modules it requires by string (`Result.Result`).
 function spec.typeAliases(report: inspect.Report): values.Aliases
 	local aliases: values.Aliases = {}
 	for _, info in report.types do
-		aliases[info.name] = string.match(info.text, "=%s*(.*)$") or ""
+		aliases[info.name] = typeText(info.text)
+	end
+	local source = if fs.isFile(report.module) then fs.readFile(report.module) else ""
+	for name, path in string.gmatch(source, "local%s+([%a_][%w_]*)%s*=%s*require%s*%(%s*[\"'`]([^\"'`]+)") do
+		local file = requiredFile(report.module, path :: string)
+		if file then
+			for _, info in select(2, inspect.source(fs.readFile(file))) do
+				local text = typeText(info.text)
+				aliases[`{name}.{info.name}`] = text
+				aliases[info.name] = aliases[info.name] or text -- its types name each other unqualified
+			end
+		end
 	end
 	return aliases
 end

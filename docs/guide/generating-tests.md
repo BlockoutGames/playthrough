@@ -98,6 +98,40 @@ end)
 | called Lune's `fs`, `process`, `net` or `stdio` | the call, with `toHaveBeenCalledWith`; the spec mocks that library (`Playthrough.mock("@lune/fs")`), so the test never touches the machine |
 | returned nothing and changed nothing | that it runs without an error                                    |
 
+### How it looks for more
+
+The first calls only use the arguments above. From those it searches for calls that run code no
+kept call ran (it counts lines and branches as `--coverage` does), for up to 20 seconds:
+
+- **Changed arguments.** Each number, string and table of a kept call is changed one way at a
+  time: a number to `0`, one more or less, its negation, its double, and the numbers the module's
+  source holds and the ones either side; a string to `""` and the short strings the source holds;
+  a table loses its last element, repeats its first, drops a field or changes one. A call at a
+  number the source holds that takes another branch than the call it came from is kept too, so
+  a test fails when a comparison moves (`>=` to `>`).
+- **Arguments it learns.** An argument with no type, or one it could only build as `{}`, is first
+  passed as a recording value that notes what the code does with it: the fields it reads, whether
+  it adds to them (a number), joins them to text (a string), calls them or loops over them. The
+  next call passes a value of that shape: `total(order)` that reads `order.price * order.count`
+  gets `{ count = 1, price = 1 }`.
+- **Objects.** When a call returns a table of functions (an object built by a closure, or one
+  with a metatable), each of its functions is called, and called again after another of them;
+  the second call is kept when it gives something else, which shows what the first one changed:
+
+  ```luau
+  test("after add(1), counter().get() returns 1", function()
+  	local counter = Search.counter()
+  	counter.add(1)
+  	expect(counter.get()).toBe(1)
+  end)
+  ```
+
+- **Functions it finds as it runs.** A function the source does not show (one added to the
+  module at run time) is called too.
+
+Types the module takes from another one it requires by string are read from that module:
+`attempts.failed(result: Protocol.FileResult)` gets a whole `FileResult`.
+
 A table too long for one line is spread one field a line, as StyLua writes it; a value too big
 to write (or one that holds itself) is checked by its length or its type. Long strings are
 written as `string.rep(...)`.

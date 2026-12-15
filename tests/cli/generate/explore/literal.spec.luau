@@ -102,4 +102,10 @@ return Playthrough.spec(function()
 		cycle.self = cycle
 		expect(literal.plain(cycle)).toBe(false)
 	end)
+
+	test("raw code is written as it is, and counts as plain", function()
+		local callback = literal.raw("function() end")
+		expect(literal.write({ run = callback })).toBe("{ run = function() end }")
+		expect(literal.plain({ callback })).toBe(true)
+	end)
 end)

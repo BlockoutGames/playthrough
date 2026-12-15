@@ -15,14 +15,21 @@ local instrument = require("../coverage/instrument")
 local literal = require("@self/literal")
 local render = require("@self/render")
 local sandbox = require("@self/sandbox")
+local search = require("@self/search")
+local trace = require("@self/trace")
 local spec = require("./spec")
 local values = require("./values")
 
 local explore = {}
 
+explore.BUDGET = 20 -- seconds of searching, after which only the calls already made are kept
+
 local HEADER = "Characterises %s as it behaves today (playthrough generate). Review each expectation: "
 	.. "one that looks wrong is a bug in the module; fix the module, then generate again."
 local RUNS = 2 -- times the written spec must pass whole
+local ROUNDS = 8 -- rounds of the search at most
+local POOL = 400 -- calls in one round at most
+local VARIANTS = 40 -- changed copies of one kept call at most
 
 export type Options = {
 	runtime: string,
@@ -174,6 +181,23 @@ local function fenceName(library: string, alias: string): string
 	return if name == alias then name .. "Mock" else name
 end
 
+-- A call that passes recording proxies where `candidate` passes a table it built blind (`{}` for a
+-- type it could not read, a record that may lack fields), so the next calls get the real shape.
+local function learnerOf(candidate: sandbox.Candidate): sandbox.Candidate?
+	local learn = {}
+	for at, arg in candidate.args do
+		if string.sub(arg, 1, 1) == "{" then
+			learn[at] = { node = trace.node(), state = { learned = false } }
+		end
+	end
+	if next(learn) == nil then
+		return nil
+	end
+	local learner = table.clone(candidate)
+	learner.seed, learner.label, learner.learn = nil, nil, learn
+	return learner
+end
+
 -- Plans tests for `report`'s untested members by running them. The same as spec.plan's answer,
 -- with what was found and left out.
 function explore.plan(report: inspect.Report, specFile: string, options: Options): Plan
@@ -193,54 +217,302 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 		instrumented = instrumented,
 	}
 
-	local candidates = {}
+	local pool = {}
 	for _, member in report.members do
 		if #member.tests == 0 and (options.member == nil or options.member == member.name) then
 			for _, each in seeds(member, alias, report) do
-				table.insert(candidates, each)
+				each.seed = true
+				table.insert(pool, each)
 			end
 		end
 	end
-	if #candidates == 0 then
-		return plan
+	if #pool == 0 and #report.members > 0 then
+		return plan -- each member has tests (a module with none may still make some as it runs)
 	end
-	local run = sandbox.run(context, candidates)
+	for _, each in table.clone(pool) do
+		local learner = learnerOf(each)
+		if learner then
+			table.insert(pool, learner)
+		end
+	end
 
 	local fences: { [string]: string } = {}
 	for _, library in sandbox.FENCES do
 		fences[library] = fenceName(library, alias)
 	end
 	local folders = machineFolders()
+	local source = fs.readFile(report.module)
+	local constants = search.constants(source)
+	local colons: { [string]: boolean } = {}
+	for name in string.gmatch(source, "function%s+[%w_%.]+:([%w_]+)") do
+		colons[name] = true
+	end
+	local known: { [string]: boolean } = {}
+	for _, member in report.members do
+		known[member.name] = true
+	end
+
+	local kept: { { candidate: sandbox.Candidate, observation: sandbox.Observation } } = {}
+	local covered: { [number]: boolean } = {}
+	local messages: { [string]: boolean } = {} -- member and error message, of kept calls
+	local tried: { [string]: boolean } = {} -- each call tried, by its code
+	local findings: { [string]: boolean } = {}
+	local explored: { [string]: boolean } = {} -- objects whose methods are being searched
+	local started = os.clock()
+	local bySubject: { [string]: { sandbox.Candidate } } = {} -- calls on each object, to follow others
+	local function register(candidate: sandbox.Candidate)
+		local subject = candidate.subject
+		if subject and not candidate.learn and not candidate.after then
+			bySubject[subject] = bySubject[subject] or {}
+			table.insert(bySubject[subject], candidate)
+		end
+	end
+	for _, each in pool do
+		register(each)
+	end
+	local outcomes: { [string]: string } = {} -- what each call that ran did, by its code
+	-- The code a call ran, and how it ended, to tell two calls' paths apart.
+	local function path(observation: sandbox.Observation): string
+		local keys = {}
+		for key in observation.hits do
+			table.insert(keys, key)
+		end
+		table.sort(keys)
+		return `{observation.error or ""}\0{table.concat(keys, " ")}`
+	end
+	local function code(candidate: sandbox.Candidate): string
+		local shown = table.clone(candidate.args)
+		for at in candidate.learn or ({} :: { [number]: sandbox.Learner }) do
+			shown[at] = "?"
+		end
+		return `{table.concat(candidate.setup, "\n")}\n{candidate.target}({table.concat(shown, ", ")})`
+	end
+	local function find(text: string)
+		if not findings[text] then
+			findings[text] = true
+			table.insert(plan.findings, text)
+		end
+	end
+	-- Calls on an object: each of its methods, with no arguments and with recording proxies.
+	local function objectCalls(
+		setup: { string },
+		subject: string?,
+		holder: string,
+		methods: { sandbox.Method },
+		origin: string?
+	): { sandbox.Candidate }
+		local out = {}
+		for _, method in methods do
+			if known[method.name] and not method.own then
+				continue -- the module's own function, through its class: tested as itself
+			end
+			local colon = colons[method.name] or not method.own
+			local count = if colon then math.max(method.arity - 1, 0) else method.arity
+			local base: sandbox.Candidate = {
+				member = if origin then `{origin}.{method.name}` else method.name,
+				setup = setup,
+				target = `{holder}{if colon then ":" else "."}{method.name}`,
+				args = {},
+				subject = subject,
+			}
+			table.insert(out, base)
+			if count > 0 then
+				local learning = table.clone(base)
+				learning.args, learning.learn = table.create(count, "nil"), {}
+				for at = 1, count do
+					(learning.learn :: any)[at] = { node = trace.node(), state = { learned = false } }
+				end
+				table.insert(out, learning)
+			end
+		end
+		return out
+	end
+
+	-- Round by round: run the pool, keep what reaches new code, and make the next pool from it.
+	for round = 1, ROUNDS do
+		local run = sandbox.run(context, pool)
+		local nextPool: { sandbox.Candidate } = {}
+		local function add(candidate: sandbox.Candidate)
+			local text = code(candidate)
+			if not tried[text] then
+				tried[text] = true
+				table.insert(nextPool, candidate)
+				register(candidate)
+			end
+		end
+		if round == 1 and type(run.module) == "table" then
+			-- Functions the source did not show: a module built at run time (`return new()`).
+			local found = {}
+			for _, method in sandbox.methods(run.module) do
+				if not known[method.name] and (options.member == nil or options.member == method.name) then
+					table.insert(found, method)
+				end
+			end
+			for _, each in objectCalls({}, nil, alias, found, nil) do
+				add(each)
+			end
+		end
+		for index, candidate in pool do
+			local observation = run.observations[index]
+			local call = `{candidate.target}({table.concat(candidate.args, ", ")})`
+			if candidate.learn then
+				-- A learning call: build the argument from what it learned, and learn more while it does.
+				local built = table.clone(candidate)
+				local made: { [number]: any } = table.clone(candidate.values or {})
+				built.learn, built.values, built.args = nil, made, table.clone(candidate.args)
+				local more = false
+				for at, learner in candidate.learn do
+					local value = trace.value(learner.node)
+					made[at], built.args[at] = value, literal.write(value) or "{}"
+					more = more or learner.state.learned
+					learner.state.learned = false
+				end
+				add(built)
+				if more and round < ROUNDS then
+					local again = table.clone(candidate)
+					again.target = candidate.target -- the same call, learning further
+					pool[index] = again
+					table.insert(nextPool, again)
+				end
+				continue
+			end
+			if observation.setup then
+				if candidate.seed then
+					table.insert(plan.dropped, `{call}: its setup failed: {observation.setup}`)
+				end
+				continue
+			elseif observation.hung then
+				find(`{call} never finished: {observation.error}`)
+				continue
+			elseif observation.crash then
+				if candidate.seed then
+					find(`{call} crashed: {observation.error}`)
+				end
+				continue
+			elseif
+				onlyHere({ observation.values :: any, observation.error, observation.changed, observation.io }, folders)
+			then
+				table.insert(plan.dropped, `{call}: what it gives holds this machine's folders`)
+				continue
+			elseif existing and #observation.io > 0 then
+				table.insert(plan.dropped, `{call} calls Lune's libraries, which {specFile} does not mock`)
+				continue
+			end
+			local did = `{observation.error or ""}\0{literal.write(observation.values) or "?"}`
+			outcomes[code(candidate)] = did
+			local novel = false
+			for key in observation.hits do
+				novel = novel or not covered[key]
+			end
+			local message = if observation.ok then nil else `{candidate.member}\0{observation.error}`
+			novel = novel or (message ~= nil and not messages[message])
+			-- At a number the source holds, a call that runs other code than the one it came from: a
+			-- boundary, whose test fails when the comparison moves (`>=` to `>`).
+			novel = novel or (candidate.boundary ~= nil and candidate.boundary ~= path(observation))
+			-- After another call, one that gives other than it does alone: the other changed the object.
+			novel = novel or (candidate.alone ~= nil and outcomes[candidate.alone] ~= did)
+			if not (novel or candidate.seed) then
+				continue
+			end
+			for key in observation.hits do
+				covered[key] = true
+			end
+			if message then
+				messages[message] = true
+			end
+			table.insert(kept, { candidate = candidate, observation = observation })
+			if os.clock() - started > explore.BUDGET then
+				continue
+			end
+			-- Each plain argument changed one way at a time.
+			local changes = {}
+			for at, arg in candidate.args do
+				local given = candidate.values or {}
+				local plain, value = given[at] ~= nil, given[at]
+				if not plain then
+					plain, value = search.value(arg)
+				end
+				if plain then
+					for _, variant in search.variants(value, constants) do
+						table.insert(changes, { at = at, value = variant })
+					end
+				end
+			end
+			for count, change in changes do
+				if count > VARIANTS then
+					break
+				end
+				local changed = table.clone(candidate)
+				changed.seed, changed.label, changed.alone = nil, nil, nil
+				local made: { [number]: any } = table.clone(candidate.values or {})
+				made[change.at] = change.value
+				changed.values, changed.args = made, table.clone(candidate.args)
+				changed.boundary = if type(change.value) == "number" and constants.exact[change.value]
+					then path(observation)
+					else nil
+				changed.args[change.at] = literal.write(change.value) or "nil"
+				add(changed)
+			end
+			-- An object it returned: its methods, called on it.
+			local methods = observation.methods
+			if methods and #methods > 0 and not candidate.subject and not explored[candidate.target] then
+				explored[candidate.target] = true
+				local holder = if candidate.member == "new" or not string.match(candidate.member, "^[%a_][%w_]*$")
+					then spec.instanceName(alias)
+					else candidate.member
+				local setup = table.clone(candidate.setup)
+				table.insert(setup, `local {holder} = {call}`)
+				local origin = if holder == candidate.member then `{holder}()` else nil
+				for _, each in objectCalls(setup, holder, holder, methods, origin) do
+					add(each)
+				end
+			elseif candidate.subject and observation.ok and not candidate.after then
+				-- After this call, the subject's other methods: what the call changed shows.
+				local setup = table.clone(candidate.setup)
+				table.insert(setup, call)
+				local short = string.match(call, "[:%.]([%w_]+%(.*)$") :: string
+				local made = table.concat(candidate.setup, "\n")
+				for _, other in bySubject[candidate.subject] do
+					if other.member ~= candidate.member and table.concat(other.setup, "\n") == made then
+						local followed = table.clone(other)
+						followed.setup, followed.after, followed.seed = setup, short, nil
+						followed.alone, followed.boundary = code(other), nil
+						add(followed)
+					end
+				end
+			end
+		end
+		if #nextPool == 0 or os.clock() - started > explore.BUDGET then
+			break
+		end
+		pool = { table.unpack(nextPool, 1, math.min(#nextPool, POOL)) }
+	end
+
 	local tests: { render.Test } = {}
 	local used: { [string]: { [string]: boolean } } = {} -- test name -> libraries it calls
 	local bodies: { [string]: boolean } = {}
 	local firsts: { [string]: boolean } = {}
-	for index, candidate in candidates do
-		local observation = run.observations[index]
-		local call = `{candidate.target}({table.concat(candidate.args, ", ")})`
-		if observation.setup then
-			table.insert(plan.dropped, `{call}: its setup failed: {observation.setup}`)
-			continue
-		elseif observation.hung then
-			table.insert(plan.findings, `{call} never finished: {observation.error}`)
-			continue
-		elseif observation.crash then
-			table.insert(plan.findings, `{call} crashed: {observation.error}`)
-			continue
-		elseif
-			onlyHere({ observation.values :: any, observation.error, observation.changed, observation.io }, folders)
-		then
-			table.insert(plan.dropped, `{call}: what it gives holds this machine's folders`)
-			continue
-		elseif existing and #observation.io > 0 then
-			table.insert(plan.dropped, `{call} calls Lune's libraries, which {specFile} does not mock`)
-			continue
-		end
+	-- Each member's tests together, in the order the members were first kept.
+	local rank: { [string]: number } = {}
+	for index, each in kept do
+		rank[each.candidate.member] = rank[each.candidate.member] or index
+	end
+	local order = {}
+	for index in kept do
+		order[index] = index
+	end
+	table.sort(order, function(a, b)
+		local ra, rb = rank[kept[a].candidate.member], rank[kept[b].candidate.member]
+		return ra < rb or (ra == rb and a < b)
+	end)
+	for _, index in order do
+		local each = kept[index]
+		local candidate, observation = each.candidate, each.observation
 		local kind: "main" | "edge" = if firsts[candidate.member] then "edge" else "main"
-		local made = render.test(candidate, observation, kind, fences)
+		local made = render.test(candidate, observation, kind, fences, used :: any)
 		local body = string.match(made.code, "\n.*$") :: string
 		if bodies[body] then
-			continue -- another seed already made this same test
+			continue -- another call already made this same test
 		end
 		bodies[body] = true
 		firsts[candidate.member] = true
@@ -301,15 +573,15 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 			passes += 1
 		else
 			passes = 0
-			local kept = {}
+			local stable = {}
 			for _, made in tests do
 				if failed[made.name] then
 					table.insert(plan.dropped, `{made.name}: it failed when the spec ran: {failed[made.name]}`)
 				else
-					table.insert(kept, made)
+					table.insert(stable, made)
 				end
 			end
-			tests = kept
+			tests = stable
 		end
 	end
 	plan.tests = tests :: any

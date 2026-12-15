@@ -250,7 +250,10 @@ playthrough generate src/shared/Prices.luau [--level unit|integration] [--member
 Writes tests for each function no spec tests yet by running it: each function is called with
 arguments built from its parameter types and their edge cases, in a sandbox where Lune's `fs`,
 `process`, `net` and `stdio` are mocks, and each call becomes a test that expects exactly what it
-did (the value, the error, what it changed). The spec is run twice before it is written; what
+did (the value, the error, what it changed). It then searches, for up to 20 seconds, for calls
+that reach code the others did not: arguments changed one way at a time and toward the numbers
+and strings the source holds, arguments of unknown shape learned from what the code reads, and
+the functions of objects calls return, called in turn. The spec is run twice before it is written; what
 fails is left out. Calls that crashed or never finished are printed as findings. `--static`
 writes tests from the source alone instead, with a TODO where the exact value is yours to write.
 The spec goes in the level's folder at the module's path (`tests/unit/shared/Prices.spec.luau`).

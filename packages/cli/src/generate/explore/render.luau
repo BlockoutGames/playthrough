@@ -5,6 +5,7 @@
 
 local literal = require("./literal")
 local sandbox = require("./sandbox")
+local search = require("./search")
 
 local render = {}
 
@@ -87,7 +88,8 @@ function render.test(
 	candidate: sandbox.Candidate,
 	observation: sandbox.Observation,
 	kind: "main" | "edge",
-	fences: { [string]: string }
+	fences: { [string]: string },
+	tests: { [string]: boolean } -- test names already used: this one gets a number after it
 ): Test
 	local lines = table.clone(candidate.setup)
 	local args = table.clone(candidate.args)
@@ -128,7 +130,14 @@ function render.test(
 	end
 	for index, code in args do
 		if hoisted[index] then
-			table.insert(lines, `local {hoisted[index]} = {code}`)
+			local head = `local {hoisted[index]} = `
+			local plain, value = search.value(code)
+			if plain and not fits(head .. code) then
+				-- Laid out over lines, two tabs deep; the test's layout adds the lines' first tab.
+				local spread = literal.write(value, { indent = 2, used = #head }) or code
+				code = string.gsub(spread, "\n\t\t", "\n")
+			end
+			table.insert(lines, head .. code)
 		end
 	end
 	local invoked = call()
@@ -220,7 +229,12 @@ function render.test(
 		then `{member}({argsText})`
 		elseif candidate.label then `{member} with {candidate.label}`
 		else member
-	local name = `{head} {outcome}`
+	local name = if candidate.after then `after {candidate.after}, {head} {outcome}` else `{head} {outcome}`
+	local first, count = name, 1
+	while tests[name] do
+		count += 1
+		name = `{first} ({count})`
+	end
 	local body = {}
 	for _, line in lines do
 		table.insert(body, "\t" .. string.gsub(line, "\n", "\n\t"))

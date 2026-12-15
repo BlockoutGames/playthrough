@@ -1,4 +1,5 @@
 --!strict
+local fs = require("@lune/fs")
 local Playthrough = require("../../../packages/runtime/src")
 local inspect = require("../../../packages/cli/src/generate/inspect")
 local spec = require("../../../packages/cli/src/generate/spec")
@@ -221,6 +222,33 @@ return Playthrough.spec(function()
 			expect(spec.alias(named)).toBe("Module3dMath")
 			named.name = "test"
 			expect(spec.alias(named)).toBe("testModule")
+		end)
+	end)
+
+	describe("types", function()
+		test("knows the types of the modules it requires by string, by their qualified names", function()
+			fs.writeDir("build/aliases/lib")
+			fs.writeFile(
+				"build/aliases/Types.luau",
+				"export type Point = { x: number, -- across\n\ty: number }\nreturn {}\n"
+			)
+			fs.writeFile("build/aliases/lib/Inner.lua", "export type Size = number\nreturn {}\n")
+			local source = 'local Types = require("./Types")\nlocal Inner = require("@self/Inner")\n'
+				.. 'local Gone = require("../gone")\nlocal M = {}\nfunction M.move(p: Types.Point, s: Inner.Size) end\nreturn M\n'
+			fs.writeFile("build/aliases/lib/init.luau", source)
+			local members, types = inspect.source(source)
+			local aliases = spec.typeAliases({
+				version = 1,
+				module = "build/aliases/lib/init.luau",
+				name = "lib",
+				members = members,
+				types = types,
+				specs = {},
+			})
+			expect(aliases["Types.Point"]).toBe("{ x: number, \n\ty: number }")
+			expect(aliases.Point).toBe(aliases["Types.Point"])
+			expect(aliases["Inner.Size"]).toBe("number")
+			expect(spec.arguments(members[1].params, aliases)).toEqual({ "{ x = 1, y = 1 }", "1" })
 		end)
 	end)
 

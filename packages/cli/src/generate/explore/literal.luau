@@ -97,6 +97,13 @@ local function repeated(value: string): string
 	return table.concat(parts, " .. ")
 end
 
+-- Code written as it is: a callback inside a generated argument.
+local RAW = table.freeze({})
+
+function literal.raw(text: string): any
+	return setmetatable({ text = text }, RAW)
+end
+
 local DATATYPES: { [string]: (any) -> string } = {
 	Vector3 = function(v)
 		return `Vector3.new({literal.number(v.X)}, {literal.number(v.Y)}, {literal.number(v.Z)})`
@@ -173,7 +180,9 @@ end
 -- A scalar, a datatype or a matcher; nil for a table or a value it cannot write.
 local function scalar(value: any, state: State): string?
 	local kind = typeof(value)
-	if value == nil then
+	if kind == "table" and getmetatable(value) == RAW then
+		return value.text
+	elseif value == nil then
 		return "nil"
 	elseif kind == "boolean" then
 		return tostring(value)
@@ -213,7 +222,7 @@ end
 
 -- The value on one line.
 local function inline(value: any, state: State): string?
-	if type(value) ~= "table" then
+	if type(value) ~= "table" or getmetatable(value) == RAW then
 		return scalar(value, state)
 	end
 	local keys, array = keysOf(value, state)
@@ -238,7 +247,7 @@ end
 -- The value on one line when it fits in what is left of the line, else spread out.
 local function write(value: any, state: State, indent: number, used: number): string?
 	local text = inline(value, state)
-	if not text or type(value) ~= "table" or indent * 4 + used + #text <= WIDTH then
+	if not text or type(value) ~= "table" or getmetatable(value) == RAW or indent * 4 + used + #text <= WIDTH then
 		return text
 	end
 	local keys, array = keysOf(value, state)
@@ -265,7 +274,9 @@ end
 -- Whether `value` holds a function, a thread or a userdata anywhere (it cannot be passed as code).
 function literal.plain(value: any, seen: { [any]: boolean }?): boolean
 	local kind = typeof(value)
-	if kind == "table" then
+	if kind == "table" and getmetatable(value) == RAW then
+		return true
+	elseif kind == "table" then
 		local visited = seen or {}
 		if visited[value] then
 			return false

@@ -124,7 +124,8 @@ return Playthrough.spec(function()
 				"Shop.spin(math.huge) never finished: playthrough: stopped, a loop ran too long",
 			})
 			for _, each in shop.tests do
-				expect(each.member).never.toBe("crash")
+				expect(each.name).never.toMatch("^crash%(%{ name")
+				expect(each.name).never.toMatch("^spin%(math.huge%)")
 			end
 		end)
 
@@ -140,6 +141,67 @@ return Playthrough.spec(function()
 			)
 			expect(shop.text).toContain('local Shop = require("../../tests/cli/generate/explore/fixtures/Shop")')
 			expect(plan(`{FIXTURES}/Shop.luau`, { member = "price" }).tests[1].name).toBe("price(1) returns 10")
+			expect(#plan(`{FIXTURES}/Shop.luau`, { member = "nothing" }).tests).toBe(0)
+		end)
+	end)
+
+	describe("the search", function()
+		local found = plan(`{FIXTURES}/Search.luau`)
+
+		test("tries the numbers the source compares against, and keeps one that takes another branch", function()
+			expect(code(found, 'grade(50) returns "B"')).toContain('expect(Search.grade(50)).toBe("B")')
+			expect(code(found, 'grade(90) returns "A"')).toContain('expect(Search.grade(90)).toBe("A")')
+			expect(code(found, 'grade(51) returns "B"')).toBeNil() -- the same branch as grade(50)
+		end)
+
+		test("learns an argument of no type from what the code does with it", function()
+			expect(code(found, "total({ count = 1, price = 1 }) returns 1")).toContain(
+				"expect(Search.total({ count = 1, price = 1 })).toBe(1)"
+			)
+			expect(code(found, "cap({ max = 1 }) returns 1")).never.toBeNil() -- learned from math.min's error
+			expect(found.findings).toEqual({
+				"Search.total({}) crashed: attempt to perform arithmetic (mul) on nil",
+				"Search.cap({}) crashed: invalid argument #1 to 'min' (number expected, got nil)",
+			})
+		end)
+
+		test("spreads an argument too wide for one line over lines", function()
+			expect(code(found, 'card returns "text of text"')).toContain(
+				'\tlocal profile = {\n\t\tcountry = "text",\n\t\tguild = "text",'
+			)
+		end)
+
+		test("past its time it keeps the calls it made and stops searching", function()
+			local budget = explore.BUDGET
+			explore.BUDGET = 0
+			local quick = plan(`{FIXTURES}/Search.luau`)
+			explore.BUDGET = budget
+			expect(code(quick, 'grade(1) returns "C"')).never.toBeNil()
+			expect(code(quick, 'grade(50) returns "B"')).toBeNil()
+		end)
+
+		test("calls the functions of an object a call returned, and calls them again after another", function()
+			expect(code(found, "counter().add(1) returns 1")).toBe(
+				'test("counter().add(1) returns 1", function()\n'
+					.. "\tlocal counter = Search.counter()\n"
+					.. "\texpect(counter.add(1)).toBe(1)\nend)"
+			)
+			expect(code(found, "after add(1), counter().get() returns 1")).toBe(
+				'test("after add(1), counter().get() returns 1", function()\n'
+					.. "\tlocal counter = Search.counter()\n"
+					.. "\tcounter.add(1)\n"
+					.. "\texpect(counter.get()).toBe(1)\nend)"
+			)
+		end)
+
+		test("tests functions the module only gains as it runs", function()
+			expect(code(found, "double(1) returns 2")).toContain("expect(Search.double(1)).toBe(2)")
+		end)
+
+		test("learns the shape of a record whose fields it could not know", function()
+			expect(code(shop, "crash({ missing = { value = true } }) returns true")).toContain(
+				"expect(Shop.crash({ missing = { value = true } })).toBe(true)"
+			)
 		end)
 	end)
 

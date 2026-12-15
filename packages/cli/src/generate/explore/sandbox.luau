@@ -17,6 +17,7 @@ local instrument = require("../../coverage/instrument")
 local mutants = require("../../mutate/mutants")
 local paths = require("../../util/paths")
 local spec = require("../spec")
+local trace = require("./trace")
 local unit = require("../../unit/run")
 
 local sandbox = {}
@@ -27,6 +28,8 @@ sandbox.FENCES = { "@lune/fs", "@lune/process", "@lune/net", "@lune/stdio" }
 local HUNG = "playthrough: stopped, a loop ran too long"
 local PROBE = "__PTprobe"
 local FENCE = "__PTfence"
+local PROXY = "__PTproxy"
+local MODULE = "__PTmodule"
 local LOOP_BUDGET = 1e6 -- loop ticks a call may take
 local TIMEOUT = 2 -- seconds a probe test may wait
 
@@ -39,7 +42,19 @@ export type Candidate = {
 	subject: string?, -- the local the call may change ("shop")
 	label: string?, -- what is special about the arguments, for the test's name
 	names: { string }?, -- each argument's parameter name
+	values: { [number]: any }?, -- arguments known as plain values, which the search may change
+	learn: { [number]: Learner }?, -- arguments passed as recording proxies: the call only teaches
+	after: string?, -- the call the setup makes first, for the test's name
+	alone: string?, -- following another call: the code of this call alone, to tell what the other changed
+	boundary: string?, -- changed to a number the source holds: the path of the call it came from
+	seed: boolean?, -- written whatever it covers
 }
+
+-- What a recording proxy learns, kept from one call to the next.
+export type Learner = { node: trace.Node, state: trace.State }
+
+-- A function of the module or of an object a call returned.
+export type Method = { name: string, own: boolean, arity: number, vararg: boolean }
 
 export type IoCall = { library: string, name: string, args: { n: number, [number]: any } }
 export type Observation = {
@@ -55,6 +70,7 @@ export type Observation = {
 	hits: { [number]: number }, -- coverage counters the call moved: key -> times
 	io: { IoCall },
 	setup: string?, -- why the setup failed; nothing else is set then
+	methods: { Method }?, -- the functions of the table it returned
 }
 
 export type Context = {
@@ -103,7 +119,8 @@ function sandbox.isCrash(message: string): boolean
 	return false
 end
 
--- A deep copy without metatables; a table met twice is copied once.
+-- A deep copy of the raw fields, without metatables (a recording proxy copies empty); a table met
+-- twice is copied once.
 local function copy(value: any, seen: { [any]: any }?): any
 	if type(value) ~= "table" then
 		return value
@@ -114,7 +131,7 @@ local function copy(value: any, seen: { [any]: any }?): any
 	end
 	local out = {}
 	done[value] = out
-	for key, item in value do
+	for key, item in next, value do
 		out[copy(key, done)] = copy(item, done)
 	end
 	return out
@@ -133,13 +150,13 @@ local function same(a: any, b: any, seen: { [any]: any }?): boolean
 		return true
 	end
 	pairsSeen[a] = b
-	for key, item in a do
-		if not same(item, b[key], pairsSeen) then
+	for key, item in next, a do
+		if not same(item, rawget(b, key), pairsSeen) then
 			return false
 		end
 	end
-	for key in b do
-		if a[key] == nil then
+	for key in next, b do
+		if rawget(a, key) == nil then
 			return false
 		end
 	end
@@ -163,13 +180,18 @@ local function probeSource(context: Context, candidates: { Candidate }): string
 		lines,
 		`local {context.alias} = require("{spec.requirePath(context.specFile, spec.moduleTarget(context.file))}")`
 	)
+	table.insert(lines, `_G.{MODULE}({context.alias})`)
 	table.insert(lines, `return Playthrough.spec(\{ timeout = {TIMEOUT} }, function()`)
 	for index, candidate in candidates do
 		table.insert(lines, `Playthrough.test("{index}", function()`)
 		for _, line in candidate.setup do
 			table.insert(lines, line)
 		end
-		local args = table.concat(candidate.args, ", ")
+		local shown = table.clone(candidate.args)
+		for at in candidate.learn or ({} :: { [number]: Learner }) do
+			shown[at] = `_G.{PROXY}({index}, {at})`
+		end
+		local args = table.concat(shown, ", ")
 		table.insert(
 			lines,
 			`_G.{PROBE}({index}, table.pack({args}), function(...) return {candidate.target}(...) end, {candidate.subject or "nil"})`
@@ -183,7 +205,38 @@ end
 export type Run = {
 	observations: { [number]: Observation },
 	hits: Protocol.Coverage, -- the whole run's coverage counters
+	module: any, -- what the module returned
 }
+
+-- The functions of a table (its own, and its class's through __index), by name; none starting with _.
+function sandbox.methods(value: any): { Method }
+	local out: { Method } = {}
+	local seen = {}
+	local function scan(from: any, own: boolean)
+		if type(from) ~= "table" then
+			return
+		end
+		for name, fn in next, from do
+			if
+				type(name) == "string"
+				and type(fn) == "function"
+				and string.sub(name, 1, 1) ~= "_"
+				and not seen[name]
+			then
+				seen[name] = true
+				local arity, vararg = debug.info(fn, "a")
+				table.insert(out, { name = name, own = own, arity = arity, vararg = vararg })
+			end
+		end
+	end
+	scan(value, true)
+	local meta = getmetatable(value)
+	scan(if type(meta) == "table" then rawget(meta, "__index") else nil, false)
+	table.sort(out, function(a, b)
+		return a.name < b.name
+	end)
+	return out
+end
 
 -- A run's _G with loop ticks that stop a loop after LOOP_BUDGET of them, and what restarts the count.
 function sandbox.globals(): ({ [any]: any }, () -> ())
@@ -233,6 +286,15 @@ function sandbox.run(context: Context, candidates: { Candidate }): Run
 	globals[FENCE] = function(lookup: (any) -> any, libraries: { [string]: any })
 		mocked, fences = lookup, libraries
 	end
+	local module: any = nil
+	globals[MODULE] = function(value: any)
+		module = value
+	end
+	globals[PROXY] = function(index: number, at: number): any
+		local learner = (candidates[index].learn :: { [number]: Learner })[at]
+		learner.state.last = nil
+		return trace.proxy(learner.node, learner.state)
+	end
 	-- Each fenced function's calls so far.
 	local function ioCounts(): { [any]: number }
 		local counts = {}
@@ -272,12 +334,16 @@ function sandbox.run(context: Context, candidates: { Candidate }): Run
 				values[at - 1] = copy(packed[at])
 			end
 			observation.values = values
+			observation.methods = if type(packed[2]) == "table" then sandbox.methods(packed[2]) else nil
 		else
 			local problem = packed[2]
 			observation.hung = problem == HUNG
 			observation.error = sandbox.message(problem)
 			observation.raw = if type(problem) == "string" then nil else copy(problem)
 			observation.crash = observation.error ~= nil and sandbox.isCrash(observation.error)
+			for _, learner in candidates[index].learn or ({} :: { [number]: Learner }) do
+				trace.blame(learner.state, observation.error or "")
+			end
 		end
 		for at = 1, args.n do
 			local after = copy(args[at])
@@ -343,7 +409,7 @@ function sandbox.run(context: Context, candidates: { Candidate }): Run
 				}
 		end
 	end
-	return { observations = observations, hits = globals[Protocol.COVERAGE_GLOBAL] or {} }
+	return { observations = observations, hits = globals[Protocol.COVERAGE_GLOBAL] or {}, module = module }
 end
 
 return sandbox
