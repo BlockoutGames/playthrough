@@ -7,16 +7,20 @@ local test, expect = Playthrough.test, Playthrough.expect
 local NONE: search.Constants = { numbers = {}, strings = {}, exact = {} }
 
 return Playthrough.spec(function()
-	test("constants are the source's numbers with their neighbours, smallest first, and its short strings", function()
-		local found = search.constants(
-			"if level > 10 then return \"max\" elseif kind == 'gold-coin' then return 0x10 end\n"
-				.. 'local _ = "has space", "'
-				.. string.rep("x", 25)
-				.. '", 1e10, 10, "max"'
-		)
-		expect(found.numbers).toEqual({ 9, 10, 11, 15, 16, 17 })
-		expect(found.strings).toEqual({ "max", "gold-coin", "has space" })
-	end)
+	test(
+		"constants are the source's numbers with their neighbours, smallest first, its short strings and field names",
+		function()
+			local found = search.constants(
+				"if level > 10 then return \"max\" elseif kind == 'gold-coin' then return 0x10 end\n"
+					.. 'local _ = "has space", "'
+					.. string.rep("x", 25)
+					.. '", 1e10, 10, "max", [[long]], `{level}`, { cap = level, cap = level }'
+			)
+			expect(found.numbers).toEqual({ 9, 10, 11, 15, 16, 17 })
+			-- Punctuation and spaces first; a table's field names are strings too.
+			expect(found.strings).toEqual({ "gold-coin", "has space", "max", "cap" })
+		end
+	)
 
 	test("constants keep the first sixteen of each", function()
 		local parts = {}
@@ -44,13 +48,10 @@ return Playthrough.spec(function()
 		expect(search.variants(math.huge, NONE)).toEqual({ 0, -math.huge })
 	end)
 
-	test("a string becomes empty, a constant, or itself and a constant; a boolean flips", function()
-		expect(search.variants("hello", { numbers = {}, strings = { "max", "hello" }, exact = {} })).toEqual({
-			"",
-			"max",
-			"hellomax",
-			"hellohello",
-		})
+	test("a string becomes empty, a constant, or itself and a constant or a character; a boolean flips", function()
+		local found = search.variants("hello", { numbers = {}, strings = { "max", "hello" }, exact = {} })
+		expect({ table.unpack(found, 1, 6) }).toEqual({ "", "max", "hellomax", "hellohello", "hello ", "hello\n" })
+		expect(found).toContain('hello"')
 		expect(search.variants(true, NONE)).toEqual({ false })
 	end)
 
@@ -71,7 +72,12 @@ return Playthrough.spec(function()
 				{ 1, 4 },
 			})
 			expect(search.variants({ on = true }, NONE)).toEqual({ {}, { on = false } })
-			expect(search.variants({}, NONE)).toEqual({ { 1 }, { "text" } } :: { any })
+			expect(search.variants({}, NONE)).toEqual({ { 1 }, { "text" }, { text = 1 } } :: { any })
+			-- An empty one also becomes a map keyed by each of the source's words.
+			local words = { numbers = {}, strings = { "a-b", "tests", "logs" }, exact = {} }
+			expect(search.variants({}, words)).toEqual(
+				{ { 1 }, { "text" }, { text = 1 }, { tests = {} }, { logs = {} } } :: { any }
+			)
 		end
 	)
 

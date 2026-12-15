@@ -111,9 +111,13 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
 
 - **Changed arguments.** Each number, string and table of a kept call is changed one way at a
   time: a number to `0`, one more or less, its negation, its double, and the numbers the module's
-  source holds and the ones either side; a string to `""` and the short strings the source holds;
-  a table loses its last element, repeats its first, drops a field or changes one (the fields
-  take turns, down to tables three levels deep). A call at a
+  source holds and the ones either side; a string to `""`, the short strings the source holds
+  (punctuation first), and itself followed by one of them or by a character text formats turn on
+  (a space, a newline, a digit, a quote, ...); a table loses its last element, repeats its
+  first, drops a field or changes one (the fields take turns, down to tables three levels deep),
+  and an empty one becomes a list or a map keyed by the source's words and table field names
+  (`{ tests = {} }`).
+  The members take turns too, so one with many changes leaves room for the rest. A call at a
   number the source holds that takes another branch than the call it came from is kept too, so
   a test fails when a comparison moves (`>=` to `>`).
 - **Arguments it learns.** An argument with no type, or one it could only build as `{}`, is first
@@ -215,9 +219,11 @@ end)
 An existing spec is left alone for such a module: generate its tests into a new spec.
 
 A module that reads the clock or waits (`os.time`, `os.clock`, `task.delay`, `task.wait`, ...)
-gets [fake timers](../reference/api/spec.md) in each test, with `os.time` counting from 0, so what it reads is
-the same each run; the delays a call started are run with `Playthrough.timers.advance` before
-the test checks what they changed:
+gets [fake timers](../reference/api/spec.md) in each test, with `os.time` counting from 0; the
+delays a call started are run with `Playthrough.timers.advance` before the test checks what they
+changed. The calls that become tests are run again with the clock moved on, and a value that
+changes then reads the time: it is checked by its type (`expect.any("number")`), so the test
+passes whenever it runs.
 
 ```luau
 test.beforeEach(function()

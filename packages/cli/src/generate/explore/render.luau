@@ -50,7 +50,10 @@ local function short(value: any): string
 		return `a {value.className}`
 	end
 	local text = literal.write(value, { budget = 40 })
-	if text and #text <= 30 and not string.find(text, "\n") then
+	local any = if text then string.match(text, '^expect%.any%("(%a+)"%)$') else nil
+	if any then
+		return `a {any}`
+	elseif text and #text <= 30 and not string.find(text, "\n") then
 		return text
 	end
 	local kind = typeof(value)

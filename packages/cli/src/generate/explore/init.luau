@@ -580,11 +580,43 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 		if #nextPool == 0 or os.clock() - started > explore.BUDGET then
 			break
 		end
-		pool = { table.unpack(nextPool, 1, math.min(#nextPool, POOL)) }
+		-- The members take turns, so one with many changes to try leaves room for the others.
+		local byMember: { [string]: { sandbox.Candidate } }, members = {}, {}
+		for _, each in nextPool do
+			if not byMember[each.member] then
+				byMember[each.member] = {}
+				table.insert(members, each.member)
+			end
+			table.insert(byMember[each.member], each)
+		end
+		pool = {}
+		for turn = 1, #nextPool do
+			for _, member in members do
+				if #pool < POOL and byMember[member][turn] then
+					table.insert(pool, byMember[member][turn])
+				end
+			end
+		end
 	end
 
 	-- The fewest calls that keep what the kept ones reach, and the mutants any call catches.
 	kept, plan.survivors = minimise.select(context, source, valid)
+
+	-- The calls again, os.time starting later: what changes reads the clock, and is checked by its type.
+	local shifted = table.clone(context)
+	shifted.shifted = true
+	local again = {}
+	for _, entry in kept do
+		table.insert(again, entry.candidate)
+	end
+	local rerun = sandbox.run(shifted, again)
+	for index, entry in kept do
+		local observation, other = entry.observation, rerun.observations[index]
+		if observation.ok and other.ok then
+			observation.values = sandbox.loosen(observation.values, other.values)
+			observation.changed = sandbox.loosen(observation.changed, other.changed)
+		end
+	end
 
 	local tests: { render.Test } = {}
 	local used: { [string]: { [string]: boolean } } = {} -- test name -> libraries it calls

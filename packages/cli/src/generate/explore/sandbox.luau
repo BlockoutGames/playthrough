@@ -93,6 +93,7 @@ export type Context = {
 	world: boolean?, -- the module needs the engine: each test makes a Playthrough.world and requires it there
 	stubs: { string }?, -- in a world, the engine methods stubbed before the module loads (world:stub lines)
 	timers: boolean?, -- the module reads the clock or waits: each test makes the timers fake
+	shifted: boolean?, -- fake os.time starts later than the spec's, to find what reads the time
 }
 
 -- Luau's own errors, which say the code broke rather than refused.
@@ -187,6 +188,21 @@ local function same(a: any, b: any, seen: { [any]: any }?): boolean
 end
 sandbox.same = same
 
+-- `value` with each part that differs in `other` (the same call's, the clock moved) as a check of
+-- its type: what reads the time is not the same each run.
+function sandbox.loosen(value: any, other: any): any
+	if same(value, other) or (type(value) == "function" and type(other) == "function") then
+		return value
+	elseif type(value) == "table" and type(other) == "table" and getmetatable(value) == nil then
+		local out = {}
+		for key, item in value do
+			out[key] = sandbox.loosen(item, other[key])
+		end
+		return out
+	end
+	return literal.raw(`expect.any("{typeof(value)}")`)
+end
+
 -- What a call did, as text that tells two calls apart: its error, what it returned and what it
 -- changed (an object that holds itself writes as `?`, so only whether it changed).
 function sandbox.outcome(observation: Observation): string
@@ -280,7 +296,8 @@ local function probeSource(context: Context, candidates: { Candidate }): string
 	for index, candidate in candidates do
 		table.insert(lines, `Playthrough.test("{index}", function()`)
 		if context.timers then
-			table.move(sandbox.TIMERS, 1, #sandbox.TIMERS, #lines + 1, lines)
+			table.insert(lines, sandbox.TIMERS[1])
+			table.insert(lines, if context.shifted then "Playthrough.timers.setSystemTime(1000)" else sandbox.TIMERS[2])
 		end
 		for _, line in candidate.setup do
 			table.insert(lines, line)

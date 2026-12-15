@@ -129,11 +129,15 @@ return Playthrough.spec(function()
 			end
 		end)
 
-		test("values that change from run to run, or name this machine's folders, are left out", function()
-			expect(shop.dropped[1]).toBe("Shop.folder(): what it gives holds this machine's folders")
-			expect(shop.dropped[2]).toMatch("^now%(%) returns [%d%.]+: it failed when the spec ran: expected ")
-			expect(#shop.dropped).toBe(2)
-		end)
+		test(
+			"a value that names this machine's folders is left out; one that changes is checked by its type",
+			function()
+				expect(shop.dropped).toEqual({ "Shop.folder(): what it gives holds this machine's folders" })
+				expect(code(shop, "now() returns a number")).toContain(
+					'expect(Shop.now()).toEqual(expect.any("number"))'
+				)
+			end
+		)
 
 		test("starts with what it is, and is the same file each time", function()
 			expect(shop.text).toContain(
@@ -277,13 +281,19 @@ return Playthrough.spec(function()
 	end)
 
 	describe("a module that reads the clock or waits", function()
-		test("gets fake timers in each test, and runs the waits a call started before it checks", function()
+		test("gets fake timers, runs the waits a call started, and checks what reads the clock by its type", function()
 			local cooldown = plan(`{FIXTURES}/Cooldown.luau`)
 			expect(cooldown.text).toContain(
 				"\ttest.beforeEach(function()\n\t\tPlaythrough.timers.useFake()\n"
 					.. "\t\tPlaythrough.timers.setSystemTime(0)\n\tend)"
 			)
-			expect(code(cooldown, "stamp() returns 0")).never.toBeNil()
+			-- Run again with os.time starting later, what reads the clock is checked by its type.
+			expect(code(cooldown, "stamp() returns a number")).toContain(
+				'expect(Cooldown.stamp()).toEqual(expect.any("number"))'
+			)
+			expect(code(cooldown, "since() returns a table")).toContain(
+				'expect(Cooldown.since()).toEqual({ label = "since", started = expect.any("number") })'
+			)
 			expect(code(cooldown, 'later({ "text" }) changes log')).toContain(
 				'Cooldown.later(log)\n\tPlaythrough.timers.advance(2)\n\texpect(log).toEqual({ "text", "done" })'
 			)
@@ -353,6 +363,23 @@ return Playthrough.spec(function()
 			render.test = real
 			expect(made.problem).toMatch("^the generated spec did not load: ")
 			expect(made.text).toBeNil()
+		end)
+
+		test("a test that fails when the written spec runs is left out, with why", function()
+			local real = render.test
+			render.test = function(...)
+				local made = real(...)
+				if made.member == "start" then
+					made.code = string.gsub(made.code, "\nend%)$", '\n\terror("changed")\nend)')
+				end
+				return made
+			end
+			local made = plan(`{FIXTURES}/Timer.luau`)
+			render.test = real
+			expect(made.dropped[#made.dropped]).toMatch(
+				"^start%(1%) returns .*: it failed when the spec ran: .*changed"
+			)
+			expect(code(made, "tick(state, 1) returns true")).never.toBeNil()
 		end)
 
 		test("one that fails to load, or exports nothing, gives no tests", function()

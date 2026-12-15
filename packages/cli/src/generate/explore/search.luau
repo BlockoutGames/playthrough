@@ -18,9 +18,10 @@ export type Constants = {
 }
 
 local MAX_NUMBERS, MAX_STRINGS = 16, 16
+local CHARACTERS = { " ", "\n", "1", '"', "'", ",", ".", "-", "(", "[", "{", "/", "\\" }
 
--- The numbers (each, and one either side) and short strings (without escapes) the module's source
--- holds.
+-- The numbers (each, and one either side), short strings and table field names the module's
+-- source holds.
 function search.constants(source: string): Constants
 	local numbers, strings, exact = {}, {}, {}
 	local seenNumbers, seenStrings = {}, {}
@@ -30,8 +31,16 @@ function search.constants(source: string): Constants
 			table.insert(numbers, value)
 		end
 	end
-	for _, token in lexer.tokenize(source) do
-		if token.kind == "number" then
+	local tokens = lexer.tokenize(source)
+	for index, token in tokens do
+		local before, after = tokens[index - 1], tokens[index + 1]
+		if token.kind == "name" and before and (before.value == "{" or before.value == ",") and after.value == "=" then
+			-- A table's field name (`{ tests = true }`): a key the module may look a string up by.
+			if not seenStrings[token.value] then
+				seenStrings[token.value] = true
+				table.insert(strings, token.value)
+			end
+		elseif token.kind == "number" then
 			local value = tonumber(token.value)
 			if value then
 				exact[value] = true
@@ -39,14 +48,28 @@ function search.constants(source: string): Constants
 				addNumber(value - 1)
 				addNumber(value + 1)
 			end
-		elseif token.kind == "string" then
-			local text = string.match(token.value, '^"([^"\\]*)"$') or string.match(token.value, "^'([^'\\]*)'$")
-			if text and #text <= 24 and not seenStrings[text] then
+		elseif token.kind == "string" and string.match(token.value, "^[\"']") then
+			local plain, text = search.value(token.value)
+			if plain and #text <= 24 and not seenStrings[text] then
 				seenStrings[text] = true
 				table.insert(strings, text)
 			end
 		end
 	end
+	-- Punctuation and spaces first: the delimiters and markers a parser branches on ("--", "\n").
+	local function word(text: string): boolean
+		return string.match(text, "^[%w_]*$") ~= nil
+	end
+	local order = {}
+	for index, text in strings do
+		order[text] = index
+	end
+	table.sort(strings, function(a, b)
+		if word(a) ~= word(b) then
+			return not word(a)
+		end
+		return order[a] < order[b]
+	end)
 	-- The smallest first: bounds near zero decide the most branches.
 	table.sort(numbers, function(a, b)
 		return math.abs(a) < math.abs(b) or (math.abs(a) == math.abs(b) and a < b)
@@ -107,8 +130,13 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 			add(each)
 		end
 		if #value <= 100 then
+			-- The constants one after another, and the characters text formats turn on, as text the
+			-- module parses; the source's own first.
 			for _, each in constants.strings do
-				add(value .. each) -- the constants one after another, as text the module parses
+				add(value .. each)
+			end
+			for _, each in CHARACTERS do
+				add(value .. each)
 			end
 		end
 	elseif kind == "boolean" then
@@ -117,8 +145,17 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 		if next(value) ~= nil then
 			add({})
 		else
+			-- A list, then maps keyed by the source's words: the keys it looks up.
 			add({ 1 })
 			add({ "text" })
+			add({ text = 1 })
+			local maps = 0
+			for _, each in constants.strings do
+				if maps < 6 and string.match(each, "^[%a_][%w_]*$") then
+					maps += 1
+					add({ [each] = {} })
+				end
+			end
 		end
 		if #value > 0 then
 			add({ table.unpack(value, 1, #value - 1) })
