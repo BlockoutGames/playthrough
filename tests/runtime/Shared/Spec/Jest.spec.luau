@@ -39,7 +39,8 @@ return Playthrough.spec(function()
 			fn(recorded)
 			freed[mock], freed[recorded] = true, true
 		end
-		for _ = 1, 50 do
+		-- Until the collector finishes a cycle: a long run leaves a larger heap to get through.
+		for _ = 1, 2000 do
 			if next(freed) == nil then
 				break
 			end
