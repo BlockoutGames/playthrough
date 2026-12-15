@@ -211,6 +211,29 @@ end
 
 -- A call that passes recording proxies where `candidate` passes a table it built blind (`{}` for a
 -- type it could not read, a record that may lack fields), so the next calls get the real shape.
+-- Each argument's plain value, where it is plain data (the search may change those).
+local function plainArgs(candidate: sandbox.Candidate): { [number]: any }
+	local plains = table.clone(candidate.values or {})
+	for at, arg in candidate.args do
+		if plains[at] == nil then
+			local plain, value = search.value(arg)
+			plains[at] = if plain then value else nil
+		end
+	end
+	return plains
+end
+
+-- A copy of a call with one argument changed to a plain value.
+local function withArg(candidate: sandbox.Candidate, at: number, value: any): sandbox.Candidate
+	local changed = table.clone(candidate)
+	changed.seed, changed.edge, changed.label, changed.alone, changed.boundary = nil, nil, nil, nil, nil
+	local made: { [number]: any } = table.clone(candidate.values or {})
+	made[at] = value
+	changed.values, changed.args = made, table.clone(candidate.args)
+	changed.args[at] = literal.write(value) or "nil"
+	return changed
+end
+
 local function learnerOf(candidate: sandbox.Candidate): sandbox.Candidate?
 	local learn = {}
 	for at, arg in candidate.args do
@@ -431,6 +454,10 @@ local function build(
 					learner.state.learned = false
 				end
 				add(built)
+				-- A field it learned equal to another argument: no one change of the built call reaches it.
+				for _, same in search.aliases(plainArgs(built), #built.args) do
+					add(withArg(built, same.at, same.value))
+				end
 				if more and round < ROUNDS then
 					local again = table.clone(candidate)
 					again.target = candidate.target -- the same call, learning further
@@ -506,17 +533,13 @@ local function build(
 				continue
 			end
 			-- Each plain argument changed one way at a time, the arguments taking turns.
-			local byArg, longest = {}, 0
-			for at, arg in candidate.args do
-				local given = candidate.values or {}
-				local plain, value = given[at] ~= nil, given[at]
-				if not plain then
-					plain, value = search.value(arg)
-				end
-				byArg[at] = if plain then search.variants(value, constants) else {}
+			local byArg, longest, plains = {}, 0, plainArgs(candidate)
+			for at in candidate.args do
+				byArg[at] = if plains[at] ~= nil then search.variants(plains[at], constants) else {}
 				longest = math.max(longest, #byArg[at])
 			end
-			local changes = {}
+			-- An argument equal to another first: few, and no change of one argument alone finds them.
+			local changes = search.aliases(plains, #candidate.args)
 			for turn = 1, longest do
 				for at in candidate.args do
 					if byArg[at][turn] ~= nil then
@@ -528,15 +551,10 @@ local function build(
 				if count > VARIANTS then
 					break
 				end
-				local changed = table.clone(candidate)
-				changed.seed, changed.edge, changed.label, changed.alone = nil, nil, nil, nil
-				local made: { [number]: any } = table.clone(candidate.values or {})
-				made[change.at] = change.value
-				changed.values, changed.args = made, table.clone(candidate.args)
+				local changed = withArg(candidate, change.at, change.value)
 				changed.boundary = if type(change.value) == "number" and constants.exact[change.value]
 					then path(observation)
 					else nil
-				changed.args[change.at] = literal.write(change.value) or "nil"
 				add(changed)
 			end
 			-- What it returned, passed to the calls that take its type: `emit(system)` after `new()`.

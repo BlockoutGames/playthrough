@@ -111,12 +111,16 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
 
 - **Changed arguments.** Each number, string and table of a kept call is changed one way at a
   time: a number to `0`, one more or less, its negation, its double, and the numbers the module's
-  source holds and the ones either side; a string to `""`, the short strings the source holds
+  source holds and the ones either side; a string to `""`, a string each of the module's own
+  `string.match`, `find`, `gsub` and `gmatch` patterns matches and one beside it that it does not
+  (`"1111-11"` and `"1111-1"` for `"^(%d%d%d%d)%-%d%d$"`), the short strings the source holds
   (punctuation first), and itself followed by one of them or by a character text formats turn on
   (a space, a newline, a digit, a quote, ...); a table loses its last element, repeats its
   first, drops a field or changes one (the fields take turns, down to tables three levels deep),
   and an empty one becomes a list or a map keyed by the source's words and table field names
   (`{ tests = {} }`).
+  Before those, each argument, or field of a table argument, is made equal to another of its
+  type, so a check such as `trade.from == userId` takes both ways.
   The members take turns too, so one with many changes leaves room for the rest. A call at a
   number the source holds that takes another branch than the call it came from is kept too, so
   a test fails when a comparison moves (`>=` to `>`).
@@ -124,7 +128,7 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   passed as a recording value that notes what the code does with it: the fields it reads, whether
   it adds to them (a number), joins them to text (a string), calls them or loops over them. The
   next call passes a value of that shape: `total(order)` that reads `order.price * order.count`
-  gets `{ count = 1, price = 1 }`.
+  gets `{ count = 1, price = 1 }`. A field it learned is also tried equal to each other argument.
 - **Objects.** When a call returns a table of functions (an object built by a closure, or one
   with a metatable), each of its functions is called, and called again after another of them;
   the second call is kept when it gives something else, which shows what the first one changed:

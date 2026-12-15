@@ -34,6 +34,48 @@ return Playthrough.spec(function()
 		expect(found.strings[16]).toBe("s16")
 	end)
 
+	test("constants put first the strings the source's patterns match and miss", function()
+		local found = search.constants(
+			'local day = string.match(text, "^(%d+)-(%d+)$") or text:find("ab") print("plain", ("x"):rep(2))'
+		)
+		expect(found.strings).toEqual({ "1-1", "1-", "ab", "a", "plain", "x" })
+	end)
+
+	test("pattern gives a string the pattern matches and one beside it that it does not", function()
+		expect(search.pattern("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")).toEqual({ "1111-11-11", "1111-11-1" })
+		expect(search.pattern("^v?(%d+)%.(%d+)(.*)$")).toEqual({ "v1.1a", "!v1.1a" })
+		expect(search.pattern("^%[([^%]]+)%]$")).toEqual({ "[a]", "[a" })
+		expect(search.pattern("^[%-%+]?%d+e%d$")).toEqual({ "-1e1", "-1e" })
+		expect(search.pattern("%b()%f[%w]%w")).toEqual({ "()a", "()" })
+		expect(search.pattern("[\"']")).toEqual({ '"', "" })
+		expect(search.pattern("^[]]$")).toEqual({ "]", "" })
+	end)
+
+	test("pattern gives only the matching string when the pattern matches anything", function()
+		expect(search.pattern("^%s*(.-)%s*$")).toEqual({ " a " })
+	end)
+
+	test("pattern gives nothing for a pattern it cannot build or that does not parse", function()
+		expect(search.pattern("[^%w%s%p]")).toEqual({})
+		expect(search.pattern("[unclosed")).toEqual({})
+		expect(search.pattern("(a)%1")).toEqual({})
+	end)
+
+	test("aliases make an argument, or a table argument's field, equal to another of its type", function()
+		local found = search.aliases({ { from = { UserId = 1 }, gift = "hat" }, 2 }, 3)
+		expect(found).toContainEqual({ at = 1, value = { from = { UserId = 2 }, gift = "hat" } })
+		expect(found).toContainEqual({ at = 2, value = 1 })
+		expect(#found).toBe(2)
+	end)
+
+	test("aliases give a field of no learned type (built as true) another argument's value", function()
+		expect(search.aliases({ { from = true }, 2 }, 2)).toEqual({ { at = 1, value = { from = 2 } } })
+	end)
+
+	test("aliases try ten at most", function()
+		expect(#search.aliases({ 1, 2, 3, 4, 5 }, 5)).toBe(10)
+	end)
+
 	test("value reads an argument's code when it is plain data", function()
 		local plain, value = search.value('{ name = "a", tags = { 1, 2 } }')
 		expect(plain).toBe(true)

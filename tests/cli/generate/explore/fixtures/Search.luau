@@ -64,6 +64,21 @@ function Search.lookup(name: string): number
 	error(`{name} is not a setting`, 0)
 end
 
+function Search.owner(trade, userId: number): string
+	if trade.from == userId then
+		return "mine"
+	end
+	return "theirs"
+end
+
+function Search.year(text: string): number?
+	local year = string.match(text, "^(%d%d%d%d)%-%d%d$")
+	if year then
+		return tonumber(year)
+	end
+	return nil
+end
+
 -- No test can tell `value * 1` from `value / 1`: a mutant that survives.
 function Search.same(value: number): number
 	return value * 1

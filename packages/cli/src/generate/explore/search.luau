@@ -17,14 +17,99 @@ export type Constants = {
 	exact: { [number]: boolean }, -- the numbers the source itself holds, without their neighbours
 }
 
-local MAX_NUMBERS, MAX_STRINGS = 16, 16
+local MAX_NUMBERS, MAX_STRINGS, MAX_ALIASES = 16, 16, 10
 local CHARACTERS = { " ", "\n", "1", '"', "'", ",", ".", "-", "(", "[", "{", "/", "\\" }
+local PATTERNS = { match = true, find = true, gsub = true, gmatch = true }
+local SINGLES = { "a", "1", " ", ".", "A", "_", "-", ":", "/", "\n", "!" } -- tried for a class or set
+
+-- Where the set that opens at `index` (its `[`) closes, past `]` first or after `^` and `%` escapes.
+local function closing(pattern: string, index: number): number?
+	local at = index + 1
+	if string.sub(pattern, at, at) == "^" then
+		at += 1
+	end
+	if string.sub(pattern, at, at) == "]" then
+		at += 1
+	end
+	while at <= #pattern do
+		local character = string.sub(pattern, at, at)
+		if character == "]" then
+			return at
+		end
+		at += if character == "%" then 2 else 1
+	end
+	return nil
+end
+
+-- A string the pattern may match: each class, set or character once, captures and anchors dropped.
+local function build(pattern: string): string?
+	local pieces, at = {}, if string.sub(pattern, 1, 1) == "^" then 2 else 1
+	while at <= #pattern do
+		local character, item = string.sub(pattern, at, at), nil
+		if character == "%" and string.sub(pattern, at + 1, at + 1) == "b" then
+			table.insert(pieces, string.sub(pattern, at + 2, at + 3))
+			at += 4
+		elseif character == "%" and string.sub(pattern, at + 1, at + 1) == "f" then
+			at = (closing(pattern, at + 2) or #pattern) + 1
+		elseif character == "%" then
+			item, at = string.sub(pattern, at, at + 1), at + 2
+		elseif character == "[" then
+			local finish = closing(pattern, at) or #pattern
+			item, at = string.sub(pattern, at, finish), finish + 1
+		elseif character == "(" or character == ")" or (character == "$" and at == #pattern) then
+			at += 1
+		else
+			item, at = character, at + 1
+		end
+		if item then
+			-- The character itself, an escaped one or a set's first; else a common one ("a" for `.`).
+			local natural = if character == "%"
+				then string.match(item, "^%%(%W)")
+				elseif character == "[" then string.match(item, "^%[([^%^%%])")
+				elseif character ~= "." then character
+				else nil
+			local single
+			for _, each in { natural, table.unpack(SINGLES) } do
+				if each and string.match(each, `^{item}$`) then
+					single = each
+					break
+				end
+			end
+			if not single then
+				return nil
+			end
+			at += if string.match(string.sub(pattern, at, at), "^[%*%+%-%?]$") then 1 else 0
+			table.insert(pieces, single)
+		end
+	end
+	return table.concat(pieces)
+end
+
+-- A string the pattern matches and, when there is one, one beside it that it does not: the text a
+-- module's own string.match, find and gsub calls branch on.
+function search.pattern(pattern: string): { string }
+	local function matches(text: string): boolean
+		local ran, found = pcall(string.find, text, pattern)
+		return ran and found ~= nil
+	end
+	local ran, text = pcall(build, pattern)
+	if not ran or not text or not matches(text) then
+		return {}
+	end
+	for _, other in { string.sub(text, 1, -2), text .. "!", "!" .. text, "" } do
+		if not matches(other) then
+			return { text, other }
+		end
+	end
+	return { text }
+end
 
 -- The numbers (each, and one either side), short strings and table field names the module's
--- source holds.
+-- source holds, and strings its patterns do and do not match (those first).
 function search.constants(source: string): Constants
 	local numbers, strings, exact = {}, {}, {}
 	local seenNumbers, seenStrings = {}, {}
+	local matched, calls = {}, {} -- calls: for each open bracket, whether it opens a pattern call
 	local function addNumber(value: number)
 		if value == value and math.abs(value) < 1e9 and not seenNumbers[value] then
 			seenNumbers[value] = true
@@ -34,7 +119,25 @@ function search.constants(source: string): Constants
 	local tokens = lexer.tokenize(source)
 	for index, token in tokens do
 		local before, after = tokens[index - 1], tokens[index + 1]
-		if token.kind == "name" and before and (before.value == "{" or before.value == ",") and after.value == "=" then
+		if token.value == "(" then
+			table.insert(calls, before ~= nil and PATTERNS[before.value] == true)
+		elseif token.value == ")" then
+			table.remove(calls)
+		end
+		if token.kind == "string" and calls[#calls] and string.match(token.value, "^[\"']") then
+			local _, text = search.value(token.value) -- a quoted string is always plain
+			for _, each in search.pattern(text) do
+				if not seenStrings[each] then
+					seenStrings[each] = true
+					table.insert(matched, each)
+				end
+			end
+		elseif
+			token.kind == "name"
+			and before
+			and (before.value == "{" or before.value == ",")
+			and after.value == "="
+		then
 			-- A table's field name (`{ tests = true }`): a key the module may look a string up by.
 			if not seenStrings[token.value] then
 				seenStrings[token.value] = true
@@ -70,6 +173,8 @@ function search.constants(source: string): Constants
 		end
 		return order[a] < order[b]
 	end)
+	table.move(strings, 1, #strings, #matched + 1, matched)
+	strings = matched
 	-- The smallest first: bounds near zero decide the most branches.
 	table.sort(numbers, function(a, b)
 		return math.abs(a) < math.abs(b) or (math.abs(a) == math.abs(b) and a < b)
@@ -192,6 +297,50 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 				if list[turn] ~= nil then
 					add(list[turn])
 				end
+			end
+		end
+	end
+	return out
+end
+
+-- Each plain argument, or field (or field's field) of a table argument, made equal to another of
+-- the same type: the checks one argument makes against another (`trade.from == userId`). A `true`
+-- field may take any type: it is what a field whose type was not learned is built as.
+function search.aliases(values: { [number]: any }, count: number): { { at: number, value: any } }
+	local spots = {}
+	local function visit(at: number, path: { any }, value: any)
+		if type(value) ~= "table" then
+			table.insert(spots, { at = at, path = path, value = value })
+		elseif #path < 2 and getmetatable(value) == nil then
+			for key, inner in value do
+				local deeper = table.clone(path)
+				table.insert(deeper, key)
+				visit(at, deeper, inner)
+			end
+		end
+	end
+	for at = 1, count do
+		if values[at] ~= nil then
+			visit(at, {}, values[at])
+		end
+	end
+	local out = {}
+	for _, spot in spots do
+		for _, other in spots do
+			local typed = type(other.value) == type(spot.value) or (spot.value == true and #spot.path > 0)
+			if #out < MAX_ALIASES and typed and other.value ~= spot.value then
+				local value = other.value
+				if #spot.path > 0 then
+					-- A copy of the table with the one field set, its other tables copied on the way down.
+					value = table.clone(values[spot.at])
+					local holder = value
+					for step = 1, #spot.path - 1 do
+						holder[spot.path[step]] = table.clone(holder[spot.path[step]])
+						holder = holder[spot.path[step]]
+					end
+					holder[spot.path[#spot.path]] = other.value
+				end
+				table.insert(out, { at = spot.at, value = value })
 			end
 		end
 	end
