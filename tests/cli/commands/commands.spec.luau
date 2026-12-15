@@ -61,9 +61,9 @@ return Playthrough.spec(function()
 			local config = machine.project(nil, { ["tests/unit/Shop.spec.luau"] = SHOP_SPEC })
 			local code, out = playthrough("doctor", "--config", config)
 			expect(code).toBe(0)
-			expect(out).toContain("ok    Roblox Studio at build/system/commands/LocalAppData")
+			expect(out).toContain(`ok    Roblox Studio at {machine.root}/LocalAppData`)
 			expect(out).toContain("ok    rojo Rojo 7.4.4")
-			expect(out).toContain("ok    project build/system/commands/default.project.json")
+			expect(out).toContain(`ok    project {machine.root}/default.project.json`)
 			expect(out).toContain("ok    1 unit spec file(s)")
 			expect(out).toContain("ok    runtime from the project (packages/runtime/src)")
 			expect(out).toContain("ready to run")
@@ -88,13 +88,13 @@ return Playthrough.spec(function()
 
 		test("a broken config, no Studio and no builder each fail with what to do", function()
 			machine.write({ ["broken.toml"] = "runtime = [" })
-			fs.removeDir(`{machine.root}/LocalAppData`)
+			system.discard(`{machine.root}/LocalAppData`)
 			local rojo = machine.programs.rojo
 			machine.programs.rojo = nil
 			local code, out = playthrough("doctor", "--config", `{machine.root}/broken.toml`)
 			machine.programs.rojo = rojo
 			expect(code).toBe(2)
-			expect(out).toContain("FAIL  build/system/commands/broken.toml is not valid TOML")
+			expect(out).toContain(`FAIL  {machine.root}/broken.toml is not valid TOML`)
 			expect(out).toContain("FAIL  Roblox Studio was not found")
 			expect(out).toContain("FAIL  rojo is not installed (rokit add rojo-rbx/rojo)")
 			expect(out).toContain("problem(s)")
@@ -273,7 +273,7 @@ return Playthrough.spec(function()
 			expect(code).toBe(1)
 			expect(out).toContain("unit: Line coverage 66.7% is below 100%")
 			expect(out).toContain("unit: 1 report, 1 passed, 0 flaky, 0 failed, 0 skipped")
-			expect(out).toContain("Wrote build/system/commands/report/index.html")
+			expect(out).toContain(`Wrote {machine.root}/report/index.html`)
 			machine.write({ ["combine.toml"] = fs.readFile(config) .. "" })
 			local combined = machine.project({ coverage = { enabled = true, lines = 100, combine = true } })
 			code, out = playthrough("mergeReports", "--config", combined, `{machine.root}/shard-1`)
@@ -287,9 +287,9 @@ return Playthrough.spec(function()
 
 		test("show-report opens the report in the browser, or says where it is", function()
 			local config = machine.project()
-			pcall(fs.removeDir, `{machine.root}/report`)
+			system.discard(`{machine.root}/report`)
 			expect(failure("showReport", "--config", config)).toBe(
-				"there is no report at build/system/commands/report/index.html: run playthrough run or playthrough test first"
+				`there is no report at {machine.root}/report/index.html: run playthrough run or playthrough test first`
 			)
 			machine.write({ ["report/index.html"] = "<html></html>" })
 			local code, out = playthrough("showReport", "--config", config)
@@ -364,7 +364,7 @@ return Playthrough.spec(function()
 				["src/Lonely.luau"] = "local x = 1\nreturn x\n",
 				["src/Alone.luau"] = "local x = 1\nreturn x\n",
 			})
-			pcall(fs.removeDir, `{machine.root}/report`)
+			system.discard(`{machine.root}/report`)
 			local problems = {}
 			local thread = task.spawn(function()
 				local ok, problem =
@@ -448,7 +448,7 @@ return Playthrough.spec(function()
 			)
 			local answers = table.concat(machine.stdout)
 			expect(#machine.stdout).toBe(7)
-			expect(answers).toContain(`"project":"build/system/commands/default.project.json"`)
+			expect(answers).toContain(`"project":"{machine.root}/default.project.json"`)
 			expect(answers).toContain("not a JSON-RPC 2.0 request")
 			expect(answers).toContain("arguments must be an object")
 			expect(answers).toContain("level must be one of unit, integration, e2e")
@@ -474,7 +474,7 @@ return Playthrough.spec(function()
 	describe("init", function()
 		local function fresh()
 			local folder = `{machine.root}/fresh`
-			pcall(fs.removeDir, folder)
+			system.discard(folder)
 			fs.writeDir(folder)
 			machine.chdir(folder)
 		end
@@ -496,7 +496,7 @@ return Playthrough.spec(function()
 			expect(out).toContain("next: playthrough doctor, then playthrough test")
 			expect(fs.readFile(".gitignore")).toBe("node_modules\n/.playthrough/\n")
 			-- Run again over a broken config and another project file, nothing is written over.
-			fs.removeDir(".claude")
+			system.discard(`{machine.root}/fresh/.claude`)
 			fs.writeFile("playthrough.toml", "runtime = [")
 			fs.removeFile("default.project.json")
 			fs.writeFile("game.project.json", "{}")
@@ -607,7 +607,7 @@ return Playthrough.spec(function()
 				["tests/unit/Shop.spec.luau"] = SHOP_SPEC:gsub("toBe%(10%)", "toMatchSnapshot()"),
 				["tests/unit/Price.spec.luau"] = SHOP_SPEC,
 			})
-			pcall(fs.removeDir, `{machine.root}/tests/unit/__snapshots__`)
+			system.discard(`{machine.root}/tests/unit/__snapshots__`)
 			local code = testCommand.run(args.parse({ "test", "--config", config, "--unit" }))
 			local out = machine.output()
 			expect(code).toBe(0)
@@ -655,7 +655,7 @@ return Playthrough.spec(function()
 			expect(failed).toBe(
 				`rojo build {root}/default.project.json --output {place.WORK}/game.rbxl failed:\nbad project`
 			)
-			pcall(fs.removeDir, place.WORK)
+			system.discard(place.WORK)
 			expect(problem(place.harness, "rojo", { "tests/e2e", "tests/e2e" }, "packages/runtime/src")).toBe(
 				"tests/e2e is mounted twice; keep specs and runtime apart"
 			)

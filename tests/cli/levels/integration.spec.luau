@@ -142,10 +142,7 @@ return Playthrough.spec(function()
 	end)
 
 	test("a .swap.luau file in a Studio level's folder stands in for the game file it mirrors", function()
-		local folder = ".playthrough/work/test-swap"
-		if fs.isDir(folder) then
-			fs.removeDir(folder)
-		end
+		local folder = `{machine.root}-swap`
 		fs.writeDir(`{folder}/src/Config`)
 		fs.writeDir(`{folder}/tests/integration/Config`)
 		fs.writeFile(`{folder}/src/Config/Features.luau`, "return { on = false }")
@@ -164,7 +161,6 @@ return Playthrough.spec(function()
 		expect(function()
 			common.swapFiles(settings)
 		end).toThrow("no game file Missing.luau")
-		fs.removeDir(folder)
 	end)
 
 	test("a spec claimed by two levels is an error naming both", function()
@@ -293,7 +289,7 @@ return Playthrough.spec(function()
 			expect(shared.JestGlobals.Source).toContain("return require(node).jestGlobals()")
 			local root = game:GetService("ReplicatedStorage").Playthrough.Root
 			expect(root.packages.runtime:FindFirstChild("JestGlobals").Source).toContain("jestGlobals()")
-			expect(root.build.system.integration.tests.integration["Jest.spec"].Source).toContain(
+			expect(root.build.system[string.match(machine.root, "[^/]+$")].tests.integration["Jest.spec"].Source).toContain(
 				"return nil -- added by Playthrough"
 			)
 		end)

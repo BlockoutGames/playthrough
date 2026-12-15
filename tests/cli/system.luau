@@ -24,6 +24,22 @@ local system = {}
 
 local EXIT = table.freeze({})
 
+-- Moves a folder out of the way, then deletes it if it can. On Windows a deleted folder that
+-- something (an editor's file watcher, a virus scanner) still has open lingers, and a new one of
+-- the same name cannot be made or read reliably; a renamed one frees its name at once.
+-- The dot keeps spec discovery out of it.
+local TOKEN = string.sub(serde.hash("sha256", `{os.time()}{os.clock()}{tostring({})}`), 1, 8) -- this run's
+local discarded = 0
+function system.discard(folder: string)
+	if not fs.isDir(folder) then
+		return
+	end
+	discarded += 1
+	local trash = `{string.match(folder, "^(.*)/[^/]+$")}/.discarded-{TOKEN}-{discarded}`
+	fs.move(folder, trash)
+	pcall(fs.removeDir, trash)
+end
+
 export type Result = { ok: boolean, code: number, stdout: string, stderr: string }
 -- What Studio does with one spec file: its result, then "crash" (Studio exits 1 at once, without
 -- it), "hang" (Studio never answers until stopped), "quit" (a kept-open Studio quits after
@@ -195,10 +211,21 @@ local function rojo(arguments: { string }): Result
 end
 
 function system.install(name: string): any
-	local root = `build/system/{name}`
-	if fs.isDir(root) then
-		fs.removeDir(root)
+	-- A folder of this run's own: another run at the same time (an editor running the tests on
+	-- save) must not find its files changing under it. Earlier runs' folders go after an hour.
+	if not fs.isDir("build/system") then
+		fs.writeDir("build/system")
 	end
+	for _, entry in fs.readDir("build/system") do
+		local old = `build/system/{entry}`
+		local mine = string.sub(entry, 1, #name + 1) == `{name}-` or string.sub(entry, 1, 11) == ".discarded-"
+		if mine and fs.metadata(old).modifiedAt then
+			if os.time() - (fs.metadata(old).modifiedAt :: any).unixTimestamp > 3600 then
+				pcall(system.discard, old)
+			end
+		end
+	end
+	local root = `build/system/{name}-{TOKEN}`
 	fs.writeDir(root)
 
 	local process = Playthrough.mock("@lune/process")
@@ -281,9 +308,7 @@ function system.install(name: string): any
 			coverage = { enabled = false, include = { `{root}/src` }, folder = `{root}/report/coverage` },
 		}
 		for _, folder in { "tests", "src", "work" } do
-			if fs.isDir(`{root}/{folder}`) then
-				fs.removeDir(`{root}/{folder}`)
-			end
+			system.discard(`{root}/{folder}`)
 		end
 		for key, value in (settings or {}) :: { [string]: any } do
 			if type(value) == "table" and type(toml[key]) == "table" and #value == 0 then

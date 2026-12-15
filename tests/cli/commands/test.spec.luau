@@ -35,7 +35,7 @@ return Playthrough.spec(function()
 			expect(code).toBe(0)
 			expect(out).never.toContain("Unit specs")
 			expect(out).toContain("1 passed")
-			expect(out).toContain("Report: build/system/test/report/index.html")
+			expect(out).toContain(`Report: {machine.root}/report/index.html`)
 		end)
 
 		test("every level present runs in order, each announced, with a line for the whole", function()
@@ -135,9 +135,9 @@ return Playthrough.spec(function()
 			expect(problem).toBe(STOP)
 			local out = machine.output()
 			expect(out).toContain(`Watching {machine.root}/tests/unit, {machine.root}/tests/integration`)
-			expect(out).toContain("Changed: build/system/test/src/Shop.luau\nNo spec file is touched by the change.")
+			expect(out).toContain(`Changed: {machine.root}/src/Shop.luau\nNo spec file is touched by the change.`)
 			expect(out).toContain(
-				"Changed: build/system/test/tests/unit/Price.spec.luau, build/system/test/src/Shop.luau\n  ✓"
+				`Changed: {machine.root}/tests/unit/Price.spec.luau, {machine.root}/src/Shop.luau\n  ✓`
 			)
 			local _, runs = string.gsub(out, "1 passed", "")
 			expect(runs).toBe(2)

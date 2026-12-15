@@ -39,14 +39,14 @@ return Playthrough.spec(function()
 			local before = #machine.launches
 			local code, out = playthrough(config)
 			expect(code).toBe(0)
-			expect(out).toContain("Building the test place from build/system/e2e/default.project.json...")
+			expect(out).toContain(`Building the test place from {machine.root}/default.project.json...`)
 			expect(out).toContain("Running 2 spec files with 1 Studio instance (runtime: project)")
 			expect(out).toContain("2 passed")
-			expect(out).toContain("Report: build/system/e2e/report/index.html")
+			expect(out).toContain(`Report: {machine.root}/report/index.html`)
 			expect(#machine.launches - before).toBe(1)
 			local launch = machine.launches[#machine.launches]
 			expect(#launch.requests).toBe(2)
-			expect(launch.requests[1].file).toBe("build/system/e2e/tests/e2e/Bag.spec.luau")
+			expect(launch.requests[1].file).toBe(`{machine.root}/tests/e2e/Bag.spec.luau`)
 			expect(launch.finished).toBe(true)
 			expect(fs.isFile(`{machine.root}/report/index.html`)).toBe(true)
 		end)
@@ -57,7 +57,7 @@ return Playthrough.spec(function()
 			local game: any = roblox.deserializePlace(fs.readFile(`{place.WORK}/test.rbxl`))
 			local folder = game:GetService("ReplicatedStorage"):FindFirstChild("Playthrough")
 			expect(game:GetService("ReplicatedStorage"):FindFirstChild("Shared"):FindFirstChild("Shop")).toBeDefined()
-			local tests = folder.Root.build.system.e2e.tests.e2e
+			local tests = folder.Root.build.system[string.match(machine.root, "[^/]+$")].tests.e2e
 			expect(tests:FindFirstChild("Shop.spec")).toBeDefined()
 			expect(folder.Root.packages.runtime.src:FindFirstChild("init")).toBeNil() -- init is its folder
 			expect(game:GetService("ServerScriptService"):FindFirstChild("PlaythroughServer").Source).toContain(
