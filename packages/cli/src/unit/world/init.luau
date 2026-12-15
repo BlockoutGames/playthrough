@@ -37,9 +37,10 @@ export type Options = {
 	signals: ("immediate" | "deferred")?,
 	cloud: Cloud.Cloud?,
 	server: any, -- a server world, for a client world whose remotes reach it
+	plugin: boolean?, -- give code the `plugin` global, as Studio gives a plugin's scripts
 }
 
-local OPTIONS = { side = true, userId = true, signals = true, cloud = true, server = true }
+local OPTIONS = { side = true, userId = true, signals = true, cloud = true, server = true, plugin = true }
 -- The key a world keeps its engine and Players under, for a client world joining a server one.
 -- On the world itself, not in a weak table here: a stub that refers to its world would make such
 -- a table's value refer to its key, and weak keys alone would then keep every world for the run.
@@ -89,6 +90,7 @@ function world.new(context: Context, given: Options?, Mock: any): any
 			require("@self/builtins/MessagingService"),
 			require("@self/builtins/MemoryStoreService"),
 			require("@self/builtins/MarketplaceService"),
+			require("@self/builtins/Plugin"),
 		} :: { (Engine.Engine) -> any }
 	do
 		for name, value in install(engine) or {} do
@@ -118,6 +120,12 @@ function world.new(context: Context, given: Options?, Mock: any): any
 
 	local tree = engine.tree
 	local game = membrane.wrap(engine.game)
+	local plugin = if options.plugin then membrane.wrap(roblox.Instance.new("Plugin")) else nil
+	-- settings(): Studio's GlobalSettings, with the Network settings a script may change.
+	local globalSettings = roblox.Instance.new("GlobalSettings")
+	roblox.Instance.new("NetworkSettings").Parent = globalSettings
+	globalSettings:FindFirstChildOfClass("NetworkSettings").Name = "Network"
+	local wrappedSettings = membrane.wrap(globalSettings)
 	local function writer(kind: string): (...any) -> ()
 		return function(...: any)
 			local parts = table.pack(...)
@@ -167,6 +175,10 @@ function world.new(context: Context, given: Options?, Mock: any): any
 			time = scheduler.now,
 			elapsedTime = scheduler.now,
 			shared = {},
+			plugin = plugin,
+			settings = function(): any
+				return wrappedSettings
+			end,
 			debug = setmetatable({
 				profilebegin = noop,
 				profileend = noop,
@@ -194,6 +206,7 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	local self = {}
 	self.game = game
 	self.Instance = Instance
+	self.plugin = plugin
 
 	-- Loads a project file with this world's engine, its own module cache, and the mocks given.
 	function self.require(_: any, path: string): any
@@ -263,7 +276,15 @@ function world.new(context: Context, given: Options?, Mock: any): any
 	end
 
 	-- Sets a value the engine owns (UserId, AbsoluteSize, Health...), firing its change events.
+	-- Given a class name, the value every instance of the class reads while the engine gave it none.
 	function self.set(_: any, instance: any, property: string, value: any)
+		if type(instance) == "string" then
+			assert(#reflection.lineage(instance) > 0, `world:set: {instance} is not a Roblox class`)
+			local values = membrane.classValues[instance] or {}
+			membrane.classValues[instance] = values
+			values[property] = value
+			return
+		end
 		membrane.write(realOf(instance, "set"), property, value, true)
 		finish()
 	end

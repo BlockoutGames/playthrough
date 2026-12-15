@@ -38,6 +38,8 @@ export type Membrane = {
 	-- puts stubs in `stubs`, the built-ins in `builtins`.
 	stubs: { [any]: { [string]: Method } }, -- by Lune instance or class name
 	builtins: { [string]: { [string]: Method } }, -- by class name
+	-- world:set(className, ...): a value for every instance of the class the engine gave none.
+	classValues: { [string]: { [string]: any } },
 	original: (instance: any, member: string) -> Method?, -- the member without stubs
 	onParented: { (instance: any, moved: { any }, wasInGame: boolean, inGame: boolean) -> () },
 	onTagged: { (instance: any, tag: string, added: boolean) -> () },
@@ -189,9 +191,18 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		elseif key == "ContentText" and (real:IsA("TextLabel") or real:IsA("TextButton") or real:IsA("TextBox")) then
 			return true, contentText(real)
 		end
-		return pcall(function()
+		local ok, value = pcall(function()
 			return real[key]
 		end)
+		if not ok and string.find(tostring(value), "missing default value", 1, true) then
+			for _, class in reflection.lineage(real.ClassName) do
+				local given = self.classValues[class]
+				if given and given[key] ~= nil then
+					return true, given[key]
+				end
+			end
+		end
+		return ok, value
 	end
 
 	local function changed(real: any, key: string, value: any)
@@ -501,7 +512,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		if ok then
 			return wrap(value)
 		elseif string.find(tostring(value), "missing default value", 1, true) then
-			error(`{class}.{key} has no value in unit specs until the engine sets one: world:set it`, 3)
+			error(`{class}.{key} has no value in unit specs until the engine sets one: world:set it, or its class`, 3)
 		end
 		error(`{key} is not a valid member of {class} "{real:GetFullName()}"`, 3)
 	end
@@ -560,6 +571,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end,
 		stubs = weak(),
 		builtins = {},
+		classValues = {},
 		original = original,
 		onParented = {},
 		onTagged = {},

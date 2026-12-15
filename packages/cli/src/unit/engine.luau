@@ -1,7 +1,8 @@
 --!strict
 -- Roblox's datatypes for the modules unit specs load in Lune: Lune's own (@lune/roblox), so
 -- Vector3, Vector2, CFrame, Color3, UDim, UDim2, Enum, Instance.new and the rest behave and print
--- as Roblox's do (`typeof` already knows them), and TweenInfo and RaycastParams, which Lune lacks.
+-- as Roblox's do (`typeof` already knows them), and TweenInfo, RaycastParams and
+-- DockWidgetPluginGuiInfo, which Lune lacks.
 -- Each EnumItem is one value, as on Roblox, so code can key a table by one (Lune makes a new
 -- EnumItem each time one is read).
 
@@ -131,9 +132,40 @@ local function enumOf(real: any, kind: string): any
 	return wrapper
 end
 
+-- Roblox's DockWidgetPluginGuiInfo, which Lune lacks: its fields, frozen, for plugin code that
+-- makes a dock widget.
+local dockInfos: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local DockWidgetPluginGuiInfo = table.freeze({
+	new = function(
+		dockState: any?,
+		enabled: boolean?,
+		overrideRestore: boolean?,
+		floatX: number?,
+		floatY: number?,
+		minWidth: number?,
+		minHeight: number?
+	): any
+		local info = table.freeze({
+			InitialDockState = dockState or roblox.Enum.InitialDockState.Right,
+			InitialEnabled = enabled == true,
+			InitialEnabledShouldOverrideRestore = overrideRestore == true,
+			FloatingXSize = floatX or 0,
+			FloatingYSize = floatY or 0,
+			MinWidth = minWidth or 0,
+			MinHeight = minHeight or 0,
+		})
+		dockInfos[info] = true
+		return info
+	end,
+})
+
 -- The datatype name of a value Lune's typeof does not know ("TweenInfo"), or nil.
 function engine.typeof(value: any): string?
-	return if tweenInfos[value] then "TweenInfo" elseif raycastParams[value] then "RaycastParams" else enums[value]
+	return if tweenInfos[value]
+		then "TweenInfo"
+		elseif raycastParams[value] then "RaycastParams"
+		elseif dockInfos[value] then "DockWidgetPluginGuiInfo"
+		else enums[value]
 end
 
 -- Every datatype and Enum, by its global name.
@@ -146,6 +178,7 @@ end
 engine.globals.CFrame = CFrame
 engine.globals.TweenInfo = TweenInfo
 engine.globals.RaycastParams = RaycastParams
+engine.globals.DockWidgetPluginGuiInfo = DockWidgetPluginGuiInfo
 engine.globals.Enum = enumOf(roblox.Enum, "Enums")
 engine.globals.typeof = function(value: any): string
 	return engine.typeof(value) or typeof(value)
