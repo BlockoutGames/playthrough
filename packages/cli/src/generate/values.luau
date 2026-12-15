@@ -142,8 +142,19 @@ local function tableExample(inner: string, aliases: Aliases, depth: number): str
 			end
 		end
 	end
-	if #fields == 0 or string.sub(fields[1], 1, 1) == "[" then
-		return "{}" -- empty, or a map
+	if #fields == 0 then
+		return "{}"
+	end
+	-- A map holds one entry, under the key a string argument has (`definitions[id]`, id "text").
+	local keyType, valueType = string.match(fields[1], "^%[%s*(%a+)%s*%]%s*:%s*(.+)$")
+	if string.sub(fields[1], 1, 1) == "[" then
+		local item = if keyType == "string" or keyType == "number"
+			then example(valueType :: string, aliases, depth + 1)
+			else nil
+		if not item or string.find(item, "^function%(%) return") then
+			return "{}"
+		end
+		return if keyType == "string" then `\{ text = {item} }` else `\{ {item} }`
 	end
 	if #values.split(fields[1], ":") == 1 then
 		local item = example(fields[1], aliases, depth + 1) -- an array

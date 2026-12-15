@@ -50,23 +50,21 @@ function Guess.label(message: any): string?
 	return `#{id}`
 end
 
-export type Cart = { items: { [string]: number } }
+export type Cart = { key: string }
 
 function Guess.empty(): Cart
-	return { items = {} }
+	return { key = "" }
 end
 
-function Guess.add(cart: Cart, item: string): Cart
-	if cart.items[item] then
-		return cart
-	end
-	local items = table.clone(cart.items)
-	items[item] = 1
-	return { items = items }
+function Guess.add(_cart: Cart, item: string): Cart
+	return { key = string.reverse(item) }
 end
 
 function Guess.count(cart: Cart, item: string): number
-	return cart.items[item] or 0
+	if cart.key == string.reverse(item) then
+		return 1
+	end
+	return 0
 end
 
 return Guess

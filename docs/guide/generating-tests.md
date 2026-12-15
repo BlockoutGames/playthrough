@@ -33,15 +33,15 @@ specs: tests/cli/coverage/coverage.spec.luau, tests/cli/report/retries.spec.luau
 The exports are the functions of the table the module returns (`return M`, `return { ... }`, or
 either in `table.freeze(...)`):
 
-| Written as                                     | Read as                                     |
-| ---------------------------------------------- | ------------------------------------------- |
-| `function M.add(a: number, b: number?): number` | a function, `b` optional, returns `number` |
-| `M.add = function(a: number) ... end`          | a function                                  |
-| `M.add = add` (a local function)               | a function                                  |
-| `return { add = add, sub = function() end }`   | two functions                               |
-| `function M:buy(name: string)`                 | a method                                    |
-| `function M.label(self: M, text: string)`      | a method (its first parameter is `self`)    |
-| `function M.new(...)`                          | the constructor; methods are called on what it returns |
+| Written as                                      | Read as                                                |
+| ----------------------------------------------- | ------------------------------------------------------ |
+| `function M.add(a: number, b: number?): number` | a function, `b` optional, returns `number`             |
+| `M.add = function(a: number) ... end`           | a function                                             |
+| `M.add = add` (a local function)                | a function                                             |
+| `return { add = add, sub = function() end }`    | two functions                                          |
+| `function M:buy(name: string)`                  | a method                                               |
+| `function M.label(self: M, text: string)`       | a method (its first parameter is `self`)               |
+| `function M.new(...)`                           | the constructor; methods are called on what it returns |
 
 A parameter is optional when its type ends in `?` or includes `nil`, or it is `...`. Names that
 start with `_` are private and left out. `export type` and `type` declarations are listed with
@@ -89,16 +89,16 @@ test('add({ "sword" }, "shield") changes items', function()
 end)
 ```
 
-| The call                          | The test expects                                                    |
-| --------------------------------- | ------------------------------------------------------------------- |
-| returned a value                  | that value: `toBe` for a number, string or boolean, `toEqual` for a table or a Roblox datatype, `toBeNil`, `toBeNan`; a function inside a table as `expect.any("function")` |
-| returned several values           | each of them (up to five)                                           |
-| raised an error                   | `toThrow` with its message, without the `file:line:` Luau puts in front |
-| changed an argument in place      | the argument afterwards                                             |
-| changed the object it was called on | the object afterwards                                            |
-| called a function of a mock it was given | the call, with `toHaveBeenCalledWith` (one argument a line when they are wide) |
-| called Lune's `fs`, `process`, `net` or `stdio` | the call, with `toHaveBeenCalledWith`; the spec mocks that library (`Playthrough.mock("@lune/fs")`), so the test never touches the machine |
-| returned nothing and changed nothing | that it runs without an error                                    |
+| The call                                        | The test expects                                                                                                                                                            |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| returned a value                                | that value: `toBe` for a number, string or boolean, `toEqual` for a table or a Roblox datatype, `toBeNil`, `toBeNan`; a function inside a table as `expect.any("function")` |
+| returned several values                         | each of them (up to five)                                                                                                                                                   |
+| raised an error                                 | `toThrow` with its message, without the `file:line:` Luau puts in front                                                                                                     |
+| changed an argument in place                    | the argument afterwards                                                                                                                                                     |
+| changed the object it was called on             | the object afterwards                                                                                                                                                       |
+| called a function of a mock it was given        | the call, with `toHaveBeenCalledWith` (one argument a line when they are wide)                                                                                              |
+| called Lune's `fs`, `process`, `net` or `stdio` | the call, with `toHaveBeenCalledWith`; the spec mocks that library (`Playthrough.mock("@lune/fs")`), so the test never touches the machine                                  |
+| returned nothing and changed nothing            | that it runs without an error                                                                                                                                               |
 
 Two calls that would get the same name (`valid returns false`) are told apart by the first branch
 one took and the other did not, read from the source: `valid returns false when profile.score < 0`,
@@ -281,20 +281,22 @@ end)
 
 ### Arguments
 
-| Parameter type         | Argument                  | Edge cases                                       |
-| ---------------------- | ------------------------- | ------------------------------------------------ |
-| `number`               | `1`                       | `0`, `-1`, `math.huge`, `0 / 0` (NaN)            |
-| `string`               | `"text"`                  | `""`, `string.rep("a", 10000)`                   |
-| `boolean`              | `true`                    | `false`                                          |
-| `{ T }`, `{ [K]: V }`  | `{ <a T> }`, `{}`         | `{}`                                             |
-| a record or its alias  | its required fields       |                                                  |
-| a record with functions (an interface) | a mock, made above the call: `Playthrough.mock({ send = function() end, ... })`, each function returning an example of its result | |
-| `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim`, `UDim2` | a value | the zero or identity value          |
-| `Instance`             | `Instance.new("Folder")`  |                                                  |
-| a literal or a union   | its first member          |                                                  |
-| a function type        | a function that returns a value of its result type |                         |
-| optional (`T?`)        | as `T`                    | and `nil`                                        |
-| anything else          | `{}` (`{} :: any`, with a TODO, in `--static`) |                                   |
+| Parameter type                                            | Argument                                                                                                                          | Edge cases                            |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `number`                                                  | `1`                                                                                                                               | `0`, `-1`, `math.huge`, `0 / 0` (NaN) |
+| `string`                                                  | `"text"`                                                                                                                          | `""`, `string.rep("a", 10000)`        |
+| `boolean`                                                 | `true`                                                                                                                            | `false`                               |
+| `{ T }`, `{ [number]: V }`                                | `{ <a T> }`, `{ <a V> }`                                                                                                          | `{}`                                  |
+| `{ [string]: V }`                                         | `{ text = <a V> }`, under the key a string argument gets                                                                          | `{}`                                  |
+| `{ [K]: V }`, other K                                     | `{}`                                                                                                                              |                                       |
+| a record or its alias                                     | its required fields                                                                                                               |                                       |
+| a record with functions (an interface)                    | a mock, made above the call: `Playthrough.mock({ send = function() end, ... })`, each function returning an example of its result |                                       |
+| `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim`, `UDim2` | a value                                                                                                                           | the zero or identity value            |
+| `Instance`                                                | `Instance.new("Folder")`                                                                                                          |                                       |
+| a literal or a union                                      | its first member                                                                                                                  |                                       |
+| a function type                                           | a function that returns a value of its result type                                                                                |                                       |
+| optional (`T?`)                                           | as `T`                                                                                                                            | and `nil`                             |
+| anything else                                             | `{}` (`{} :: any`, with a TODO, in `--static`)                                                                                    |                                       |
 
 ## Static tests
 
@@ -331,13 +333,13 @@ with a message saying why. Run it again and it adds nothing.
 
 ## Options
 
-| Option                | Does                                                                   |
-| --------------------- | ---------------------------------------------------------------------- |
-| `--level unit`        | The unit folder (the default); `integration` for the integration one.  |
-| `--member <name>`     | Only that function's tests.                                            |
-| `--static`            | Read the source only, run nothing: tests with a TODO for each exact value. |
-| `--dry-run`           | Print the file it would write; write nothing.                          |
-| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped, before, after, left, survivors }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why; `before` and `after` are `{ lines, linesTotal, branches, branchesTotal, killed, mutants }`; `left` is `{ line, member, condition, way, closest }` per branch arm no test takes (`{ line, member }` per function never called); `survivors` is `{ line, change, code, likely }` per mutant no test catches (`likely`, when set, says why it is likely equivalent). |
+| Option            | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--level unit`    | The unit folder (the default); `integration` for the integration one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `--member <name>` | Only that function's tests.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `--static`        | Read the source only, run nothing: tests with a TODO for each exact value.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `--dry-run`       | Print the file it would write; write nothing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `--json`          | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped, before, after, left, survivors }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why; `before` and `after` are `{ lines, linesTotal, branches, branchesTotal, killed, mutants }`; `left` is `{ line, member, condition, way, closest }` per branch arm no test takes (`{ line, member }` per function never called); `survivors` is `{ line, change, code, likely }` per mutant no test catches (`likely`, when set, says why it is likely equivalent). |
 
 ## In VS Code
 

@@ -133,7 +133,11 @@ return Playthrough.spec(function()
 
 		test("builds no example for what it cannot build, and knows a type's kind in more spellings", function()
 			local aliases = { Node = "{ next: Node }", Ping = "Pong", Pong = "Ping" }
-			expect(values.example("{ [string]: number }", aliases)).toBe("{}")
+			expect(values.example("{ }", aliases)).toBe("{}")
+			expect(values.example("{ [string]: number }", aliases)).toBe("{ text = 1 }")
+			expect(values.example("{ [number]: string }", aliases)).toBe('{ "text" }')
+			expect(values.example("{ [Enum.KeyCode]: number }", aliases)).toBe("{}")
+			expect(values.example("{ [string]: () -> number }", aliases)).toBe("{}")
 			expect(values.example("{ name: string, 2: number }", aliases)).toBeNil()
 			expect(values.example("{ owner: Owner }", aliases)).toBeNil()
 			expect(values.example("Node", aliases)).toBeNil()
