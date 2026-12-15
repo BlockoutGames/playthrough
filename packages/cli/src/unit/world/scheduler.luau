@@ -136,9 +136,12 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 		return thread
 	end
 	function task.wait(seconds: number?): number
-		local wanted = math.max(seconds or 0, FRAME)
+		local wanted = math.max(if seconds and seconds == seconds then seconds else 0, FRAME)
 		local running = coroutine.running()
 		if not owned[running] then
+			if wanted > BLOCK_LIMIT then
+				error(`task.wait({seconds}) on the spec's own thread waits past {BLOCK_LIMIT} seconds`, 2)
+			end
 			local started = now
 			self.advance(wanted)
 			return now - started

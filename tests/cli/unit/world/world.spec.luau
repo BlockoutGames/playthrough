@@ -319,6 +319,10 @@ return Playthrough.spec(function()
 			expect(log).toEqual({ { slept = 2, clock = 1002, unix = 0 } })
 			expect(w:stats().threads).toBe(0)
 			expect(Clock.nap(3)).toBe(1005)
+			expect(Clock.nap(0 / 0)).toBe(1005 + 1 / 60) -- NaN waits a frame, as 0 does
+			expect(function()
+				Clock.nap(math.huge)
+			end).toThrow("task.wait(inf) on the spec's own thread waits past 600 seconds")
 		end)
 
 		test("a thread cancelled or resumed early is not resumed again", function()
