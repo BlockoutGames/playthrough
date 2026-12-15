@@ -28,6 +28,15 @@ return Playthrough.spec(function()
 		expect(info.DelayTime).toBe(0)
 		expect(engine.typeof(info)).toBe("TweenInfo")
 		expect(engine.typeof({ Time = 1 })).toBeNil()
+		-- a strict class, as sleitnick's Signal's Connection is: reading an unknown key of it throws
+		local Connection = {}
+		Connection.__index = Connection
+		setmetatable(Connection, {
+			__index = function(_, key)
+				error(`Attempt to get Connection::{key} (not a valid member)`, 2)
+			end,
+		})
+		expect(engine.typeof(setmetatable({}, Connection))).toBeNil()
 	end)
 
 	test("RaycastParams and DockWidgetPluginGuiInfo have Roblox's defaults, and their typeof", function()

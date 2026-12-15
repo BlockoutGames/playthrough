@@ -163,8 +163,10 @@ local DockWidgetPluginGuiInfo = table.freeze({
 
 -- The datatype name of a value Lune's typeof does not know ("TweenInfo"), or nil.
 function engine.typeof(value: any): string?
+	-- A raw read: a strict class's metatable errors on a key it lacks. (Each world has its own copy
+	-- of this module, so TWEEN_INFO itself cannot be compared.)
 	local meta = if type(value) == "table" then getmetatable(value) else nil
-	return if type(meta) == "table" and meta.__type == "TweenInfo"
+	return if type(meta) == "table" and rawget(meta, "__type") == "TweenInfo"
 		then "TweenInfo"
 		elseif raycastParams[value] then "RaycastParams"
 		elseif dockInfos[value] then "DockWidgetPluginGuiInfo"
