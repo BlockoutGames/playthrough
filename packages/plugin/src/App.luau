@@ -171,11 +171,11 @@ function App.new(host: any, parent: Instance): App
 				local info = candidate.info()
 				specs = candidate.specs()
 				connection = candidate
-				refreshList(candidate)
 				panel.setStatus(
 					`Connected to playthrough {info.version}: {Format.plural(#specs, "spec file")}.`,
 					"good"
 				)
+				refreshList(candidate) -- after the status, so a listing that fails says so
 			end)
 			if not ok then
 				connection = nil
