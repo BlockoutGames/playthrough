@@ -32,7 +32,7 @@ local HEADER = "Characterises %s as it behaves today (playthrough generate). Rev
 	.. "one that looks wrong is a bug in the module; fix the module, then generate again."
 local RUNS = 2 -- times the written spec must pass whole
 local ROUNDS = 8 -- rounds of the search at most
-local POOL = 400 -- calls in one round at most
+explore.POOL = 400 -- calls in one round at most
 local VARIANTS = 40 -- changed copies of one kept call at most
 local VALID = 400 -- calls that ran and could be tests, kept for minimising at most
 local PER_MEMBER = 12 -- calls kept for one member at most (its first is kept whatever the count)
@@ -421,12 +421,18 @@ local function build(
 	-- Round by round: run the pool, keep what reaches new code, and make the next pool from it.
 	for round = 1, ROUNDS do
 		local run = sandbox.run(context, pool)
-		local nextPool: { sandbox.Candidate } = {}
-		local function add(candidate: sandbox.Candidate)
+		local nextPool: { sandbox.Candidate }, front = {}, 0
+		-- What a learning call built goes `first`, ahead of the changes of other calls, so the round's
+		-- cap on the pool does not drop it.
+		local function place(candidate: sandbox.Candidate, first: boolean?)
+			front += if first then 1 else 0
+			table.insert(nextPool, if first then front else #nextPool + 1, candidate)
+		end
+		local function add(candidate: sandbox.Candidate, first: boolean?)
 			local text = code(candidate)
 			if not tried[text] then
 				tried[text] = true
-				table.insert(nextPool, candidate)
+				place(candidate, first)
 				register(candidate)
 			end
 		end
@@ -492,7 +498,7 @@ local function build(
 					more = more or learner.state.learned
 					learner.state.learned = false
 				end
-				add(built)
+				add(built, true)
 				-- Its changes too: the built call may reach nothing new, and a change of a field it
 				-- learned may (`trade.from == userId`, `type(message.id) == "string"`).
 				vary(built, nil)
@@ -500,7 +506,7 @@ local function build(
 					local again = table.clone(candidate)
 					again.target = candidate.target -- the same call, learning further
 					pool[index] = again
-					table.insert(nextPool, again)
+					place(again, true)
 				end
 				continue
 			end
@@ -632,11 +638,15 @@ local function build(
 			end
 			table.insert(byMember[each.member], each)
 		end
+		-- One past the cap is untried again, so a later call's changes may bring it back.
 		pool = {}
 		for turn = 1, #nextPool do
 			for _, member in members do
-				if #pool < POOL and byMember[member][turn] then
-					table.insert(pool, byMember[member][turn])
+				local each = byMember[member][turn]
+				if each and #pool < explore.POOL then
+					table.insert(pool, each)
+				elseif each then
+					tried[code(each)] = nil
 				end
 			end
 		end

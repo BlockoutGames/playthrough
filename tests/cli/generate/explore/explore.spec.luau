@@ -270,6 +270,15 @@ return Playthrough.spec(function()
 			expect(after.killed).toBeGreaterThan(0)
 		end)
 
+		test("keeps what it learned when a round has more calls than it runs", function()
+			local cap = explore.POOL
+			explore.POOL = 20
+			local crowded = plan(`{FIXTURES}/Guess.luau`)
+			explore.POOL = cap
+			expect(code(crowded, 'owner({ from = 1 }, 1) returns "mine"')).never.toBeNil()
+			expect(code(crowded, 'label({ id = "text" }) returns "#text"')).never.toBeNil()
+		end)
+
 		test("changes each field of a wide record, and names a call by the branch it took", function()
 			expect(code(found, "valid returns false when profile.score < 0")).never.toBeNil()
 		end)
