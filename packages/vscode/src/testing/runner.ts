@@ -10,7 +10,7 @@ import { project, settings, messageOf, type Settings } from "../config/settings"
 import { readCoverage, fileCoverage, loadDetailedCoverage } from "../coverage/detail";
 import type { FileCoverage } from "../coverage/lcov";
 import type { Tests } from "./controller";
-import { mapResults, type Results } from "./results";
+import { mapResults, missingResults, type Results } from "./results";
 
 export class Runner {
 	private readonly runProfile: vscode.TestRunProfile;
@@ -68,13 +68,15 @@ export class Runner {
 			config = messageOf(error);
 		}
 
+		// A folder of its own, so no other user of the temp folder can stand a file in for the results.
+		const folderOfResults = fs.mkdtempSync(path.join(os.tmpdir(), "playthrough-"));
 		for (const kind of ["unit", "integration", "e2e"] as const) {
 			const picked = chosen.filter((item) => this.tests.get(item.id)?.kind === kind);
 			if (picked.length === 0 || cancelled()) continue;
 			const leaves = new Map<string, vscode.TestItem>();
 			picked.forEach((item) => collectLeaves(item, leaves));
 
-			const json = path.join(os.tmpdir(), `playthrough-${process.pid}-${Date.now()}-${kind}.json`);
+			const json = path.join(folderOfResults, `${kind}.json`);
 			const nodes = picked.flatMap((item) => this.tests.get(item.id)?.node ?? []);
 			const args = requestArgs(kind, nodes, mode, json);
 			// Which tests failed last time is known only after the run.
@@ -97,7 +99,9 @@ export class Runner {
 				const { code, stderr } = await child.done;
 				if (cancelled()) continue;
 				if (!fs.existsSync(json)) {
-					failAll(stderr.trim() || `playthrough exited with code ${code} and wrote no results`);
+					const problem = missingResults(code, stderr);
+					if (problem) failAll(problem);
+					else if (!mode.lastFailed) leaves.forEach((item) => run.skipped(item));
 					continue;
 				}
 				this.report(run, mapResults(JSON.parse(fs.readFileSync(json, "utf8"))), leaves, cwd);
@@ -109,6 +113,7 @@ export class Runner {
 				fs.rmSync(json, { force: true });
 			}
 		}
+		fs.rmSync(folderOfResults, { recursive: true, force: true });
 		for (const [file, data] of coverage) {
 			run.addCoverage(fileCoverage(vscode.Uri.file(path.isAbsolute(file) ? file : path.join(cwd, file)), data));
 		}
