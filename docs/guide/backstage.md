@@ -109,10 +109,20 @@ it at the integration level.
 | `stage:purchase(player, productId)` | `ProcessReceipt` runs with Roblox's receipt; returns its decision. Not granted, the receipt is offered again (same `PurchaseId`) when the player joins again. |
 | `stage:dataStores()` | The cloud's DataStoreService, with `fail(method, message?, times?)`, `budget(requestType, n)` and `requests` ([Saves](../reference/api/remotes.md#saves)). |
 | `stage:output()` | What the stage's code printed and warned, and errors the engine logged: `{ { kind, text } }`. |
-| `stage:stats()` | `{ connections, threads, timers, instances, requires }`: what is still live, for leak checks. |
+| `stage:stats(mark?)` | `{ connections, threads, timers, instances, requires, writes, made }`: what is still live, for leak checks, and what the code did: `writes`, the properties it assigned (the same value counts; `stage:set` does not), and `made`, the instances it made with `Instance.new` or `Clone`, by class. Given an earlier `stats()` as `mark`, each count is the change since then and `made` lists only the classes made since. |
 
 An error in code the stage runs (an event handler, a delayed thread) fails the stage call that
 ran it, so it fails the test.
+
+A UI update's cost, from the counts:
+
+```luau
+local mark = stage:stats()
+Shop.render(items)
+local since = stage:stats(mark)
+expect(since.writes).toBe(3)
+expect(since.made).toEqual({}) -- pooled: no new instances
+```
 
 ## Examples
 

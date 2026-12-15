@@ -51,6 +51,16 @@ export type Options = {
 	plugin: boolean?, -- give code the `plugin` global, as Studio gives a plugin's scripts
 }
 
+export type Stats = {
+	connections: number, -- connected
+	threads: number, -- waiting
+	timers: number, -- delays and deferred threads pending
+	instances: number, -- in the game
+	requires: number, -- modules loaded
+	writes: number, -- properties code wrote
+	made: { [string]: number }, -- instances code made (Instance.new, Clone), by class
+}
+
 local OPTIONS = { side = true, userId = true, signals = true, cloud = true, server = true, plugin = true }
 -- The key a stage keeps its engine and Players under, for a client stage joining a server one.
 -- On the stage itself, not in a weak table here: a stub that refers to its stage would make such
@@ -119,7 +129,9 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 
 	local Instance = table.freeze({
 		new = function(className: string, parent: any?): any
-			local made = membrane.wrap(roblox.Instance.new(className))
+			local real = roblox.Instance.new(className)
+			membrane.made(real)
+			local made = membrane.wrap(real)
 			if parent ~= nil then
 				made.Parent = parent
 			end
@@ -129,6 +141,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		fromExisting = function(instance: any): any
 			local copy = assert(membrane.real(instance), "Instance.fromExisting takes an Instance"):Clone()
 			copy:ClearAllChildren()
+			membrane.made(copy)
 			return membrane.wrap(copy)
 		end,
 	})
@@ -423,17 +436,32 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		return cloud.dataStores
 	end
 
-	function self.stats(
-		_: any
-	): { connections: number, threads: number, timers: number, instances: number, requires: number }
+	-- What is live, and what code did so far. Given an earlier stats() (`mark`), each count is the
+	-- change since it, and `made` holds only the classes made since.
+	function self.stats(_: any, mark: Stats?): Stats
 		local threads, timers = scheduler.stats()
-		return {
+		local stats: Stats = {
 			connections = engine.hub.live(),
 			threads = threads,
 			timers = timers,
 			instances = membrane.instances(),
 			requires = modules.loaded(),
+			writes = membrane.counts.writes,
+			made = table.clone(membrane.counts.made),
 		}
+		if mark then
+			for key, value in stats :: any do
+				if type(value) == "number" then
+					(stats :: any)[key] = value - (mark :: any)[key]
+				end
+			end
+			local made: { [string]: number? } = stats.made
+			for class, count in mark.made do
+				local since = stats.made[class] - count
+				made[class] = if since == 0 then nil else since
+			end
+		end
+		return stats
 	end
 
 	if side == "client" then

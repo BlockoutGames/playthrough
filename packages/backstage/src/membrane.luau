@@ -44,6 +44,10 @@ export type Membrane = {
 	onParented: { (instance: any, moved: { any }, wasInGame: boolean, inGame: boolean) -> () },
 	onTagged: { (instance: any, tag: string, added: boolean) -> () },
 	instances: () -> number, -- instances in the game
+	-- What code did through proxies since the stage began: property writes, and the instances it
+	-- made (Instance.new, Clone) by class.
+	counts: { writes: number, made: { [string]: number } },
+	made: (instance: any) -> (), -- counts `instance` and its descendants as made
 }
 
 local function weak(): any
@@ -431,6 +435,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			local real = selfOf(proxy, "Clone")
 			local copy = real:Clone()
 			copyExact(real, copy)
+			self.made(copy)
 			return wrap(copy)
 		end,
 		AddTag = function(proxy, tag: string)
@@ -604,6 +609,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			error(`{key} is not a valid member of {class} "{real:GetFullName()}"`, 3)
 		end
 		write(real, key, value, false)
+		self.counts.writes += 1
 	end
 
 	-- A locked table whose reads and writes go through the membrane.
@@ -649,6 +655,12 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		onTagged = {},
 		instances = function(): number
 			return #game:GetDescendants()
+		end,
+		counts = { writes = 0, made = {} },
+		made = function(instance: any)
+			for _, item in descendants(instance, { instance }) do
+				self.counts.made[item.ClassName] = (self.counts.made[item.ClassName] or 0) + 1
+			end
 		end,
 	}
 	return self

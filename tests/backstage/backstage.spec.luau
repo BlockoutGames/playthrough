@@ -623,6 +623,26 @@ return Playthrough.spec(function()
 		expect(stage:stats().connections).toBe(before.connections)
 	end)
 
+	test("counts the properties code wrote and the instances it made, by class, since a mark", function()
+		local stage = fixture()
+		local label = stage.Instance.new("TextLabel")
+		local mark = stage:stats()
+		label.Text = "Coins"
+		label.Text = "Coins" -- the same value still costs a write
+		label.Parent = stage.game:GetService("Workspace")
+		local copy = label:Clone()
+		stage.Instance.new("UICorner", copy)
+		stage.Instance.fromExisting(label)
+		stage:set(label, "Text", "set by the engine") -- not code's write
+		local since = stage:stats(mark)
+		expect(since.writes).toBe(4) -- three on the label, the corner's Parent
+		expect(since.made).toEqual({ TextLabel = 2, UICorner = 1 })
+		expect(since.instances).toBe(1)
+		expect(since.connections).toBe(0)
+		expect(stage:stats(stage:stats()).made).toEqual({})
+		expect(stage:stats().made).toEqual({ TextLabel = 3, UICorner = 1 })
+	end)
+
 	describe("more of what code sees", function()
 		test("a ModuleScript made at run time runs once as itself, and stage:mock replaces one", function()
 			local stage = fixture()
