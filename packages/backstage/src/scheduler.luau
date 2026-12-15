@@ -5,9 +5,10 @@
 -- clocks (os.clock, os.time, os.date, tick, time, elapsedTime) read this clock.
 --
 -- Keeps: task.spawn, defer, delay, wait, cancel (synchronize and desynchronize do nothing),
--- threads resumed in time order, at least one frame per wait. A wait on a thread the stage did
--- not start (the spec's own) advances the clock instead of yielding, as `block` does for a signal's
--- Wait and WaitForChild there. An error in a stage thread
+-- threads resumed in time order, at least one frame per wait. A thread is the stage's when the
+-- stage started it or when it runs inside one that is (a coroutine.wrap a stage thread made, as
+-- evaera's Promise does): a wait there yields it. A wait on any other thread (the spec's own)
+-- advances the clock instead of yielding, as `block` does for a signal's Wait and WaitForChild there. An error in a stage thread
 -- is kept and raised by the stage call that ran it (see `raise`), and told to the stage whose
 -- thread it was (`as`): each stage creates its threads through a view of the cloud's scheduler
 -- that marks them its own. Does not claim Roblox's frame budget, throttling or parallel Luau.
@@ -59,6 +60,19 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 	local suspended: { [thread]: string } = setmetatable({}, { __mode = "k" }) :: any
 	local errors: { string } = {}
 	local order = 0
+	local inside: thread? = nil -- the stage thread `resume` is running, if any
+
+	-- Whether `thread` is the stage's; a coroutine running inside a stage thread becomes one.
+	local function owns(thread: thread): boolean
+		if owned[thread] then
+			return true
+		elseif inside == nil or thread ~= coroutine.running() then
+			return false
+		end
+		owned[thread] = true
+		owners[thread] = owners[inside :: thread]
+		return true
+	end
 
 	local function threadOf(callback: any, owner: Owner?): thread
 		local thread = if type(callback) == "thread" then callback else coroutine.create(callback)
@@ -73,7 +87,10 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 		if coroutine.status(thread) ~= "suspended" then
 			return
 		end
+		local outer = inside
+		inside = thread
 		local ok, problem = coroutine.resume(thread, ...)
+		inside = outer
 		if not ok then
 			table.insert(errors, debug.traceback(thread, tostring(problem)))
 			local owner = owners[thread]
@@ -156,7 +173,7 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 	function task.wait(seconds: number?): number
 		local wanted = math.max(if seconds and seconds == seconds then seconds else 0, FRAME)
 		local running = coroutine.running()
-		if not owned[running] then
+		if not owns(running) then
 			if wanted > BLOCK_LIMIT then
 				error(`task.wait({seconds}) on the spec's own thread waits past {BLOCK_LIMIT} seconds`, 2)
 			end
@@ -215,9 +232,7 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 		spawn = unowned.spawn,
 		defer = unowned.defer,
 		resume = resume,
-		owns = function(thread: thread): boolean
-			return owned[thread] == true
-		end,
+		owns = owns,
 		suspend = function(what: string): ...any
 			suspended[coroutine.running()] = what
 			return coroutine.yield()

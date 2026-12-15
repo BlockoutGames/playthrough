@@ -55,7 +55,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
   `time` and `DateTime.now` read the stage's clock. A wait on the spec's own thread
   (`task.wait`, a signal's `Wait`, `WaitForChild`, `InvokeServer`) moves the clock until it is
-  answered, so a spec can call code that waits. Fake timers (`Playthrough.timers`,
+  answered, so a spec can call code that waits; a coroutine the code runs inside a stage
+  thread (`coroutine.wrap`, as evaera's Promise does) is the stage's, so its waits yield it. Fake timers (`Playthrough.timers`,
   `jest.useFakeTimers`) move the clock of each stage the test made with their own: `advance(2)` is `stage:advance(2)`.
 - **A short list of services**, each in its own file under
   [`packages/backstage/src/builtins`](../../packages/backstage/src/builtins) with what it

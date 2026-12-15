@@ -150,6 +150,33 @@ return Playthrough.spec(function()
 			end
 		)
 
+		test("a coroutine.wrap made in a stage thread is the stage's: its waits yield it", function()
+			local stage = fixture()
+			local heartbeat = stage.game:GetService("RunService").Heartbeat
+			local order = {}
+			stage.task.spawn(function()
+				coroutine.wrap(function()
+					heartbeat:Wait()
+					table.insert(order, "heartbeat")
+					stage.task.wait(1)
+					table.insert(order, "waited")
+				end)()
+				table.insert(order, "after wrap")
+			end)
+			expect(order).toEqual({ "after wrap" })
+			stage:advance(1 / 60)
+			expect(order).toEqual({ "after wrap", "heartbeat" })
+			stage:advance(1)
+			expect(order).toEqual({ "after wrap", "heartbeat", "waited" })
+			-- The spec's own coroutine.wrap is still the spec's: its wait moves the clock.
+			local clock = stage:require(GLOBALS).os.clock
+			local before = clock()
+			coroutine.wrap(function()
+				stage.task.wait(2)
+			end)()
+			expect(clock() - before).toBeCloseTo(2)
+		end)
+
 		test("code's typeof and tostring know instances, signals, connections and TweenInfo", function()
 			local stage = fixture()
 			local typeof = stage:require(GLOBALS).typeof
