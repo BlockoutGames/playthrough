@@ -36,6 +36,7 @@ export type Options = {
 	retries: number?, -- times a failed file runs again ([unit] retries)
 	maxFailures: number?, -- stop starting files after this many failed tests; 0 or nil never
 	onRetry: ((file: string, attempt: number, total: number) -> ())?,
+	environment: { [string]: any }?, -- globals every loaded module gets: list's print and warn
 }
 
 local scheduler: Runner.Scheduler = {
@@ -82,6 +83,7 @@ local function environment(options: Options): Environment
 		globals = globals,
 		tree = options.tree,
 		treeProblem = options.treeProblem,
+		environment = options.environment,
 		jest = function()
 			return modules.require(`{options.runtime}/Shared/Spec/Jest.luau`)
 		end,
