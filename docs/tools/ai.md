@@ -21,15 +21,15 @@ added the Playthrough block to CLAUDE.md
 added the Playthrough extension to .vscode/extensions.json
 ```
 
-| What                               | Where                                                                  | Read by                                   |
-| ---------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------- |
-| The skill                          | `.agents/skills/playthrough/SKILL.md`                                  | Codex, Gemini CLI, GitHub Copilot, Cursor |
-|                                    | `.claude/skills/playthrough/SKILL.md`                                  | Claude Code                               |
-| The `playthrough` MCP server       | `.mcp.json` (`mcpServers`)                                             | Claude Code, Copilot                      |
-|                                    | `.vscode/mcp.json` (`servers`)                                         | VS Code's agents                          |
-|                                    | `.cursor/mcp.json`, when `.cursor/` exists                             | Cursor                                    |
-| A block telling agents to use them | `AGENTS.md` and `CLAUDE.md`, those that exist (else a new `AGENTS.md`) | every agent                               |
-| The Playthrough extension          | `.vscode/extensions.json` (`recommendations`)                          | VS Code, Cursor                           |
+| What                                   | Where                                          | Read by                                   |
+| -------------------------------------- | ---------------------------------------------- | ----------------------------------------- |
+| The skill                              | `.agents/skills/playthrough/SKILL.md`          | Codex, Gemini CLI, GitHub Copilot, Cursor |
+|                                        | `.claude/skills/playthrough/SKILL.md`          | Claude Code                               |
+| The `playthrough` MCP server           | `.mcp.json` (`mcpServers`)                     | Claude Code, Copilot                      |
+|                                        | `.vscode/mcp.json` (`servers`)                 | VS Code's agents                          |
+|                                        | `.cursor/mcp.json`, when `.cursor/` exists     | Cursor                                    |
+| A block telling agents to use them     | `AGENTS.md` and `CLAUDE.md`, those that exist (else a new `AGENTS.md`) | every agent          |
+| The Playthrough extension              | `.vscode/extensions.json` (`recommendations`)  | VS Code, Cursor                           |
 
 Each step leaves what is there alone and says so, so `init` is safe to run again:
 
@@ -65,15 +65,7 @@ measures every answer on a real project and fails when one grows past its budget
 with the argument `mcp`:
 
 ```json
-{
-  "mcpServers": {
-    "playthrough": {
-      "type": "stdio",
-      "command": "playthrough",
-      "args": ["mcp"]
-    }
-  }
-}
+{ "mcpServers": { "playthrough": { "type": "stdio", "command": "playthrough", "args": ["mcp"] } } }
 ```
 
 The server runs in the folder the client starts it in, which must be the project's (the folder
@@ -81,23 +73,23 @@ with `playthrough.toml` or `default.project.json`). It speaks the current protoc
 per-request `_meta`) and the earlier ones that start with `initialize` (2025-11-25 back to
 2024-11-05).
 
-| Tool                    | Returns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_tests`            | Each spec file and its tests with their lines (`files`, `grep`, `level` narrow it). Over 50 tests: the files and their counts. Nothing runs.                                                                                                                                                                                                                                                                                                                                                                   |
-| `run_tests`             | Runs `playthrough test` (level, files, grep, test, lastFailed, onlyChanged, coverage, headed): one line of counts, then each failure (at most 10) with its message and the 3 source lines around it. The log's path when the run failed.                                                                                                                                                                                                                                                                       |
-| `rerun_failed`          | `run_tests` with `--last-failed`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `last_results`          | The last run of each level, as `run_tests` reports it, without running.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `get_failure`           | One failure in full: the error (without the runner's frames), the spec lines around it, the player's screen, the game's errors, steps, earlier attempts, the trace page, and the other tests that failed with the same message.                                                                                                                                                                                                                                                                                |
-| `flaky_tests`           | Tests whose status changed over the runs in the report's history.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `coverage_gaps`         | Coverage totals, then the files missing most, a line each: functions never called, line ranges never run, lines whose branches went one way only.                                                                                                                                                                                                                                                                                                                                                              |
-| `inspect_module`        | A module's exported functions with their types and lines, and which are tested ([`playthrough inspect`](../reference/cli.md#playthrough-inspect)).                                                                                                                                                                                                                                                                                                                                                             |
+| Tool                    | Returns                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `list_tests`            | Each spec file and its tests with their lines (`files`, `grep`, `level` narrow it). Over 50 tests: the files and their counts. Nothing runs. |
+| `run_tests`             | Runs `playthrough test` (level, files, grep, test, lastFailed, onlyChanged, coverage, headed): one line of counts, then each failure (at most 10) with its message and the 3 source lines around it. The log's path when the run failed. |
+| `rerun_failed`          | `run_tests` with `--last-failed`.                                              |
+| `last_results`          | The last run of each level, as `run_tests` reports it, without running.       |
+| `get_failure`           | One failure in full: the error (without the runner's frames), the spec lines around it, the player's screen, the game's errors, steps, earlier attempts, the trace page, and the other tests that failed with the same message. |
+| `flaky_tests`           | Tests whose status changed over the runs in the report's history.             |
+| `coverage_gaps`         | Coverage totals, then the files missing most, a line each: functions never called, line ranges never run, lines whose branches went one way only. |
+| `inspect_module`        | A module's exported functions with their types and lines, and which are tested ([`playthrough inspect`](../reference/cli.md#playthrough-inspect)). |
 | `generate_tests`        | Writes tests for a module's untested functions, and for what its specs leave unrun ([`playthrough generate`](../reference/cli.md#playthrough-generate)), then says what the module's unit specs cover before and after (lines, branches, mutants caught) and what is left: each branch arm no test takes (its condition, the way it must go, the closest call tried), each function never called, each mutant no test catches, each call that crashed or hung; at most 10 of each, then the log with the rest. |
-| `get_config`            | The resolved `playthrough.toml`, a line per section; `*` marks what the file set, `(VAR)` what the environment set.                                                                                                                                                                                                                                                                                                                                                                                            |
-| `doctor`                | Ready or not, and each problem and warning with its fix.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `survey_game`           | What the game has ([`playthrough survey`](../reference/cli.md#playthrough-survey)), in a few lines; reuses the last survey unless `refresh`.                                                                                                                                                                                                                                                                                                                                                                   |
-| `generate_survey_specs` | Writes the specs from the survey (`dryRun` to see the list), never over an edited file.                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `e2e_targets`           | The survey's elements as e2e spec code: a locator per button and text box under its parent's path (hidden ones marked), the call per remote, prompt and click target; `withTests` adds a whole test each.                                                                                                                                                                                                                                                                                                      |
-| `read_log`              | Lines of a file in the project: those matching `grep`, or the last `tail` (30), at most 100.                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `get_config`            | The resolved `playthrough.toml`, a line per section; `*` marks what the file set, `(VAR)` what the environment set. |
+| `doctor`                | Ready or not, and each problem and warning with its fix.                      |
+| `survey_game`           | What the game has ([`playthrough survey`](../reference/cli.md#playthrough-survey)), in a few lines; reuses the last survey unless `refresh`. |
+| `generate_survey_specs` | Writes the specs from the survey (`dryRun` to see the list), never over an edited file. |
+| `e2e_targets`           | The survey's elements as e2e spec code: a locator per button and text box under its parent's path (hidden ones marked), the call per remote, prompt and click target; `withTests` adds a whole test each. |
+| `read_log`              | Lines of a file in the project: those matching `grep`, or the last `tail` (30), at most 100. |
 
 Part of a `run_tests` answer for a unit run with six failures (the whole answer is 1,204
 characters; the JSON it replaced took 1,321 without any source lines):

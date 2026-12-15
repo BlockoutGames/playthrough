@@ -30,14 +30,14 @@ its error on the file. The list updates when you save a spec file or `playthroug
 test is tagged with its level, so `@playthrough:unit` in the Testing view's filter shows the
 unit tests alone (`@playthrough:integration`, `@playthrough:e2e`).
 
-| To                        | Do                                                                                                                                                                                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Run a file, block or test | Press **▶** beside it, or in the gutter of the spec.                                                                                                                                                                                                   |
-| Measure coverage          | Choose **Run with coverage**. The editor shows the lines that ran.                                                                                                                                                                                     |
-| Run the test you are in   | **Playthrough: Run Test at Cursor** runs the nearest test above the cursor.                                                                                                                                                                            |
-| Rerun what failed         | **Playthrough: Rerun Failed Tests** (`--last-failed`). A level where nothing failed is left as it was.                                                                                                                                                 |
-| Run again on each save    | **Turn on Continuous Run** (the eye in the Testing view, or a test's right-click menu). Saving a spec or `playthrough.toml` lists the tests again, then reruns what you chose; saving any other Luau file reruns it at once. Turn it off the same way. |
-| See the whole run         | **Playthrough: Show Report** opens the [HTML report](report.md).                                                                                                                                                                                       |
+| To                     | Do                                                                    |
+| ---------------------- | --------------------------------------------------------------------- |
+| Run a file, block or test | Press **▶** beside it, or in the gutter of the spec.               |
+| Measure coverage       | Choose **Run with coverage**. The editor shows the lines that ran.   |
+| Run the test you are in | **Playthrough: Run Test at Cursor** runs the nearest test above the cursor. |
+| Rerun what failed      | **Playthrough: Rerun Failed Tests** (`--last-failed`). A level where nothing failed is left as it was. |
+| Run again on each save | **Turn on Continuous Run** (the eye in the Testing view, or a test's right-click menu). Saving a spec or `playthrough.toml` lists the tests again, then reruns what you chose; saving any other Luau file reruns it at once. Turn it off the same way. |
+| See the whole run      | **Playthrough: Show Report** opens the [HTML report](report.md).     |
 
 Unit specs run with `playthrough test --unit`, integration specs with `playthrough test
 --integration` and end-to-end specs with `playthrough run`. One test runs with `--test` and its
@@ -50,14 +50,14 @@ There is no **Debug** profile: Luau specs have no debugger to attach to.
 
 Like IntelliJ's for JUnit, from the module's code ([Generating tests](../guide/generating-tests.md)):
 
-| To                              | Do                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Go from a module to its tests   | **Go to Test or Create Test** in the editor's right-click menu or the Command Palette. One spec opens; several are offered in a list, with **Generate tests** when some functions have none.                                                                                                                                                                  |
-| Create a module's first spec    | **Go to Test or Create Test**, then **Generate tests**, or **Playthrough: Generate Tests for This Module**.                                                                                                                                                                                                                                                   |
-| Go from a spec to its module    | **Go to Test or Create Test** in the spec: the module it requires by path opens.                                                                                                                                                                                                                                                                              |
-| See which functions are tested  | The CodeLens over each exported function: **N tests** lists them; **Generate test** writes that function's tests and opens them.                                                                                                                                                                                                                              |
-| Write one test in a spec        | Type `test`: each untested function of the module the spec requires is offered as a whole test, its arguments as tab stops.                                                                                                                                                                                                                                   |
-| Write only what generation left | After a generate, each branch no test takes and each code change no test catches shows on its line of the module as information, saying the condition and the way it must go; a change that is likely equivalent shows as a hint, with why. Its quick fix (**Add a test for this to** the spec) adds a test to fill in, starting from the closest call tried. |
+| To                                | Do                                                                    |
+| --------------------------------- | --------------------------------------------------------------------- |
+| Go from a module to its tests     | **Go to Test or Create Test** in the editor's right-click menu or the Command Palette. One spec opens; several are offered in a list, with **Generate tests** when some functions have none. |
+| Create a module's first spec      | **Go to Test or Create Test**, then **Generate tests**, or **Playthrough: Generate Tests for This Module**. |
+| Go from a spec to its module      | **Go to Test or Create Test** in the spec: the module it requires by path opens. |
+| See which functions are tested    | The CodeLens over each exported function: **N tests** lists them; **Generate test** writes that function's tests and opens them. |
+| Write one test in a spec          | Type `test`: each untested function of the module the spec requires is offered as a whole test, its arguments as tab stops. |
+| Write only what generation left   | After a generate, each branch no test takes and each code change no test catches shows on its line of the module as information, saying the condition and the way it must go; a change that is likely equivalent shows as a hint, with why. Its quick fix (**Add a test for this to** the spec) adds a test to fill in, starting from the closest call tried. |
 
 It all runs `playthrough inspect --json` and `playthrough generate --json`, so the editor, the
 command line and agents write the same tests. Results are kept per file version, and dropped when
@@ -68,9 +68,9 @@ give it that key in Luau files, add this to your `keybindings.json`:
 
 ```json
 {
-  "key": "ctrl+shift+t",
-  "command": "playthrough.goToTest",
-  "when": "editorTextFocus && (editorLangId == luau || editorLangId == lua)"
+	"key": "ctrl+shift+t",
+	"command": "playthrough.goToTest",
+	"when": "editorTextFocus && (editorLangId == luau || editorLangId == lua)"
 }
 ```
 
@@ -79,13 +79,13 @@ give it that key in Luau files, add this to your `keybindings.json`:
 In an end-to-end spec (a `.e2e.luau` file, or a spec in `[run] specs`, `tests/e2e/` by default),
 the editor completes what the game has, from the last [survey](../reference/cli.md#playthrough-survey):
 
-| Where you type                                                                         | You get                                                                                                                                                                                                                                                                                                         |
-| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| After a client handle: `player:`, `session:client(1):`                                 | A locator for each button and text box (`getByTestId("open-shop")`, or by its text or name when it has no test id), `fireServer`/`invokeServer` for each remote, `triggerPrompt(...)` for each ProximityPrompt and `clickPart(...)` for each ClickDetector's part. Hidden elements are marked "hidden on join". |
-| Inside `getByTestId("`, `getByText("`, `getByName("`, `getByRole("button", { name = "` | The game's test ids, button texts or names.                                                                                                                                                                                                                                                                     |
-| Inside `getByRole("`                                                                   | The roles locators know.                                                                                                                                                                                                                                                                                        |
-| Inside `fireServer("`, `waitForRemoteEvent("`, `remoteEvents("`, `invokeServer("`      | Each remote's name: its Remo name, else its full path.                                                                                                                                                                                                                                                          |
-| `test` at the start of a line                                                          | A whole test per button, text box, remote, prompt and click target, with tab stops for its name and what it checks.                                                                                                                                                                                             |
+| Where you type                              | You get                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------- |
+| After a client handle: `player:`, `session:client(1):` | A locator for each button and text box (`getByTestId("open-shop")`, or by its text or name when it has no test id), `fireServer`/`invokeServer` for each remote, `triggerPrompt(...)` for each ProximityPrompt and `clickPart(...)` for each ClickDetector's part. Hidden elements are marked "hidden on join". |
+| Inside `getByTestId("`, `getByText("`, `getByName("`, `getByRole("button", { name = "` | The game's test ids, button texts or names.          |
+| Inside `getByRole("`                        | The roles locators know.                                                |
+| Inside `fireServer("`, `waitForRemoteEvent("`, `remoteEvents("`, `invokeServer("` | Each remote's name: its Remo name, else its full path. |
+| `test` at the start of a line               | A whole test per button, text box, remote, prompt and click target, with tab stops for its name and what it checks. |
 
 A client handle is `session:client(n)` or a local assigned from it. It all comes from
 `playthrough survey --cached --targets --json -`, read again when the survey file changes. With
@@ -113,29 +113,29 @@ value. An unknown key is marked, as `playthrough` would refuse it.
 
 In a `.luau` file, type a prefix and press Tab:
 
-| Prefix                                 | Inserts                                                                                                                            |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `spec`                                 | An end-to-end spec file with one test.                                                                                             |
-| `unitspec`                             | A unit spec file with one test.                                                                                                    |
-| `test`                                 | `test("…", function(session) … end)`                                                                                               |
-| `describe`                             | `describe("…", function() … end)`                                                                                                  |
-| `beforeEach`                           | `test.beforeEach(function(session) … end)`                                                                                         |
-| `expect`                               | `expect(…).toBe(…)`, with a choice of matcher.                                                                                     |
-| `click`                                | `session:client(1):getByRole("button", { name = "…" }):click()`                                                                    |
-| `fuzzServer`, `expectNoLeaks`, `check` | A remote fuzzed, a leak check, a property check.                                                                                   |
-| `mock`, `spy`                          | `local fs = Playthrough.mock("@lune/fs")`: a module mocked, or spied on, for every later require ([Mocking](../guide/mocking.md)). |
-| `when`                                 | `Playthrough.when(fn, …).returns(…)`, with a choice of `returns`, `returnsOnce`, `errors`, `calls`.                                |
-| `strict`                               | A strict mock of a module.                                                                                                         |
-| `stubGlobal`                           | `print` (or another global) stubbed with a `jest.fn()`.                                                                            |
-| `world`                                | A [world](../guide/world.md) and a module required in it.                                                                          |
-| `advance`                              | `world:advance(…)`.                                                                                                                |
+| Prefix       | Inserts                                          |
+| ------------ | ------------------------------------------------ |
+| `spec`       | An end-to-end spec file with one test.           |
+| `unitspec`   | A unit spec file with one test.                  |
+| `test`       | `test("…", function(session) … end)`             |
+| `describe`   | `describe("…", function() … end)`                |
+| `beforeEach` | `test.beforeEach(function(session) … end)`       |
+| `expect`     | `expect(…).toBe(…)`, with a choice of matcher.   |
+| `click`      | `session:client(1):getByRole("button", { name = "…" }):click()` |
+| `fuzzServer`, `expectNoLeaks`, `check` | A remote fuzzed, a leak check, a property check. |
+| `mock`, `spy` | `local fs = Playthrough.mock("@lune/fs")`: a module mocked, or spied on, for every later require ([Mocking](../guide/mocking.md)). |
+| `when`       | `Playthrough.when(fn, …).returns(…)`, with a choice of `returns`, `returnsOnce`, `errors`, `calls`. |
+| `strict`     | A strict mock of a module.                       |
+| `stubGlobal` | `print` (or another global) stubbed with a `jest.fn()`. |
+| `world`      | A [world](../guide/world.md) and a module required in it. |
+| `advance`    | `world:advance(…)`.                              |
 
 ## Settings
 
-| Setting               | Default         | Meaning                                                                                                           |
-| --------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `playthrough.command` | `"playthrough"` | The command that runs the CLI. To run it from source: `lune run packages/cli/src/main.luau --`.                   |
-| `playthrough.env`     | `{}`            | Environment variables for every command, such as `PLAYTHROUGH_STUDIO`.                                            |
+| Setting               | Default         | Meaning                                                              |
+| --------------------- | --------------- | -------------------------------------------------------------------- |
+| `playthrough.command` | `"playthrough"` | The command that runs the CLI. To run it from source: `lune run packages/cli/src/main.luau --`. |
+| `playthrough.env`     | `{}`            | Environment variables for every command, such as `PLAYTHROUGH_STUDIO`. |
 | `playthrough.headed`  | `false`         | Show Studio's windows during integration and end-to-end runs (`--headed`); off, they run out of sight on Windows. |
 
 A bare command name is looked up on `PATH` only, never in the project folder, so a file in a
