@@ -27,17 +27,23 @@ tools whenever they are connected; the CLI equivalents are in brackets.
    same way (fix the cause once). `read_log` with `grep` only if
    that is not enough. Fix the game when the game is wrong; fix the test only when the test is.
 4. **Find what to test from coverage, not by reading source.** `run_tests` with
-   `coverage = true`, then `coverage_gaps` (`file` to narrow): functions never called and line
-   ranges never run. Open only those lines.
-5. **Generate before writing.** Unit: `inspect_module` shows a module's functions, types and
-   which are tested; `generate_tests` (`playthrough generate <module>`) writes a test per untested
-   function. Then replace each TODO with the exact expected value and add only what generation
-   cannot know (setup, collaborators). E2E: `e2e_targets` gives the game's real locators,
-   remotes and prompts as code (`withTests` for whole tests). A game with no tests:
-   `survey_game`, `generate_survey_specs`, `run_tests`.
+   `coverage = true`, then `coverage_gaps` (`file` to narrow): functions never called, line
+   ranges never run, branches taken one way only. Open only those lines.
+5. **Generate, then write only what is left.** Unit, per module:
+   1. `generate_tests` (`playthrough generate <module>`) runs the module's untested functions
+      and writes what each call did as a test. It answers with what the unit specs cover before
+      and after, and what is `left`: each branch no test reaches (the condition, the way it must
+      go, the closest call tried) and each `survivor`, a code change no test catches.
+   2. Write a test for each `left` arm and survivor, and nothing else, in the same spec. Read the
+      module's lines it names, not the whole file.
+   3. `run_tests` with that spec in `files`.
+   4. `generate_tests` again: `left` and `survivors` should be empty (a survivor that changes
+      nothing a caller can see may stay).
+   E2E: `e2e_targets` gives the game's real locators, remotes and prompts as code (`withTests`
+   for whole tests). A game with no tests: `survey_game`, `generate_survey_specs`, `run_tests`.
 6. **Judge the tests, not the line count.** Coverage says a line ran. `playthrough mutate <module>`
-   lists small bugs (`<` for `<=`, `and` for `or`) no unit spec catches: add a test for each
-   survivor that matters.
+   lists small bugs (`<` for `<=`, `and` for `or`) no unit spec catches, for modules
+   `generate_tests` did not measure: add a test for each survivor that matters.
 7. Setup problems (exit code 2): `doctor`.
 
 ## Never

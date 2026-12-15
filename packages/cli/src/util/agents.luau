@@ -33,7 +33,8 @@ local BLOCK = START
 This Roblox game is tested with Playthrough. For any test work (running, writing, fixing,
 coverage), load the `playthrough` skill and use the `playthrough` MCP tools: `last_results`,
 `run_tests` narrowed by files or grep, `get_failure`, `coverage_gaps`. To write tests, run
-`generate_tests` first and write by hand only what it leaves. Never read whole logs or rerun the
+`generate_tests` first, write by hand only its `left` and `survivors`, then run it again to
+check they are gone. Never read whole logs or rerun the
 whole suite to find one failure. Before calling a change done, run the specs it touches.
 ]]
 	.. FINISH
