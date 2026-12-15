@@ -238,6 +238,17 @@ return Playthrough.spec(function()
 			expect(listed.files[2].tests[1].name).toBe("price is ten")
 		end)
 
+		test("what a spec prints while it loads goes to stderr, so list's output stays JSON", function()
+			local config = machine.project(nil, {
+				["tests/unit/Loud.spec.luau"] = 'print("loading", 1)\nwarn("careful")\n' .. SHOP_SPEC,
+			})
+			table.clear(machine.stderr)
+			local code, out = playthrough("list", "--config", config)
+			expect(code).toBe(0)
+			expect(serde.decode("json", out).files[1].tests[1].name).toBe("price is ten")
+			expect(machine.stderr).toEqual({ "loading 1\n", "careful\n" })
+		end)
+
 		test("mutate lists the bugs no spec caught, and holds the score to --min-score", function()
 			local config = machine.project(nil, {
 				["tests/unit/Shop.spec.luau"] = SHOP_SPEC,

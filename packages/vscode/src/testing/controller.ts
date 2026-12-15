@@ -14,8 +14,14 @@ export interface Entry {
 	kind: Kind;
 }
 
+// One tag per level, so the Testing view's filter can show one: @playthrough:unit.
+const TAGS = { unit: new vscode.TestTag("unit"), integration: new vscode.TestTag("integration"), e2e: new vscode.TestTag("e2e") };
+
 export class Tests implements vscode.Disposable {
 	readonly controller = vscode.tests.createTestController("playthrough", "Playthrough");
+	private readonly discovered = new vscode.EventEmitter<void>();
+	/** Fires after each listing, when a spec or playthrough.toml changed or on a refresh. */
+	readonly onDidDiscover = this.discovered.event;
 	private entries = new Map<string, Entry>();
 	private readonly watcher = vscode.workspace.createFileSystemWatcher(WATCHED);
 	private timer: NodeJS.Timeout | undefined;
@@ -50,6 +56,7 @@ export class Tests implements vscode.Disposable {
 				if (node.line) item.range = new vscode.Range(node.line - 1, 0, node.line - 1, 0);
 				if (node.error) item.error = node.error;
 				if (node.skip) item.description = "skipped";
+				item.tags = [TAGS[kind]];
 				item.children.replace(node.children.map((child) => toItem(child, kind)));
 				next.set(node.id, { item, node, kind });
 				return item;
@@ -63,11 +70,13 @@ export class Tests implements vscode.Disposable {
 			this.controller.items.replace([item]);
 			this.entries = new Map();
 		}
+		this.discovered.fire();
 	}
 
 	dispose() {
 		clearTimeout(this.timer);
 		this.watcher.dispose();
+		this.discovered.dispose();
 		this.controller.dispose();
 	}
 }

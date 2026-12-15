@@ -122,7 +122,7 @@ with a message saying why. Run it again and it adds nothing.
 
 ## In VS Code
 
-The [extension](../tools/vscode.md#generating-tests) does the same from the editor: **Ctrl+Shift+T**
+The [extension](../tools/vscode.md#generating-tests) does the same from the editor: **Go to Test or Create Test**
 goes between a module and its specs and offers to create one, a CodeLens over each function
 shows its tests or generates them, and typing `test` in a spec offers a whole test for each
 function of the module it requires that has none.

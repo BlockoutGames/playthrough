@@ -1,5 +1,4 @@
-// Test generation in the editor, as IntelliJ has it for JUnit: Go to Test / Create Test
-// (Ctrl+Shift+T), a CodeLens over each exported function, and completion of whole tests in spec
+// Test generation in the editor, as IntelliJ has it for JUnit: Go to Test / Create Test, a CodeLens over each exported function, and completion of whole tests in spec
 // files. Every answer comes from `playthrough inspect --json` and `playthrough generate --json`.
 
 import * as vscode from "vscode";
