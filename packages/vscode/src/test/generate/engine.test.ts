@@ -91,9 +91,9 @@ test("inspect --json and generate --dry-run --json from the CLI", { skip: !hasLu
 	const plan = await runJson<Generated>(lune, ["generate", "packages/runtime/src/Shared/Assertions/Values.luau", "--dry-run", "--json"], options);
 	assert.equal(plan.file, "tests/runtime/Shared/Assertions/Values.spec.luau");
 	assert.equal(plan.written, false);
-	// Tests only for the functions no spec tests, each as a snippet that calls it.
-	const untested = new Set(report.members.filter((member) => member.tests.length === 0).map((member) => member.name));
-	assert.ok(plan.tests.length > 0 && plan.tests.every((generated) => untested.has(generated.member)));
+	// Tests for the functions no spec tests (and for what the specs leave unrun), each as a snippet that calls it.
+	const members = new Set(report.members.map((member) => member.name));
+	assert.ok(plan.tests.length > 0 && plan.tests.every((generated) => members.has(generated.member)));
 	assert.match(plan.tests.find((generated) => generated.member === "asymmetric")?.snippet ?? "", /Values\.asymmetric\("text", check\)/);
 });
 
