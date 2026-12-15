@@ -173,6 +173,11 @@ return Playthrough.spec(function()
 			end
 		)
 
+		test("passes the state each call returns to the calls that take it", function()
+			local guessed = plan(`{FIXTURES}/Guess.luau`)
+			expect(code(guessed, 'count(cart, "text") returns 1')).toContain("local cart = Guess.add(")
+		end)
+
 		test("learns an argument of no type from what the code does with it", function()
 			expect(code(found, "total({ count = 0, price = 1 }) returns 0")).toContain(
 				"expect(Search.total({ count = 0, price = 1 })).toBe(0)"

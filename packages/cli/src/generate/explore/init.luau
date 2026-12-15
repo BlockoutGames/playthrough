@@ -568,13 +568,14 @@ local function build(
 					else nil
 				add(changed)
 			end
-			-- What it returned, passed to the calls that take its type: `emit(system)` after `new()`.
+			-- What it returned, passed to the calls that take its type: `emit(system)` after `new()`, and
+			-- `take(sent)` or `order(sent)` again after `sent = order(...)` (state a call returns anew).
 			local returned = returns[candidate.member]
-			if returned and observation.ok and type(observation.values[1]) == "table" and not candidate.subject then
+			if returned and observation.ok and type(observation.values[1]) == "table" and not candidate.after then
 				local holder = spec.instanceName(string.match(returned, "[%w_]+$") :: string)
 				for _, taker in takers[returned] or ({} :: { { seed: sandbox.Candidate, at: number } }) do
-					local key = `{returned}\0{taker.seed.member}\0{taker.at}`
-					if not chained[key] and taker.seed.member ~= candidate.member then
+					local key = `{candidate.member}\0{taker.seed.member}\0{taker.at}`
+					if not chained[key] then
 						chained[key] = true
 						local passing = table.clone(taker.seed)
 						passing.seed, passing.subject = nil, holder

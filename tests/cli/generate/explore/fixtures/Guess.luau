@@ -1,7 +1,7 @@
 --!nonstrict
 -- A module for the test generator's specs whose branches turn on what no one change of an
 -- argument finds: a field equal to another argument, text its pattern matches, the settings of a
--- module it requires and a length it compares.
+-- module it requires, a length it compares and state another call returned.
 local Limits = require("./Limits")
 
 local Guess = {}
@@ -40,6 +40,25 @@ function Guess.seat(guests: { string }): string
 		return "full"
 	end
 	return "room"
+end
+
+export type Cart = { items: { [string]: number } }
+
+function Guess.empty(): Cart
+	return { items = {} }
+end
+
+function Guess.add(cart: Cart, item: string): Cart
+	if cart.items[item] then
+		return cart
+	end
+	local items = table.clone(cart.items)
+	items[item] = 1
+	return { items = items }
+end
+
+function Guess.count(cart: Cart, item: string): number
+	return cart.items[item] or 0
 end
 
 return Guess
