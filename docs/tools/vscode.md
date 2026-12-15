@@ -19,26 +19,32 @@ code --install-extension playthrough-0.1.0.vsix
 
 The extension needs the `playthrough` command (`rokit add BlockoutGames/playthrough`). It starts
 when the workspace has a `playthrough.toml`, and only in a trusted workspace, because running
-specs runs the project's code.
+specs runs the project's code. It needs the files on disk, so it does not run in a virtual
+workspace (a GitHub repository opened in the browser).
 
 ## The test explorer
 
-End-to-end specs are under **End-to-end** and unit specs under **Unit**. Each file lists its
+Specs are under **Unit**, **Integration** and **End-to-end**, by level. Each file lists its
 `describe` blocks and tests, as `playthrough list` finds them. A spec that fails to load shows
-its error on the file. The list updates when you save a spec file or `playthrough.toml`.
+its error on the file. The list updates when you save a spec file or `playthrough.toml`. Each
+test is tagged with its level, so `@playthrough:unit` in the Testing view's filter shows the
+unit tests alone (`@playthrough:integration`, `@playthrough:e2e`).
 
 | To                     | Do                                                                    |
 | ---------------------- | --------------------------------------------------------------------- |
 | Run a file, block or test | Press **▶** beside it, or in the gutter of the spec.               |
 | Measure coverage       | Choose **Run with coverage**. The editor shows the lines that ran.   |
 | Run the test you are in | **Playthrough: Run Test at Cursor** runs the nearest test above the cursor. |
-| Rerun what failed      | **Playthrough: Rerun Failed Tests** (`--last-failed`).               |
+| Rerun what failed      | **Playthrough: Rerun Failed Tests** (`--last-failed`). A level where nothing failed is left as it was. |
+| Run again on each save | **Turn on Continuous Run** (the eye in the Testing view, or a test's right-click menu). Saving a spec or `playthrough.toml` lists the tests again, then reruns what you chose; saving any other Luau file reruns it at once. Turn it off the same way. |
 | See the whole run      | **Playthrough: Show Report** opens the [HTML report](report.md).     |
 
-Unit specs run with `playthrough test` and end-to-end specs with `playthrough run`. One test runs
-with `--test` and its full name, so the rest of its file is skipped. The command's output is in
-the **Test Results** panel. A failed test shows its message at the failing line. Cancelling a
-run stops the command and every Studio it started.
+Unit specs run with `playthrough test --unit`, integration specs with `playthrough test
+--integration` and end-to-end specs with `playthrough run`. One test runs with `--test` and its
+full name, so the rest of its file is skipped. The command's output is in the **Test Results**
+panel, with a line for each test that passed only after a retry (flaky). A failed test shows its
+message at the failing line. Cancelling a run stops the command and every Studio it started.
+There is no **Debug** profile: Luau specs have no debugger to attach to.
 
 ## Generating tests
 
@@ -115,6 +121,13 @@ In a `.luau` file, type a prefix and press Tab:
 | `beforeEach` | `test.beforeEach(function(session) … end)`       |
 | `expect`     | `expect(…).toBe(…)`, with a choice of matcher.   |
 | `click`      | `session:client(1):getByRole("button", { name = "…" }):click()` |
+| `fuzzServer`, `expectNoLeaks`, `check` | A remote fuzzed, a leak check, a property check. |
+| `mock`, `spy` | `local fs = Playthrough.mock("@lune/fs")`: a module mocked, or spied on, for every later require ([Mocking](../guide/mocking.md)). |
+| `when`       | `Playthrough.when(fn, …).returns(…)`, with a choice of `returns`, `returnsOnce`, `errors`, `calls`. |
+| `strict`     | A strict mock of a module.                       |
+| `stubGlobal` | `print` (or another global) stubbed with a `jest.fn()`. |
+| `world`      | A [world](../guide/world.md) and a module required in it. |
+| `advance`    | `world:advance(…)`.                              |
 
 ## Settings
 

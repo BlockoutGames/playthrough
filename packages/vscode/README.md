@@ -27,7 +27,8 @@ server. This extension runs them all from the Testing view.
 ## Features
 
 - **Every spec in the Testing view**: Unit, Integration and End-to-end, down to each test.
-- **Run from anywhere**: the tree, the ▶ in the gutter, or a command.
+- **Run from anywhere**: the tree, the ▶ in the gutter, or a command; or continuously, again on
+  each save.
 - **Failures at their line**: the message sits on the failing line and opens in a peek.
 - **Tests from your code**: Go to Test between a module and its tests, a CodeLens per function,
   and whole tests offered as you type `test`.
@@ -36,7 +37,7 @@ server. This extension runs them all from the Testing view.
 - **Coverage in the editor**: covered and missed lines, functions and branches.
 - **One-click Studio plugin link**: start `playthrough serve` from the status bar.
 - **`playthrough.toml` checking**: completion and errors for every setting.
-- **Snippets** for specs, tests, hooks and expectations.
+- **Snippets** for specs, tests, hooks, expectations, mocks and worlds.
 
 ## Table of contents
 
@@ -136,8 +137,8 @@ extension. Every setting is completed and described, and unknown keys or bad val
 <summary><b>Snippets</b></summary>
 <br>
 
-In a `.luau` file, type `spec`, `unitspec`, `test`, `describe`, `beforeEach`, `expect` or `click`
-and press Tab.
+In a `.luau` file, type `spec`, `unitspec`, `test`, `describe`, `beforeEach`, `expect`, `click`,
+`mock`, `spy`, `when`, `strict`, `stubGlobal`, `world` or `advance` and press Tab.
 </details>
 
 ## Commands
