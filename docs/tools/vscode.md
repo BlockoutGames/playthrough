@@ -57,7 +57,7 @@ Like IntelliJ's for JUnit, from the module's code ([Generating tests](../guide/g
 | Go from a spec to its module      | **Go to Test or Create Test** in the spec: the module it requires by path opens. |
 | See which functions are tested    | The CodeLens over each exported function: **N tests** lists them; **Generate test** writes that function's tests and opens them. |
 | Write one test in a spec          | Type `test`: each untested function of the module the spec requires is offered as a whole test, its arguments as tab stops. |
-| Write only what generation left   | After a generate, each branch no test takes and each code change no test catches shows on its line of the module as information, saying the condition and the way it must go. Its quick fix (**Add a test for this to** the spec) adds a test to fill in, starting from the closest call tried. |
+| Write only what generation left   | After a generate, each branch no test takes and each code change no test catches shows on its line of the module as information, saying the condition and the way it must go; a change that is likely equivalent shows as a hint, with why. Its quick fix (**Add a test for this to** the spec) adds a test to fill in, starting from the closest call tried. |
 
 It all runs `playthrough inspect --json` and `playthrough generate --json`, so the editor, the
 command line and agents write the same tests. Results are kept per file version, and dropped when

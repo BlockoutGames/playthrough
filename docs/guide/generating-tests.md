@@ -200,7 +200,10 @@ survivors 1 (no test fails when the code changes so: check what it does):
   true or false), and the call the search made that came closest; and each function defined but
   never called.
 - **survivors**: each mutant on a line the tests run that no test catches, with the change and
-  the line's code. Mutation counts up to 60 mutants, picked evenly through the file.
+  the line's code. Mutation counts up to 60 mutants, picked evenly through the file. One that
+  likely does just what the code did is marked `(likely equivalent: ...)`, so no test is chased
+  for it: `x * 1` made `x / 1`, `x + 0` made `x - 0`, `>` made `>=` in
+  `if value > best then best = value`, and `<` made `<=` in `table.sort`'s order function.
 
 These are where a test written by hand is worth the most, and the only tests left to write: write
 one for each in the same spec, run it, and generate again to see the lists empty. While the specs
@@ -330,7 +333,7 @@ with a message saying why. Run it again and it adds nothing.
 | `--member <name>`     | Only that function's tests.                                            |
 | `--static`            | Read the source only, run nothing: tests with a TODO for each exact value. |
 | `--dry-run`           | Print the file it would write; write nothing.                          |
-| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped, before, after, left, survivors }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why; `before` and `after` are `{ lines, linesTotal, branches, branchesTotal, killed, mutants }`; `left` is `{ line, member, condition, way, closest }` per branch arm no test takes (`{ line, member }` per function never called); `survivors` is `{ line, change, code }` per mutant no test catches. |
+| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped, before, after, left, survivors }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why; `before` and `after` are `{ lines, linesTotal, branches, branchesTotal, killed, mutants }`; `left` is `{ line, member, condition, way, closest }` per branch arm no test takes (`{ line, member }` per function never called); `survivors` is `{ line, change, code, likely }` per mutant no test catches (`likely`, when set, says why it is likely equivalent). |
 
 ## In VS Code
 

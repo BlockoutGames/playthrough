@@ -246,7 +246,12 @@ return Playthrough.spec(function()
 			-- total({ count = 1, price = 1 }) returns 1 either way when `*` becomes `/`; count 0 tells them apart.
 			expect(code(found, "total({ count = 0, price = 1 }) returns 0")).never.toBeNil()
 			expect(code(found, "total({ count = 1, price = 1 }) returns 1")).toBeNil()
-			expect(found.survivors).toContainEqual({ line = 69, change = "* -> /", code = "return value * 1" })
+			expect(found.survivors).toContainEqual({
+				line = 69,
+				change = "* -> /",
+				code = "return value * 1",
+				likely = "x * 1 is x / 1",
+			})
 		end)
 
 		test("says what the specs reached and caught before the tests and after", function()

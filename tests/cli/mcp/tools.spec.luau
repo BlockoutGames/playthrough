@@ -197,7 +197,10 @@ local function context(): tools.Context
 					before = { lines = 0, linesTotal = 10, branches = 0, branchesTotal = 4, killed = 0, mutants = 6 },
 					after = { lines = 8, linesTotal = 10, branches = 3, branchesTotal = 4, killed = 3, mutants = 6 },
 					left = if made then left else {},
-					survivors = { { line = 4, change = "> -> >=", code = "if n > 0 then" } },
+					survivors = {
+						{ line = 4, change = "> -> >=", code = "if n > 0 then" },
+						{ line = 9, change = "* -> /", code = "return n * 1", likely = "x * 1 is x / 1" },
+					},
 					findings = { "Basket.total(nil) crashed: attempt to compare nil < number" },
 					dropped = { "Basket.path(): what it gives holds this machine's folders" },
 				})
@@ -540,8 +543,9 @@ return Playthrough.spec(function()
 			"  line 10 Basket.total: make `n > 10` false",
 			"  line 11 Basket.total: make `n > 11` false",
 			`  ... 2 more: {ROOT}/mcp/generate_tests.log`,
-			"survivors 1 (no test fails when the code changes so: check what it does):",
+			"survivors 2 (no test fails when the code changes so: check what it does):",
 			"  line 4: > -> >= in `if n > 0 then`",
+			"  line 9: * -> / in `return n * 1` (likely equivalent: x * 1 is x / 1)",
 			"findings 1 (calls that crashed or never finished):",
 			"  Basket.total(nil) crashed: attempt to compare nil < number",
 		}, "\n"))

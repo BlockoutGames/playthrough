@@ -4,7 +4,9 @@ local Playthrough = require("../../../../packages/runtime/src")
 local fs = require("@lune/fs")
 local instrument = require("../../../../packages/cli/src/coverage/instrument")
 local luau = require("@lune/luau")
+local lexer = require("../../../../packages/cli/src/coverage/instrument/lexer")
 local measure = require("../../../../packages/cli/src/generate/explore/measure")
+local mutants = require("../../../../packages/cli/src/mutate/mutants")
 local test, expect = Playthrough.test, Playthrough.expect
 
 local MODULE = "tests/cli/generate/explore/fixtures/Left.luau"
@@ -36,6 +38,31 @@ local ENTRIES: any = {
 }
 
 return Playthrough.spec(function()
+	test("a mutant is likely equivalent when it does what the code did", function()
+		-- Each mutant of the source, by its change, with why it is likely equivalent.
+		local function likely(source: string): { [string]: string? }
+			local out: { [string]: string? } = {}
+			for _, mutant in (mutants.of(source)) do
+				out[`{mutant.line} {mutant.from}`] = measure.likely(lexer.tokenize(source), mutant)
+			end
+			return out
+		end
+		expect(likely("local a, b = 1, 2\nprint(a * 1)\nprint(a / 2)\nprint(a + 0)\nprint(b - 1)\nb -= 0")).toEqual({
+			["2 *"] = "x * 1 is x / 1",
+			["4 +"] = "x + 0 is x - 0",
+			["6 -="] = "x + 0 is x - 0",
+		})
+		expect(likely("local best, value = 0, 1\nif value > best then best = value end\nreturn best")).toEqual({
+			["2 >"] = "a tie keeps the same value",
+		})
+		expect(likely("local best, value = {}, 1\nif value > best then best = value.x end\nreturn best")).toEqual({})
+		expect(likely("local t = {}\ntable.sort(t, function(a, b)\n\treturn (a.x) < b.x\nend)\nreturn t")).toEqual({
+			["3 <"] = "a sort orders keys that differ the same way",
+		})
+		expect(likely("local t = {}\nprint(function(a, b) return a < b end)\nreturn t")).toEqual({})
+		expect(likely("local t, a, b = {}, 1, 2\ntable.sort(t)\nreturn a < b")).toEqual({})
+	end)
+
 	test("with no spec, nothing is reached or caught, and nothing is said to be left", function()
 		expect(measure.module(CONTEXT, RAW, {}, nil, {})).toEqual({
 			score = { lines = 0, linesTotal = 16, branches = 0, branchesTotal = 15, killed = 0, mutants = 14 },

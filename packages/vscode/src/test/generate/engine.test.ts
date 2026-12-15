@@ -109,6 +109,10 @@ test("leftMessage says what no test does, and the closest call tried", () => {
 	assert.equal(leftMessage({ line: 4, member: "Grade.of", condition: "score < 0", way: false }), "No test makes `score < 0` false.");
 	assert.equal(leftMessage({ line: 9, member: "never" }), "No test calls never.");
 	assert.equal(leftMessage({ line: 7, change: "< -> <=", code: "if a < b then" }), "No test fails when < -> <= here.");
+	assert.equal(
+		leftMessage({ line: 9, change: "* -> /", code: "return n * 1", likely: "x * 1 is x / 1" }),
+		"No test fails when * -> / here. Likely equivalent: x * 1 is x / 1.",
+	);
 });
 
 test("stub starts from the closest call, with the module named as the spec names it", () => {

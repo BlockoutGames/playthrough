@@ -46,7 +46,8 @@ export function registerGenerate(): vscode.Disposable[] {
 			vscode.Uri.file(path.join(root(), result.module)),
 			items.map((item) => {
 				const line = Math.max(item.line - 1, 0);
-				const diagnostic = new vscode.Diagnostic(new vscode.Range(line, 0, line, 1000), leftMessage(item), vscode.DiagnosticSeverity.Information);
+				const severity = "likely" in item && item.likely ? vscode.DiagnosticSeverity.Hint : vscode.DiagnosticSeverity.Information;
+				const diagnostic = new vscode.Diagnostic(new vscode.Range(line, 0, line, 1000), leftMessage(item), severity);
 				diagnostic.source = "playthrough";
 				diagnostic.code = "change" in item ? "survivor" : "left";
 				return diagnostic;
