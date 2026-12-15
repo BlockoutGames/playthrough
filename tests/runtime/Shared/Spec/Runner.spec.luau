@@ -251,10 +251,22 @@ return Playthrough.spec(function()
 			expect(finished).toBe(false)
 		end)
 
-		test("lineIn finds the spec's line in a traceback", function()
-			local trace = "Shared/Expect:20\ntests/shop.spec.luau:12 function body\ntests/shop.spec.luau:40"
-			expect(Runner.lineIn(trace, "tests/shop.spec.luau")).toBe(12)
+		test("lineIn finds the test's own line in a traceback, below a helper in the spec", function()
+			local trace =
+				"Shared/Expect:20\ntests/shop.spec.luau:12 function helper\ntests/shop.spec.luau:40\nRunner:239"
+			expect(Runner.lineIn(trace, "tests/shop.spec.luau")).toBe(40)
 			expect(Runner.lineIn(trace, "elsewhere")).toBeNil()
+		end)
+
+		test("an error's traceback stops at the spec's last frame, without the runner's", function()
+			local caught = {
+				problem = "src/Shop.luau:6: no item",
+				trace = "src/Shop.luau:6\ntests/shop.spec.luau:9\nRunner:239\nRunner:47",
+			}
+			expect((Runner.describe(caught, "tests/shop.spec.luau"))).toBe(
+				"src/Shop.luau:6: no item\nsrc/Shop.luau:6\ntests/shop.spec.luau:9"
+			)
+			expect((Runner.describe(caught))).toBe(`src/Shop.luau:6: no item\n{caught.trace}`)
 		end)
 	end)
 

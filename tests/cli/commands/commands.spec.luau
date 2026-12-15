@@ -574,7 +574,7 @@ return Playthrough.spec(function()
 			)
 			local answers = table.concat(machine.stdout)
 			expect(#machine.stdout).toBe(7)
-			expect(answers).toContain(`"project":"{machine.root}/default.project.json"`)
+			expect(answers).toContain(`project = {machine.root}/default.project.json*`)
 			expect(answers).toContain("not a JSON-RPC 2.0 request")
 			expect(answers).toContain("arguments must be an object")
 			expect(answers).toContain("level must be one of unit, integration, e2e")
@@ -590,7 +590,7 @@ return Playthrough.spec(function()
 			}
 			table.clear(machine.stdout)
 			COMMANDS.mcp.run(args.parse({ "mcp", "--config", config }))
-			expect(machine.stdout[2]).toContain('"ready":false')
+			expect(machine.stdout[2]).toContain('"text":"not ready: 0 checks passed"')
 			expect(fs.readFile(`{machine.root}/report/mcp/doctor.log`)).toBe(
 				"could not start playthrough: program not found"
 			)

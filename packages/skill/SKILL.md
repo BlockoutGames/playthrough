@@ -19,11 +19,12 @@ tools whenever they are connected; the CLI equivalents are in brackets.
 1. **Know the state before running anything.** `last_results` (what failed last time) or
    `list_tests` with `files` (exact test names). Nothing runs.
 2. **Run as little as answers the question.** `run_tests` with `level` (`unit` first; Studio
-   levels only when the change needs them), `files`, and `grep` or `test`. After a fix:
-   `rerun_failed`. While editing, `playthrough test --only-changed` runs only the specs a change
-   touches, `playthrough test --unit --watch` reruns on save.
+   levels only when the change needs them), `files`, `grep` or `test`, or `onlyChanged` for the
+   specs a change touches. It lists each failure with its source lines, so it is often enough.
+   After a fix: `rerun_failed`. While editing, `playthrough test --unit --watch` reruns on save.
 3. **Read one failure, not the log.** `get_failure` with `file` (and `test`) gives the error, the
-   spec lines, the player's screen as text and the game's errors. `read_log` with `grep` only if
+   spec lines, the player's screen as text, the game's errors and which other tests failed the
+   same way (fix the cause once). `read_log` with `grep` only if
    that is not enough. Fix the game when the game is wrong; fix the test only when the test is.
 4. **Find what to test from coverage, not by reading source.** `run_tests` with
    `coverage = true`, then `coverage_gaps` (`file` to narrow): functions never called and line

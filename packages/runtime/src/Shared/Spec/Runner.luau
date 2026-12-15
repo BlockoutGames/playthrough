@@ -51,25 +51,33 @@ function Runner.protect(fn: () -> ()): (boolean, Caught?)
 	return ok, caught
 end
 
--- A failure's message and the screen it carries; a Lua error keeps its traceback.
-function Runner.describe(caught: Caught): (string, string?)
+-- A failure's message and the screen it carries; a Lua error keeps its traceback, down to the
+-- spec's own frames (`chunkName`): the runner's frames below them say nothing about the failure.
+function Runner.describe(caught: Caught, chunkName: string?): (string, string?)
 	local problem = caught.problem
 	if Expect.isFailure(problem) then
 		return problem.message, problem.snapshot
 	end
-	return `{tostring(problem)}\n{caught.trace}`, nil
-end
-
--- The first line of `chunkName` in a traceback: the spec line a failure came from.
-function Runner.lineIn(trace: string, chunkName: string): number?
-	local escaped = string.gsub(chunkName, "%p", "%%%0")
-	for line in string.gmatch(trace, "[^\n]+") do
-		local found = string.match(line, `{escaped}:(%d+)`)
-		if found then
-			return tonumber(found)
+	local trace = caught.trace
+	local lines = string.split(trace, "\n")
+	for index = #lines, 1, -1 do
+		if chunkName and string.find(lines[index], chunkName, 1, true) then
+			trace = table.concat(lines, "\n", 1, index)
+			break
 		end
 	end
-	return nil
+	return `{tostring(problem)}\n{trace}`, nil
+end
+
+-- The last line of `chunkName` in a traceback: the line in the test's own body a failure came
+-- from (a helper in the spec that failed is above it).
+function Runner.lineIn(trace: string, chunkName: string): number?
+	local escaped = string.gsub(chunkName, "%p", "%%%0")
+	local last = nil
+	for line in string.gmatch(trace, "[^\n]+") do
+		last = string.match(line, `{escaped}:(%d+)`) or last
+	end
+	return tonumber(last)
 end
 
 -- Runs fn on its own thread for at most `timeout` seconds.
@@ -272,7 +280,7 @@ function Runner.run(collected: Spec.Collected, options: Options): ({ Protocol.Te
 		end
 		if not ok and caught then
 			result.status = "failed"
-			result.error, result.snapshot = Runner.describe(caught)
+			result.error, result.snapshot = Runner.describe(caught, options.chunkName)
 			result.line = if options.chunkName then Runner.lineIn(caught.trace, options.chunkName) else nil
 			if softText then
 				result.error = `{softText}\n{result.error}`
