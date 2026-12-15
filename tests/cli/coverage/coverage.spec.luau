@@ -351,6 +351,22 @@ return Playthrough.spec(function()
 			expect(result.files[2].percent).toBe(0)
 		end)
 
+		test("the summary lists at most 25 files below 100%, and the table cuts long missed ranges", function()
+			local lines, hits = {}, {}
+			for index = 1, 27 do
+				lines[string.format("src/F%02d.luau", index)] = { 1, 2 }
+			end
+			local long, even = {}, {}
+			for line = 1, 80 do
+				table.insert(long, line)
+				even[line] = if line % 2 == 0 then 1 else nil
+			end
+			lines["src/Long.luau"], hits["src/Long.luau"] = long, even
+			local result = summary.build(lines, hits)
+			expect(summary.markdown(result)).toContain("| … 3 more | | |")
+			expect(summary.table(result)).toMatch("1, 3, 5, [%d, ]+%.%.%.")
+		end)
+
 		test("missed lines read as ranges over statement lines", function()
 			expect(summary.ranges({ 2, 3, 9 }, { 1, 2, 3, 5, 9 })).toBe("2-3, 9")
 			expect(summary.ranges({ 3, 5 }, { 3, 5, 7 })).toBe("3-5")

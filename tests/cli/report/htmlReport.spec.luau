@@ -46,7 +46,7 @@ local function shard(kind: string, results: { any }, hits: string?): document.Do
 			then {
 				lines = { ["src/A.luau"] = { 1, 2, 3 } },
 				functions = { ["src/A.luau"] = { { name = "A.go", line = 1 } } },
-				branches = { ["src/A.luau"] = {} },
+				branches = { ["src/A.luau"] = { { line = 2, block = 1, arm = 1 } } },
 				hits = { ["src/A.luau"] = hits },
 				sources = { ["src/A.luau"] = "local A = {}\nfunction A.go() end\nreturn A\n" },
 				threshold = 50,
@@ -156,7 +156,7 @@ return Playthrough.spec(function()
 				expect(all.unit[4].coverage).toEqual({
 					l = { 2, 3 },
 					f = { 0, 1 },
-					b = { 0, 0 },
+					b = { 0, 1 },
 					files = { ["src/A.luau"] = { 2, 3 } },
 				})
 				expect(all.unit[2].coverage).toBeNil()
@@ -208,6 +208,7 @@ return Playthrough.spec(function()
 				string.match(html, '<script id="playthrough%-coverage" type="application/json">(.-)</script>') :: string
 			local details = serde.decode("json", (string.gsub(block, "\\u003c", "<")))
 			expect(details.unit["src/A.luau"].c).toEqual({ 1, 1, 2, 0, 3, 0 })
+			expect(details.unit["src/A.luau"].b).toEqual({ { 2, 1, 0 } })
 			expect(details.unit["src/A.luau"].s).toContain("function A.go()")
 			expect(details["end-to-end"]).toBeNil()
 		end)
@@ -260,6 +261,7 @@ return Playthrough.spec(function()
 			site.write(FOLDER, shard("unit", { result("a", { "failed" }) }))
 			local index = site.write(FOLDER, shard("end-to-end", { result("b", { "passed" }) }))
 			expect(fs.isFile(index)).toBe(true)
+			expect(site.runs(`{FOLDER}/nowhere`)).toEqual({})
 			local runs = site.runs(FOLDER)
 			expect(runs.unit.results[1].tests[1].status).toBe("failed")
 			expect(runs["end-to-end"]).toBeDefined()
