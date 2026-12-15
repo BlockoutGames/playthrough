@@ -219,7 +219,9 @@ function place.sourcemap(projectFile: string, builder: string): any
 		fs.writeDir(place.WORK)
 	end
 	local mapFile = paths.join(place.WORK, "sourcemap.json")
-	exec(builder, { "sourcemap", projectFile, "--output", mapFile })
+	-- Folders with no scripts too: code finds them by path (Remo's `container`).
+	local nonScripts = if builder == "argon" then "--non-scripts" else "--include-non-scripts"
+	exec(builder, { "sourcemap", projectFile, "--output", mapFile, nonScripts })
 	local folder = string.match(paths.normalize(projectFile), "^(.*)/[^/]*$")
 	local function rebase(node: any)
 		for index, file in node.filePaths or {} do

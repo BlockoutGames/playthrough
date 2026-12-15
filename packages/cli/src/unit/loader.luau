@@ -215,6 +215,21 @@ function loader.new(options: Options): Loader
 		})
 	end
 
+	-- The instance a relative path names from a script: "./" starts at its parent, "../" one above.
+	local function walk(node: any, path: string): any
+		node = node and node.Parent
+		for _, segment in string.split(path, "/") do
+			if node == nil then
+				return nil
+			elseif segment == ".." then
+				node = node.Parent
+			elseif segment ~= "." and segment ~= "" then
+				node = node:FindFirstChild(segment)
+			end
+		end
+		return node
+	end
+
 	local function requireFrom(file: string): (path: any) -> any
 		return function(path: any): any
 			local tree = options.tree
@@ -274,6 +289,13 @@ function loader.new(options: Options): Loader
 			end
 			local modulePath = collapse(if base == "" then path else `{base}/{path}`)
 			local target, source = find(modulePath)
+			if not target and tree and string.sub(path, 1, 1) == "." then
+				-- A package whose project file roots it in a subfolder (Wally's `"$path": "src"`)
+				-- has no folder on disk for "../": walk the instances, as Roblox does.
+				local node = walk(tree.scriptOf(file), path)
+				target = if node then tree.fileOf(node) else nil
+				source = if target then read(target) else nil
+			end
 			if not target or not source then
 				error(`{file}: no module at {modulePath}`, 2)
 			end

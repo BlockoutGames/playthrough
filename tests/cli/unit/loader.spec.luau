@@ -1,6 +1,7 @@
 --!strict
 local Playthrough = require("../../../packages/runtime/src")
 local fs = require("@lune/fs")
+local backstage = require("../../../packages/backstage/src")
 local loader = require("../../../packages/cli/src/unit/loader")
 local test, expect = Playthrough.test, Playthrough.expect
 
@@ -36,6 +37,11 @@ local FILES: { [string]: string } = {
 	["src/Bare.luau"] = 'return require("Other")',
 	["src/Gone.luau"] = 'return require("./Nowhere")',
 	["src/ByInstance.luau"] = 'return require(Instance.new("ModuleScript"))',
+	-- A Wally package rooted in src/ by its project file, beside its dependency's link file.
+	["Packages/_Index/a_pkg@1/Dep.lua"] = 'return "dep"',
+	["Packages/_Index/a_pkg@1/pkg/src/init.luau"] = 'return { require("./Dep"), require("@self/client") }',
+	["Packages/_Index/a_pkg@1/pkg/src/client.luau"] = 'return require("../Dep")',
+	["Packages/_Index/a_pkg@1/pkg/src/lost.luau"] = 'return require("../Nope/Dep")',
 	["src/Frameworks.luau"] = 'return { require("../Packages/JestGlobals"), require("../Packages/TestEZ") }',
 }
 
@@ -131,6 +137,38 @@ return Playthrough.spec(function()
 		local modules = make()
 		expect(modules.require(`{ROOT}/tests/up/First.spec.luau`)).toBe("other")
 		expect(modules.require(`{ROOT}/tests/up/Second.spec.luau`)).toBe("other")
+	end)
+
+	test("a package rooted in a subfolder reaches its dependencies through the instances", function()
+		local index = `{ROOT}/Packages/_Index/a_pkg@1`
+		local function module(name: string, file: string, children: { any }?): any
+			return { name = name, className = "ModuleScript", filePaths = { `{index}/{file}` }, children = children }
+		end
+		make()
+		local modules = loader.new({
+			runtime = `{ROOT}/DevPackages/Playthrough`,
+			tree = backstage.instances.new({
+				name = "Game",
+				className = "DataModel",
+				children = {
+					{
+						name = "ReplicatedStorage",
+						className = "ReplicatedStorage",
+						children = {
+							module("Dep", "Dep.lua"),
+							module("pkg", "pkg/src/init.luau", {
+								module("client", "pkg/src/client.luau"),
+								module("lost", "pkg/src/lost.luau"),
+							}),
+						},
+					},
+				},
+			}),
+		})
+		expect(modules.require(`{index}/pkg/src/init.luau`)).toEqual({ "dep", "dep" })
+		expect(function()
+			modules.require(`{index}/pkg/src/lost.luau`)
+		end).toThrow("no module at")
 	end)
 
 	test("a path to JestGlobals or TestEZ loads the runtime's own", function()
