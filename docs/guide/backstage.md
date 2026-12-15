@@ -45,8 +45,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `workspace:GetServerTimeNow()` is the clock's Unix time. `RaycastParams.new()` and
   `OverlapParams.new()` have Roblox's properties and defaults (`FilterType` Exclude,
   `CollisionGroup` "Default", `MaxParts` 0...), refuse a member they lack, and hand
-  `FilterDescendantsInstances` out as a copy, so code adds to it with `AddToFilter(instance or list)`
-  (unit specs have no physics: stub the query that takes them). `settings()` (also `stage.settings`) is
+  `FilterDescendantsInstances` out as a copy, so code adds to it with `AddToFilter(instance or list)`;
+  Workspace's spatial queries take them (below). `settings()` (also `stage.settings`) is
   Studio's GlobalSettings, with its `Network` settings, and in a `plugin = true` stage its
   `Studio` settings: stub `StudioTheme`'s `GetColor` for `settings().Studio.Theme`, and
   `stage:fire` its `ThemeChanged`.
@@ -61,7 +61,9 @@ expect(player:GetAttribute("Coins")).toBe(90)
   [`packages/backstage/src/builtins`](../../packages/backstage/src/builtins) with what it
   keeps and what it does not claim: Players (join, leave, spawn, `PlayerAdded`, `LocalPlayer`,
   `PlayerGui`, `Kick`), RunService, remotes and bindables, HttpService's JSON and GUIDs,
-  CollectionService's tags, TweenService (goals set after the tween's time, `Completed`),
+  CollectionService's tags, TweenService (values eased frame by frame by `EasingStyle` and
+  `EasingDirection`, with `DelayTime`, `Reverses` and `RepeatCount`; `GetValue`; `Completed`),
+  Workspace's spatial queries and collision groups (below),
   DataStoreService (the in-memory stores integration specs get: versions, key info, listing),
   MessagingService, MemoryStoreService (hash maps, sorted maps, queues), MarketplaceService's
   receipts and `BindToClose`. The real ProfileStore runs on them.
@@ -70,6 +72,17 @@ expect(player:GetAttribute("Coins")).toBe(90)
   client stage made with `server = serverStage` joins that server as a player; its remotes fire
   the remote at the same path in the other stage at the next advance (a stage does not
   replicate, so each makes its own).
+- **Spatial queries over the stage's parts.** `Raycast`, `Blockcast`, `Spherecast`,
+  `GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` on Workspace (and any
+  WorldModel) look at the BaseParts under it, with `RaycastParams` and `OverlapParams` filters:
+  `FilterType` and `FilterDescendantsInstances`, `CollisionGroup` (the groups registered with
+  `RegisterCollisionGroup` and `CollisionGroupSetCollidable`, on Workspace or PhysicsService),
+  `RespectCanCollide`, `MaxParts`, and a part with `CanCollide` and `CanQuery` off is never found.
+  A cast does not report a part it starts inside, as on Roblox. The geometry is approximate: a
+  Part whose `Shape` is `Ball` is its sphere, and every other part (cylinders, wedges, MeshParts,
+  unions) is its box, its `CFrame` and `Size`; a `Blockcast`'s `Position` on a box is the box's
+  point nearest the cast's center as it touches. There is no terrain (`IgnoreWater` changes
+  nothing) and no physics: parts are where the code or `stage:set` puts them.
 - **What the code printed.** `print` and `warn` go to `stage:output()`, not the console.
 
 ## What it refuses
@@ -83,7 +96,7 @@ Humanoid:MoveTo has no stand-in in unit specs: stage:stub it, or test this at th
 A property the engine owns and Lune has no value for (`Humanoid.Health`, `AbsoluteSize`,
 `Player.UserId`) errors until the spec gives it one with `stage:set`; for instances the code makes
 itself, set the class: `stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))`. A stage has no physics,
-rendering, replication, pathfinding, sound or web services: stub what your module calls, or test
+terrain, rendering, replication, pathfinding, sound or web services: stub what your module calls, or test
 it at the integration level.
 
 ## The API
