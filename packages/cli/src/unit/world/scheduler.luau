@@ -195,11 +195,7 @@ function scheduler.new(frame: (dt: number) -> ()): Scheduler
 			return owned[thread] == true
 		end,
 		suspend = function(what: string): ...any
-			local running = coroutine.running()
-			if not owned[running] then
-				error(`{what} would wait forever on the spec's own thread: it is not a world thread`, 3)
-			end
-			suspended[running] = what
+			suspended[coroutine.running()] = what
 			return coroutine.yield()
 		end,
 		block = function(what: string, ready: () -> boolean)
