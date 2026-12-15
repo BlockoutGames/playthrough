@@ -15,6 +15,7 @@ export type Entry = { candidate: sandbox.Candidate, observation: sandbox.Observa
 
 minimise.MUTANTS = 60 -- mutants run at most, picked evenly through the file
 minimise.BUDGET = 15 -- seconds of running mutants at most
+local PER_MUTANT = 40 -- calls run against one mutant at most
 
 -- The calls to write, in the order given, and the mutants none of the calls catches.
 function minimise.select(context: sandbox.Context, source: string, entries: { Entry }): ({ Entry }, { string })
@@ -50,8 +51,15 @@ function minimise.select(context: sandbox.Context, source: string, entries: { En
 		position += step
 		local picked, list = {}, {}
 		for _, index in lines[mutant.line] do
-			table.insert(picked, index)
-			table.insert(list, entries[index].candidate)
+			local candidate = entries[index].candidate
+			-- A mutant can make a huge argument hang inside a library call, where no tick stops it.
+			if #picked < PER_MUTANT and not string.find(table.concat(candidate.args, ","), "string.rep", 1, true) then
+				table.insert(picked, index)
+				table.insert(list, candidate)
+			end
+		end
+		if #list == 0 then
+			continue
 		end
 		local mutated = table.clone(context)
 		mutated.instrumented = { source = mutant.source, lines = {}, functions = {}, branches = {} }
