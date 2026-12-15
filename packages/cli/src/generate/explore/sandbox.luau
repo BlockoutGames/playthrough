@@ -14,6 +14,7 @@
 local Protocol = require("../../../../runtime/src/Shared/Protocol")
 local instances = require("../../unit/instances")
 local instrument = require("../../coverage/instrument")
+local literal = require("./literal")
 local mutants = require("../../mutate/mutants")
 local paths = require("../../util/paths")
 local spec = require("../spec")
@@ -164,6 +165,18 @@ local function same(a: any, b: any, seen: { [any]: any }?): boolean
 	return true
 end
 sandbox.same = same
+
+-- What a call did, as text that tells two calls apart: its error, what it returned and what it
+-- changed (an object that holds itself writes as `?`, so only whether it changed).
+function sandbox.outcome(observation: Observation): string
+	return table.concat({
+		observation.setup or "",
+		observation.error or "",
+		literal.write(observation.values) or "?",
+		literal.write(observation.changed) or "?",
+		if observation.subjectChanged then literal.write(observation.subject) or "?" else "",
+	}, "\0")
+end
 
 -- The probe spec: one test per candidate, each handing its call to the probe.
 local function probeSource(context: Context, candidates: { Candidate }): string

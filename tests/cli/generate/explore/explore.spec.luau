@@ -105,8 +105,8 @@ return Playthrough.spec(function()
 
 		test("an object that holds itself is checked by its type", function()
 			local node = plan(`{FIXTURES}/Node.luau`)
-			expect(code(node, 'rename("") changes node')).toContain(
-				'node:rename("")\n\texpect(typeof(node)).toBe("table")'
+			expect(code(node, 'rename("text") changes node')).toContain(
+				'node:rename("text")\n\texpect(typeof(node)).toBe("table")'
 			)
 			expect(node.findings).toEqual({ "Node.wait() never finished: timed out after 2s" })
 		end)
@@ -155,8 +155,8 @@ return Playthrough.spec(function()
 		end)
 
 		test("learns an argument of no type from what the code does with it", function()
-			expect(code(found, "total({ count = 1, price = 1 }) returns 1")).toContain(
-				"expect(Search.total({ count = 1, price = 1 })).toBe(1)"
+			expect(code(found, "total({ count = 0, price = 1 }) returns 0")).toContain(
+				"expect(Search.total({ count = 0, price = 1 })).toBe(0)"
 			)
 			expect(code(found, "cap({ max = 1 }) returns 1")).never.toBeNil() -- learned from math.min's error
 			expect(found.findings).toEqual({
@@ -186,11 +186,11 @@ return Playthrough.spec(function()
 					.. "\tlocal counter = Search.counter()\n"
 					.. "\texpect(counter.add(1)).toBe(1)\nend)"
 			)
-			expect(code(found, "after add(1), counter().get() returns 1")).toBe(
-				'test("after add(1), counter().get() returns 1", function()\n'
+			expect(code(found, 'after add(1), counter().get() returns "1 so far"')).toBe(
+				"test('after add(1), counter().get() returns \"1 so far\"', function()\n"
 					.. "\tlocal counter = Search.counter()\n"
 					.. "\tcounter.add(1)\n"
-					.. "\texpect(counter.get()).toBe(1)\nend)"
+					.. '\texpect(counter.get()).toBe("1 so far")\nend)'
 			)
 		end)
 
@@ -206,7 +206,7 @@ return Playthrough.spec(function()
 
 		test("writes an edge case only when it does other than the first call", function()
 			local timer = plan(`{FIXTURES}/Timer.luau`)
-			expect(code(timer, "start(0) returns { done = false, left = 0 }")).never.toBeNil()
+			expect(code(shop, "price(0) returns 0")).never.toBeNil()
 			expect(code(timer, "tick({ left = 1, done = true }, 0) returns false")).toBeNil()
 		end)
 
@@ -215,12 +215,23 @@ return Playthrough.spec(function()
 			for _, each in found.tests do
 				lookups += if each.member == "lookup" then 1 else 0
 			end
-			expect(lookups).toBe(3) -- the first call and its two edge cases, "" and a long string
+			expect(lookups).toBe(1) -- its edge cases, "" and a long string, raise the same error
 			expect(code(found, 'lookup("A") errors with "A is not a setting"')).toBeNil()
 		end)
 
 		test("tests functions the module only gains as it runs", function()
 			expect(code(found, "double(1) returns 2")).toContain("expect(Search.double(1)).toBe(2)")
+		end)
+
+		test("keeps the call that catches a code change the others miss, and names the changes none catch", function()
+			-- total({ count = 1, price = 1 }) returns 1 either way when `*` becomes `/`; count 0 tells them apart.
+			expect(code(found, "total({ count = 0, price = 1 }) returns 0")).never.toBeNil()
+			expect(code(found, "total({ count = 1, price = 1 }) returns 1")).toBeNil()
+			expect(found.survivors).toEqual({ "line 69: * -> /" })
+		end)
+
+		test("changes each field of a wide record, and names a call by the branch it took", function()
+			expect(code(found, "valid returns false when profile.score < 0")).never.toBeNil()
 		end)
 
 		test("learns the shape of a record whose fields it could not know", function()

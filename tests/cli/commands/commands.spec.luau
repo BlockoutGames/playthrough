@@ -237,12 +237,13 @@ return Playthrough.spec(function()
 			fs.writeFile(
 				`{machine.root}/src/Loop.luau`,
 				"local Loop = {}\nfunction Loop.spin(): number\n\twhile true do\n\tend\nend\n"
-					.. "function Loop.now(): number\n\treturn os.clock()\nend\nreturn Loop\n"
+					.. "function Loop.now(): number\n\treturn os.clock()\nend\n"
+					.. "function Loop.same(value: number): number\n\treturn value * 1\nend\nreturn Loop\n"
 			)
 			code, out = playthrough("generate", `{machine.root}/src/Loop.luau`, "--config", config)
 			expect(out).toContain("finding: Loop.spin() never finished: playthrough: stopped, a loop ran too long")
 			expect(out).toContain("left out: now() returns ")
-			expect(out).toContain("nothing to write")
+			expect(out).toContain("no test catches: line 10: * -> /")
 			code, out = playthrough("generate", `{machine.root}/src/Loop.luau`, "--config", config, "--json")
 			local report = serde.decode("json", out)
 			expect(#report.findings).toBe(1)

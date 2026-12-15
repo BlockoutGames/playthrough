@@ -6,10 +6,10 @@
 -- whose name it has already is left out.
 --
 -- --json prints { version, module, file, level, alias, exists, specs, written, tests: [{ name,
--- member, kind, code, snippet }], text, problem, findings, dropped }: `text` is the whole file as
--- it would be written, `specs` the spec files that require the module, `findings` the calls that
--- crashed or never finished, `dropped` the ones left out and why. --member keeps one function's
--- tests.
+-- member, kind, code, snippet }], text, problem, findings, dropped, survivors }: `text` is the
+-- whole file as it would be written, `specs` the spec files that require the module, `findings`
+-- the calls that crashed or never finished, `dropped` the ones left out and why, `survivors` the
+-- code changes (mutants) no test catches. --member keeps one function's tests.
 
 local fs = require("@lune/fs")
 local args = require("../util/args")
@@ -89,6 +89,7 @@ return {
 				problem = problem,
 				findings = plan.findings,
 				dropped = plan.dropped,
+				survivors = plan.survivors,
 			}))
 			return if problem then 1 else 0
 		end
@@ -129,6 +130,10 @@ return {
 		end
 		for _, dropped in leftOut do
 			print(`  left out: {dropped}`)
+		end
+		local survivors: { string } = plan.survivors or {}
+		for _, survivor in survivors do
+			print(`  no test catches: {survivor}`)
 		end
 		return 0
 	end,

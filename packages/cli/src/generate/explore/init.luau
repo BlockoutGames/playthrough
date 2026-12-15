@@ -13,6 +13,7 @@ local inspect = require("./inspect")
 local instances = require("../unit/instances")
 local instrument = require("../coverage/instrument")
 local literal = require("@self/literal")
+local minimise = require("@self/minimise")
 local render = require("@self/render")
 local sandbox = require("@self/sandbox")
 local search = require("@self/search")
@@ -30,6 +31,7 @@ local RUNS = 2 -- times the written spec must pass whole
 local ROUNDS = 8 -- rounds of the search at most
 local POOL = 400 -- calls in one round at most
 local VARIANTS = 40 -- changed copies of one kept call at most
+local VALID = 400 -- calls that ran and could be tests, kept for minimising at most
 local PER_MEMBER = 12 -- calls kept for one member at most (its first is kept whatever the count)
 
 export type Options = {
@@ -44,6 +46,7 @@ export type Options = {
 export type Plan = spec.Plan & {
 	findings: { string }, -- calls that crashed or hung: maybe bugs in the module
 	dropped: { string }, -- calls not written, and why
+	survivors: { string }?, -- mutants on lines the tests reach that no test catches
 }
 
 -- The calls to try for one member: its example arguments, then each edge case of each parameter.
@@ -293,7 +296,8 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 	end
 	local chained: { [string]: boolean } = {}
 
-	local kept: { { candidate: sandbox.Candidate, observation: sandbox.Observation } } = {}
+	local kept: { minimise.Entry } = {}
+	local valid: { minimise.Entry } = {} -- every call that could be a test, kept or not
 	local covered: { [number]: boolean } = {}
 	local perMember: { [string]: number } = {} -- calls kept, by member
 	local messages: { [string]: boolean } = {} -- member and error message, of kept calls
@@ -427,20 +431,17 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 			elseif
 				onlyHere({ observation.values :: any, observation.error, observation.changed, observation.io }, folders)
 			then
-				table.insert(plan.dropped, `{call}: what it gives holds this machine's folders`)
+				if candidate.seed or candidate.edge then
+					table.insert(plan.dropped, `{call}: what it gives holds this machine's folders`)
+				end
 				continue
 			elseif existing and #observation.io > 0 then
 				table.insert(plan.dropped, `{call} calls Lune's libraries, which {specFile} does not mock`)
 				continue
 			end
-			-- What it gave and changed (an object that holds itself writes as `?`, so whether it changed).
-			local did = table.concat({
-				observation.error or "",
-				literal.write(observation.values) or "?",
-				literal.write(observation.changed) or "?",
-				if observation.subjectChanged then literal.write(observation.subject) or "?" else "",
-			}, "\0")
+			local did = sandbox.outcome(observation)
 			outcomes[code(candidate)] = did
+			local entry = { candidate = candidate, observation = observation }
 			local novel = false
 			for key in observation.hits do
 				novel = novel or not covered[key]
@@ -462,7 +463,11 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 			novel = novel or (candidate.boundary ~= nil and candidate.boundary ~= path(observation))
 			-- After another call, one that gives other than it does alone: the other changed the object.
 			novel = novel or (candidate.alone ~= nil and outcomes[candidate.alone] ~= did)
-			if not candidate.seed and (not novel or (perMember[candidate.member] or 0) >= PER_MEMBER) then
+			local keep = candidate.seed or (novel and (perMember[candidate.member] or 0) < PER_MEMBER)
+			if keep or #valid < VALID then
+				table.insert(valid, entry)
+			end
+			if not keep then
 				continue
 			end
 			perMember[candidate.member] = (perMember[candidate.member] or 0) + 1
@@ -472,7 +477,7 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 			if message then
 				messages[message] = true
 			end
-			table.insert(kept, { candidate = candidate, observation = observation })
+			table.insert(kept, entry)
 			if os.clock() - started > explore.BUDGET then
 				continue
 			end
@@ -564,9 +569,13 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 		pool = { table.unpack(nextPool, 1, math.min(#nextPool, POOL)) }
 	end
 
+	-- The fewest calls that keep what the kept ones reach, and the mutants any call catches.
+	kept, plan.survivors = minimise.select(context, source, valid)
+
 	local tests: { render.Test } = {}
 	local used: { [string]: { [string]: boolean } } = {} -- test name -> libraries it calls
-	local bodies: { [string]: boolean } = {}
+	local owners: { [string]: { [number]: number } } = {} -- test name -> what its call reached
+	local lines = string.split(source, "\n")
 	local firsts: { [string]: boolean } = {}
 	-- Each member's tests together, in the order the members were first kept.
 	local rank: { [string]: number } = {}
@@ -585,17 +594,15 @@ function explore.plan(report: inspect.Report, specFile: string, options: Options
 		local each = kept[index]
 		local candidate, observation = each.candidate, each.observation
 		local kind: "main" | "edge" = if firsts[candidate.member] then "edge" else "main"
-		local made = render.test(candidate, observation, kind, fences, used :: any)
-		local body = string.match(made.code, "\n.*$") :: string
-		if bodies[body] then
-			continue -- another call already made this same test
-		end
-		bodies[body] = true
+		local made = render.test(candidate, observation, kind, fences, used :: any, function(name)
+			return render.when(lines, instrumented.branches, #instrumented.functions, observation.hits, owners[name])
+		end)
 		firsts[candidate.member] = true
 		if existing and string.find(existing, literal.string(made.name), 1, true) then
 			continue
 		end
 		used[made.name] = {}
+		owners[made.name] = observation.hits
 		for _, io in observation.io do
 			used[made.name][io.library] = true
 		end

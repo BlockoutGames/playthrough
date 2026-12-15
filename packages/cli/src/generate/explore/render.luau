@@ -89,7 +89,8 @@ function render.test(
 	observation: sandbox.Observation,
 	kind: "main" | "edge",
 	fences: { [string]: string },
-	tests: { [string]: boolean } -- test names already used: this one gets a number after it
+	tests: { [string]: boolean }, -- test names already used
+	clash: ((name: string) -> string?)? -- what tells this test from the one named `name`
 ): Test
 	local lines = table.clone(candidate.setup)
 	local args = table.clone(candidate.args)
@@ -235,6 +236,8 @@ function render.test(
 		elseif candidate.label then `{member} with {candidate.label}`
 		else member
 	local name = if candidate.after then `after {candidate.after}, {head} {outcome}` else `{head} {outcome}`
+	local why = if tests[name] and clash then clash(name) else nil
+	name = if why then `{name} {why}` else name
 	local first, count = name, 1
 	while tests[name] do
 		count += 1
@@ -252,6 +255,43 @@ function render.test(
 		code = code,
 		snippet = (string.gsub(code, "[%$}\\]", "\\%0")),
 	}
+end
+
+-- What tells two calls apart, for their names: the first branch `mine` (coverage counters) took
+-- that `theirs` did not, as `when <condition>` or `unless <condition>`, read from the source's
+-- lines. Every arm of an `if` counts at the `if`'s line; arm k > 0 is its k-th `elseif`, at the
+-- `if`'s indent, or the `else`, which runs unless the last condition held.
+function render.when(
+	lines: { string },
+	branches: { { line: number, block: number, arm: number } },
+	functions: number,
+	mine: { [number]: number },
+	theirs: { [number]: number }
+): string?
+	for index, branch in branches do
+		local key = -(functions + index)
+		local text = lines[branch.line]
+		local condition = string.match(text, "if%s+(.-)%s+then")
+		if not mine[key] or theirs[key] or not condition then
+			continue
+		elseif branch.arm == 0 then
+			return `when {condition}`
+		end
+		local indent, arm = string.match(text, "^%s*"), branch.arm
+		for at = branch.line + 1, #lines do
+			local other = string.match(lines[at], `^{indent}elseif%s+(.-)%s+then`)
+			if other then
+				condition, arm = other, arm - 1
+				if arm == 0 then
+					return `when {condition}`
+				end
+			elseif string.match(lines[at], `^{indent}end`) then
+				break
+			end
+		end
+		return `unless {condition}`
+	end
+	return nil
 end
 
 return render

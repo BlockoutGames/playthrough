@@ -61,11 +61,11 @@ return Playthrough.spec(function()
 				{},
 				{ 1 },
 				{ 1, 2, 1 },
-				{ 0, 2 },
-				{ 2, 2 },
-				{ -1, 2 },
+				{ 0, 2 }, -- the elements take turns
 				{ 1, 0 },
+				{ 2, 2 },
 				{ 1, 3 },
+				{ -1, 2 },
 				{ 1, 1 },
 				{ 1, -2 },
 				{ 1, 4 },
@@ -75,12 +75,14 @@ return Playthrough.spec(function()
 		end
 	)
 
-	test("tables deeper than two levels, and objects, are left as they are", function()
-		expect(search.variants({ { { 1 } } }, NONE)).toEqual({
+	test("tables deeper than three levels, and objects, are left as they are", function()
+		expect(search.variants({ { { { 1 } } } }, NONE)).toEqual({
 			{},
-			{ { { 1 } }, { { 1 } } },
+			{ { { { 1 } } }, { { { 1 } } } },
 			{ {} },
-			{ { { 1 }, { 1 } } },
+			{ { { { 1 } }, { { 1 } } } },
+			{ { {} } },
+			{ { { { 1 }, { 1 } } } },
 		})
 		expect(search.variants(setmetatable({ 1 }, {}), NONE)).toEqual({})
 	end)

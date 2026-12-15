@@ -99,6 +99,10 @@ end)
 | called Lune's `fs`, `process`, `net` or `stdio` | the call, with `toHaveBeenCalledWith`; the spec mocks that library (`Playthrough.mock("@lune/fs")`), so the test never touches the machine |
 | returned nothing and changed nothing | that it runs without an error                                    |
 
+Two calls that would get the same name (`valid returns false`) are told apart by the first branch
+one took and the other did not, read from the source: `valid returns false when profile.score < 0`,
+or `unless ...` for an `else`.
+
 ### How it looks for more
 
 The first calls only use the arguments above. From those it searches for calls that run code no
@@ -107,7 +111,8 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
 - **Changed arguments.** Each number, string and table of a kept call is changed one way at a
   time: a number to `0`, one more or less, its negation, its double, and the numbers the module's
   source holds and the ones either side; a string to `""` and the short strings the source holds;
-  a table loses its last element, repeats its first, drops a field or changes one. A call at a
+  a table loses its last element, repeats its first, drops a field or changes one (the fields
+  take turns, down to tables three levels deep). A call at a
   number the source holds that takes another branch than the call it came from is kept too, so
   a test fails when a comparison moves (`>=` to `>`).
 - **Arguments it learns.** An argument with no type, or one it could only build as `{}`, is first
@@ -120,10 +125,10 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   the second call is kept when it gives something else, which shows what the first one changed:
 
   ```luau
-  test("after add(1), counter().get() returns 1", function()
+  test('after add(1), counter().get() returns "1 so far"', function()
   	local counter = Search.counter()
   	counter.add(1)
-  	expect(counter.get()).toBe(1)
+  	expect(counter.get()).toBe("1 so far")
   end)
   ```
 
@@ -158,6 +163,13 @@ What is not written:
 - A call whose result holds this machine's folders (it would pass only here), and a test that
   fails when the spec is run as written (a value that changes from run to run, such as a clock)
   are **left out**, with why (`dropped` in `--json`).
+
+Of the calls that ran, only the fewest that keep every line the others reach and every **mutant**
+they catch are written. A mutant is the module with one operator changed (`<` for `<=`, `-` for
+`+`, `and` for `or`, ...); a call catches it when, run against it, it does other than it did, so
+its test would fail. Mutants that no call catches are printed as `no test catches: line 54: < -> <=`
+(`survivors` in `--json`): code the tests run but no expectation checks, where a test written by
+hand is worth the most.
 
 The spec is run as written before it is saved, twice; a test that fails either time is left out,
 so what is written passes. While exploring, Lune's `fs`, `process`, `net` and `stdio` are mocks:
@@ -220,7 +232,7 @@ with a message saying why. Run it again and it adds nothing.
 | `--member <name>`     | Only that function's tests.                                            |
 | `--static`            | Read the source only, run nothing: tests with a TODO for each exact value. |
 | `--dry-run`           | Print the file it would write; write nothing.                          |
-| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why. |
+| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped, survivors }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why; `survivors` the mutants no test catches. |
 
 ## In VS Code
 

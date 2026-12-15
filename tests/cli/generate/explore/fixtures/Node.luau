@@ -12,7 +12,11 @@ function Node.new(name: string): Node
 end
 
 function Node.rename(self: Node, name: string)
-	self.name = name
+	self.name = name .. "!"
+end
+
+function Node.label(self: Node): string
+	return self.name
 end
 
 function Node.broken(): never

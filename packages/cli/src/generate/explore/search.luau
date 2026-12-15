@@ -100,7 +100,7 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 		end
 	elseif kind == "boolean" then
 		add(not value)
-	elseif kind == "table" and getmetatable(value) == nil and level < 2 then
+	elseif kind == "table" and getmetatable(value) == nil and level < 3 then
 		if next(value) ~= nil then
 			add({})
 		else
@@ -120,16 +120,28 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 		table.sort(keys, function(a, b)
 			return tostring(a) < tostring(b)
 		end)
+		-- The fields take turns, so a wide record has each field changed before the list is cut.
+		local byKey, longest = {}, 0
 		for _, key in keys do
+			local list = {}
 			if type(key) == "string" then
 				local dropped = table.clone(value)
 				dropped[key] = nil
-				add(dropped)
+				table.insert(list, dropped)
 			end
 			for _, inner in search.variants(value[key], constants, level + 1) do
 				local changed = table.clone(value)
 				changed[key] = inner
-				add(changed)
+				table.insert(list, changed)
+			end
+			table.insert(byKey, list)
+			longest = math.max(longest, #list)
+		end
+		for turn = 1, longest do
+			for _, list in byKey do
+				if list[turn] ~= nil then
+					add(list[turn])
+				end
 			end
 		end
 	end
