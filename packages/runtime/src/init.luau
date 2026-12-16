@@ -96,11 +96,11 @@ local function double(call: string, spy: boolean, target: any, ...: any): any
 	return value
 end
 
-function Playthrough.mock(target: string | { [any]: any }, ...: any): any
+function Playthrough.mock(target: string | { [any]: any } | (...any) -> ...any, ...: any): any
 	return double("mock", false, target, ...)
 end
 
-function Playthrough.spy(target: string | { [any]: any }): any
+function Playthrough.spy(target: string | { [any]: any } | (...any) -> ...any): any
 	return double("spy", true, target)
 end
 
