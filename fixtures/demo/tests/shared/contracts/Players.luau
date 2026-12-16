@@ -72,6 +72,20 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(players:GetPlayerFromCharacter(character)).toBeNil()
 	end)
 
+	test("Players: a player taken out of Players by code fires PlayerRemoving", function()
+		local e = engine()
+		local players = e.game:GetService("Players")
+		local player = e.join()
+		local removing = nil
+		players.PlayerRemoving:Connect(function(leaving: any)
+			removing = leaving
+		end)
+		player.Parent = nil
+		e.advance(SETTLE)
+		expect(removing).toBe(player)
+		expect(players:GetPlayers()).toEqual({})
+	end)
+
 	test(
 		"Players: a spawn copies StarterCharacterScripts into the character and StarterPack into the Backpack",
 		function()

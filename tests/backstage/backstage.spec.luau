@@ -763,6 +763,26 @@ return Playthrough.spec(function()
 			expect(player.Parent).toBeNil()
 		end)
 
+		test("a player code takes out of Players, by Parent = nil or Destroy, fires PlayerRemoving", function()
+			local stage = fixture()
+			local players = stage.game:GetService("Players")
+			local left = {}
+			players.PlayerRemoving:Connect(function(player)
+				table.insert(left, { player.UserId, player.Parent == nil })
+			end)
+			local first, second = stage:join(1), stage:join(2)
+			local character = stage:spawn(first)
+			first.Parent = nil
+			second:Destroy()
+			stage:advance(0)
+			expect(left).toEqual({ { 1, true }, { 2, true } } :: { any })
+			expect(character.Parent).toBeNil()
+			expect(players:GetPlayers()).toEqual({})
+			stage:leave(first) -- already gone: nothing more
+			stage:leave(stage:join(3))
+			expect(#left).toBe(3)
+		end)
+
 		test("an EnumItem keeps its Enum: ProfileStore's version query takes a sort direction", function()
 			local stage = fixture()
 			local store = stage.game:GetService("DataStoreService"):GetDataStore("Saves")
