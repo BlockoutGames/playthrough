@@ -102,6 +102,13 @@ expect(player:GetAttribute("Coins")).toBe(90)
   its occupancy, so the top of a fill is where Roblox's smooth surface is and a partly filled
   cell's sides are on the grid. Overlap queries and touches do not see terrain; `FillCylinder`,
   `FillWedge` and `Clear` have no stand-in.
+- **Pivots and network ownership.** `GetPivot` and `PivotTo` on parts (`CFrame * PivotOffset`)
+  and models (the `PrimaryPart`'s pivot, else `WorldPivot`, else until that is set the center of
+  the parts' bounding box), `PivotTo` moving every part inside by one offset. On the server,
+  `GetNetworkOwner` is the player whose character holds the part, else nil (the server), until
+  `SetNetworkOwner` or `SetNetworkOwnershipAuto`; `GetNetworkOwnershipAuto` and
+  `CanSetNetworkOwnership` answer, and an anchored part or a client gets Roblox's error. Each part
+  is its own: no assemblies, and no hand-over to a player who comes near.
 - **Moves made by physics.** `stage:physics(part, { CFrame = ..., AssemblyLinearVelocity = ... })`
   moves a part as Roblox's physics does (a client's character replicating to the server, a part
   falling): `CFrame`, `Position`, `AssemblyLinearVelocity` and `AssemblyAngularVelocity` change

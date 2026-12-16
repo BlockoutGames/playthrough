@@ -162,6 +162,33 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(cleared[2][3][2]).toBe(0)
 	end)
 
+	test("GetPivot and PivotTo: a part by its PivotOffset, a model by its PrimaryPart or its bounds", function()
+		local e = engine()
+		local model = e.Instance.new("Model")
+		local function block(at: Vector3): any
+			local made = e.Instance.new("Part")
+			made.Anchored = true
+			made.Size = Vector3.new(2, 2, 2)
+			made.CFrame = CFrame.new(AT + at)
+			made.Parent = model
+			return made
+		end
+		local a, b = block(Vector3.new(0, 1, 0)), block(Vector3.new(4, 1, 0))
+		model.Parent = e.game:GetService("Workspace")
+		near(model:GetPivot().Position, AT + Vector3.new(2, 1, 0))
+		model:PivotTo(CFrame.new(AT + Vector3.new(2, 11, 0)))
+		near(a.Position, AT + Vector3.new(0, 11, 0))
+		near(b.Position, AT + Vector3.new(4, 11, 0))
+		a.PivotOffset = CFrame.new(0, -1, 0)
+		near(a:GetPivot().Position, AT + Vector3.new(0, 10, 0))
+		model.PrimaryPart = a
+		near(model:GetPivot().Position, AT + Vector3.new(0, 10, 0))
+		model:PivotTo(CFrame.new(AT) * CFrame.Angles(0, math.rad(90), 0))
+		near(a.Position, AT + Vector3.new(0, 1, 0))
+		near(b.Position, AT + Vector3.new(0, 1, -4))
+		model:Destroy()
+	end)
+
 	test("Workspace's overlap queries find parts by bounds and by shape", function()
 		local e, folder, parts = scene()
 		local workspace = e.game:GetService("Workspace")
