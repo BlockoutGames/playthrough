@@ -46,7 +46,8 @@ export type Membrane = {
 	instances: () -> number, -- instances in the game
 	-- What code did through proxies since the stage began: property writes, and the instances it
 	-- made (Instance.new, Clone) by class.
-	counts: { writes: number, made: { [string]: number } },
+	-- writesBy: the writes by "Class.Property".
+	counts: { writes: number, writesBy: { [string]: number }, made: { [string]: number } },
 	made: (instance: any) -> (), -- counts `instance` and its descendants as made
 }
 
@@ -611,6 +612,8 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end
 		write(real, key, value, false)
 		self.counts.writes += 1
+		local name = `{class}.{key}`
+		self.counts.writesBy[name] = (self.counts.writesBy[name] or 0) + 1
 	end
 
 	-- A locked table whose reads and writes go through the membrane.
@@ -640,7 +643,18 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			if kind ~= "event" then
 				error(`{event} is not an event of {real.ClassName}`, 3)
 			end
-			fireIn(events, real, event, ...)
+			-- A remote's or a bindable's tables arrive as copies, as Roblox sends them; an engine
+			-- event's arrive as they are.
+			local copies = real:IsA("BaseRemoteEvent") or real:IsA("BindableEvent")
+			local found = events[real] and events[real][event]
+			if found then
+				local values = table.pack(...)
+				for index = 1, values.n do
+					local value = values[index]
+					values[index] = if copies or type(value) ~= "table" then wrap(value) else value
+				end
+				hub.fire(found, table.unpack(values, 1, values.n))
+			end
 		end,
 		write = write,
 		destroy = destroy,
@@ -657,7 +671,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		instances = function(): number
 			return #game:GetDescendants()
 		end,
-		counts = { writes = 0, made = {} },
+		counts = { writes = 0, writesBy = {}, made = {} },
 		made = function(instance: any)
 			for _, item in descendants(instance, { instance }) do
 				self.counts.made[item.ClassName] = (self.counts.made[item.ClassName] or 0) + 1

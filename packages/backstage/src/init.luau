@@ -60,6 +60,7 @@ export type Stats = {
 	instances: number, -- in the game
 	requires: number, -- modules loaded
 	writes: number, -- properties code wrote
+	writesBy: { [string]: number }, -- those writes by "Class.Property"
 	made: { [string]: number }, -- instances code made (Instance.new, Clone), by class
 }
 
@@ -387,6 +388,14 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		finish()
 	end
 
+	-- How many connections are connected to an engine signal (`part.Touched`) now.
+	function self.listeners(_: any, signal: any): number
+		if engine.hub.kind(signal) ~= "RBXScriptSignal" then
+			error(`stage:listeners takes a signal of this stage, got {stageTypeof(signal)}`, 2)
+		end
+		return engine.hub.listeners(signal)
+	end
+
 	-- The function the code assigned to a callback (OnServerInvoke, ProcessReceipt...), or nil.
 	function self.callback(_: any, instance: any, name: string): ((...any) -> ...any)?
 		local real = realOf(instance, "callback")
@@ -398,8 +407,16 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 
 	-- Sets a value the engine owns (UserId, AbsoluteSize, Health...), firing its change events.
 	-- Given a class name, the value every instance of the class reads while the engine gave it none.
-	function self.set(_: any, instance: any, property: string, value: any)
-		if type(instance) == "string" then
+	-- Given a table of properties, sets them all before deferred work runs, as one engine step.
+	function self.set(_: any, instance: any, property: string | { [string]: any }, value: any)
+		if type(property) == "table" then
+			local real = realOf(instance, "set")
+			for name, given in property do
+				membrane.write(real, name, given, true)
+			end
+			finish()
+			return
+		elseif type(instance) == "string" then
 			assert(#reflection.lineage(instance) > 0, `stage:set: {instance} is not a Roblox class`)
 			local values = membrane.classValues[instance] or {}
 			membrane.classValues[instance] = values
@@ -489,6 +506,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			instances = membrane.instances(),
 			requires = modules.loaded(),
 			writes = membrane.counts.writes,
+			writesBy = table.clone(membrane.counts.writesBy),
 			made = table.clone(membrane.counts.made),
 		}
 		if mark then
@@ -497,10 +515,12 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 					(stats :: any)[key] = value - (mark :: any)[key]
 				end
 			end
-			local made: { [string]: number? } = stats.made
-			for class, count in mark.made do
-				local since = stats.made[class] - count
-				made[class] = if since == 0 then nil else since
+			for _, key in { "made", "writesBy" } do
+				local counts: { [string]: number? } = (stats :: any)[key]
+				for name, count in (mark :: any)[key] do
+					local since = (counts[name] :: number) - count
+					counts[name] = if since == 0 then nil else since
+				end
 			end
 		end
 		return stats

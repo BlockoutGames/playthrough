@@ -120,6 +120,50 @@ return Playthrough.spec(function()
 			end).toThrow("Triggered is not an event of Part")
 		end)
 
+		test("an engine event's tables arrive as they are, a remote's and a bindable's as copies", function()
+			local stage = fixture()
+			local part = stage.Instance.new("Part")
+			local remote = stage.Instance.new("RemoteEvent")
+			local bindable = stage.Instance.new("BindableEvent")
+			local got = {}
+			part.Touched:Connect(function(value: any)
+				got.touched = value
+			end)
+			remote.OnServerEvent:Connect(function(_, value: any)
+				got.remote = value
+			end)
+			bindable.Event:Connect(function(value: any)
+				got.bindable = value
+			end)
+			expect(stage:listeners(part.Touched)).toBe(1)
+			expect(stage:listeners(part.Changed)).toBe(0)
+			expect(function()
+				stage:listeners(part)
+			end).toThrow("stage:listeners takes a signal of this stage, got Instance")
+			local sent = { 1 }
+			stage:fire(part, "Touched", sent)
+			stage:fire(remote, "OnServerEvent", stage:join(1), sent)
+			bindable:Fire(sent)
+			expect(got.touched).toBe(sent)
+			expect(got.remote).never.toBe(sent)
+			expect(got.remote).toEqual(sent)
+			expect(got.bindable).never.toBe(sent)
+		end)
+
+		test("stage:set with a table sets every property before deferred work runs", function()
+			local stage = fixture({ signals = "deferred" })
+			local frame = stage.Instance.new("Frame")
+			local seen = {}
+			frame.Changed:Connect(function()
+				table.insert(seen, { frame.AbsoluteSize, frame.AbsolutePosition })
+			end)
+			stage:set(frame, { AbsoluteSize = Vector2.new(10, 20), AbsolutePosition = Vector2.new(1, 2) })
+			expect(seen).toEqual({
+				{ Vector2.new(10, 20), Vector2.new(1, 2) },
+				{ Vector2.new(10, 20), Vector2.new(1, 2) },
+			})
+		end)
+
 		test("defers handlers to the next resumption point under Deferred", function()
 			local stage = fixture({ signals = "deferred" })
 			local part = stage.Instance.new("Part")
@@ -733,6 +777,7 @@ return Playthrough.spec(function()
 		stage:set(label, "Text", "set by the engine") -- not code's write
 		local since = stage:stats(mark)
 		expect(since.writes).toBe(4) -- three on the label, the corner's Parent
+		expect(since.writesBy).toEqual({ ["TextLabel.Text"] = 2, ["TextLabel.Parent"] = 1, ["UICorner.Parent"] = 1 })
 		expect(since.made).toEqual({ TextLabel = 2, UICorner = 1 })
 		expect(since.instances).toBe(1)
 		expect(since.connections).toBe(0)

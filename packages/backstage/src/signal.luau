@@ -20,6 +20,7 @@ export type Hub = {
 	disconnectAll: (signal: any) -> (),
 	kind: (value: any) -> string?, -- "RBXScriptSignal", "RBXScriptConnection" or nil
 	live: () -> number,
+	listeners: (signal: any) -> number, -- the connections connected to `signal`
 }
 
 -- The signals of one stage; `immediate()` says whether handlers run at once.
@@ -133,6 +134,9 @@ function signal.hub(scheduler: Scheduler.Scheduler, immediate: () -> boolean): H
 		end,
 		live = function(): number
 			return live
+		end,
+		listeners = function(target: any): number
+			return #states[target].handlers
 		end,
 	}
 	return hub
