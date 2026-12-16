@@ -423,7 +423,7 @@ It runs until stopped with Ctrl+C. Options: `--config`, `--port`.
 
 ## `playthrough init`
 
-Writes `playthrough.toml` (every default written out), an example spec in each level's folder
+Writes a `playthrough.toml` that sets nothing (every default fits the usual layout), an example spec in each level's folder
 (`tests/unit`, `tests/integration`, `tests/e2e`), a minimal `default.project.json` when the
 folder has no Rojo project, and the runtime at `runtime` (`DevPackages/Playthrough`) when nothing
 is there, for specs' requires and editor types. It adds `.playthrough/` to `.gitignore`, and sets
