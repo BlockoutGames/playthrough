@@ -20,12 +20,13 @@
 -- counts touching. Exact but for: a cylinder against a box, a wedge or a cylinder (a 32-sided
 -- prism inside it, within half a percent of its radius; a ray or a ball meets the cylinder
 -- itself); and where a Blockcast touches (Position is the point of the hit solid nearest the
--- cast's center as it touches). Does not claim terrain (IgnoreWater has no water to ignore), a
+-- cast's center as it touches). Casts hit terrain's cells (Terrain.luau). Does not claim a
 -- physics simulation, Shapecast, the older FindPartOnRay family, or Roblox's length limits on a
 -- cast.
 
 local roblox: any = require("@lune/roblox")
 local Engine = require("../engine")
+local Terrain = require("./Terrain")
 local datatypes = require("../datatypes")
 
 local MAX_GROUPS = 32
@@ -437,6 +438,7 @@ return function(engine: Engine.Engine)
 	local membrane = engine.membrane
 	local Include = roblox.Enum.RaycastFilterType.Include
 	local RAY, OVERLAP = datatypes.globals.RaycastParams.new(), datatypes.globals.OverlapParams.new()
+	local voxels = Terrain(engine)
 
 	-- Collision groups by name, each with its id, and the pairs set not to collide.
 	local ids: { [string]: number } = { Default = 0 }
@@ -470,18 +472,18 @@ return function(engine: Engine.Engine)
 		return { solid(kindOf(part), part.CFrame, part.Size) }
 	end
 
-	-- The parts under `root` that the params let a query see.
-	local function candidates(root: any, params: any): { any }
+	-- The parts under `root` that the params let a query see, and whether they let it see the
+	-- terrain.
+	local function candidates(root: any, params: any): ({ any }, boolean)
 		local filter = {}
 		for _, instance in params.FilterDescendantsInstances do
 			table.insert(filter, membrane.real(instance))
 		end
 		local include = datatypes.real(params.FilterType) == Include
-		local found = {}
+		local found, terrain = {}, false
 		for _, part in root:GetDescendants() do
 			if
 				part:IsA("BasePart")
-				and not part:IsA("Terrain")
 				and (part.CanCollide or part.CanQuery)
 				and (part.CanCollide or not params.RespectCanCollide)
 				and collides(part.CollisionGroup, params.CollisionGroup)
@@ -490,17 +492,23 @@ return function(engine: Engine.Engine)
 				for _, instance in filter do
 					listed = listed or part == instance or part:IsDescendantOf(instance)
 				end
-				if listed == include then
+				if listed ~= include then
+					continue
+				elseif part:IsA("Terrain") then
+					terrain = true
+				else
 					table.insert(found, part)
 				end
 			end
 		end
-		return found
+		return found, terrain
 	end
 
 	local function cast(root: any, shape: Shape, v: any, params: any?): any
-		local best, hit, normal, position = math.huge, nil, nil, nil
-		for _, part in candidates(membrane.real(root), params or RAY) do
+		params = params or RAY
+		local best, hit, normal, position, material = math.huge, nil, nil, nil, nil
+		local parts, terrain = candidates(membrane.real(root), params)
+		for _, part in parts do
 			local pieces = shapesOf(part)
 			-- A shape cast starting inside one piece starts inside the part.
 			if shape.radius ~= 0 and #pieces > 1 and overlapsAny({ shape }, pieces) then
@@ -509,7 +517,28 @@ return function(engine: Engine.Engine)
 			for _, piece in pieces do
 				local t, n, at = sweep(shape, v, piece)
 				if t and t >= 0 and t <= 1 and t < best then
-					best, hit, normal, position = t, part, n, at
+					best, hit, normal, position, material = t, part, n, at, part.Material
+				end
+			end
+		end
+		if terrain then
+			local from, to = shape.cf.Position, shape.cf.Position + v
+			local extent = Vector3.new(
+				reach(shape.cf, shape.half, Vector3.xAxis),
+				reach(shape.cf, shape.half, Vector3.yAxis),
+				reach(shape.cf, shape.half, Vector3.zAxis)
+			)
+			local ignoreWater = params.IgnoreWater
+			for _, cell in voxels.solids(from:Min(to) - extent, from:Max(to) + extent, ignoreWater) do
+				local t, n, at = sweep(shape, v, solid("Block", cell.cf, cell.size))
+				if
+					t
+					and t >= 0
+					and t <= 1
+					and t < best
+					and voxels.surface(at, n, cell.material.Name == "Water", ignoreWater)
+				then
+					best, hit, normal, position, material = t, voxels.terrain, n, at, cell.material
 				end
 			end
 		end
@@ -521,14 +550,14 @@ return function(engine: Engine.Engine)
 			Position = position,
 			Normal = normal,
 			Distance = best * v.Magnitude,
-			Material = datatypes.standIn(hit.Material),
+			Material = datatypes.standIn(material),
 		}, RESULT))
 	end
 
 	local function overlap(root: any, shapes: { Shape }, params: any?, bounds: boolean, except: any?): { any }
 		params = params or OVERLAP
 		local found = {}
-		for _, part in candidates(membrane.real(root), params) do
+		for _, part in (candidates(membrane.real(root), params)) do
 			if part ~= except and overlapsAny(shapes, if bounds then { boundsOf(part) } else shapesOf(part)) then
 				table.insert(found, part)
 				if #found == params.MaxParts then

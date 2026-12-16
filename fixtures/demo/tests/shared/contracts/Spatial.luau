@@ -134,6 +134,34 @@ return function(test: any, expect: any, engine: () -> Engine)
 		folder:Destroy()
 	end)
 
+	test("Terrain keeps 4-stud voxels, and a ray hits its water unless IgnoreWater", function()
+		local e = engine()
+		local workspace = e.game:GetService("Workspace")
+		local terrain = workspace.Terrain
+		local Water, Air = e.Enum.Material.Water, e.Enum.Material.Air
+		-- 16 x 12 x 16 studs of water on the grid, its top at AT.
+		terrain:FillBlock(CFrame.new(AT + Vector3.new(0, -6, 0)), Vector3.new(16, 12, 16), Water)
+		local region = Region3.new(AT + Vector3.new(-8, -12, -8), AT + Vector3.new(8, 4, 8))
+		local materials, occupancies = terrain:ReadVoxels(region, 4)
+		expect(materials.Size).toEqual(Vector3.new(4, 4, 4))
+		expect(materials[2][3][2]).toBe(Water)
+		expect(occupancies[2][3][2]).toBeCloseTo(1, 3)
+		expect(materials[2][4][2]).toBe(Air)
+		expect(occupancies[2][4][2]).toBe(0)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { terrain }
+		local hit = workspace:Raycast(AT + Vector3.new(2, 10, 2), Vector3.new(0, -20, 0), params)
+		expect(hit.Instance).toBe(terrain)
+		expect(hit.Material).toBe(Water)
+		expect(math.abs(hit.Position.Y - AT.Y)).toBeLessThan(0.5)
+		params.IgnoreWater = true
+		expect(workspace:Raycast(AT + Vector3.new(2, 10, 2), Vector3.new(0, -20, 0), params)).toBeNil()
+		terrain:FillBlock(CFrame.new(AT + Vector3.new(0, -6, 0)), Vector3.new(16, 12, 16), Air)
+		local _, cleared = terrain:ReadVoxels(region, 4)
+		expect(cleared[2][3][2]).toBe(0)
+	end)
+
 	test("Workspace's overlap queries find parts by bounds and by shape", function()
 		local e, folder, parts = scene()
 		local workspace = e.game:GetService("Workspace")

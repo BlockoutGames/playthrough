@@ -245,6 +245,110 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	describe("terrain", function()
+		local function region(low: Vector3, high: Vector3): Region3
+			return Region3.new(low, high)
+		end
+
+		test("fills, reads and writes 4-stud voxels of a material and an occupancy", function()
+			local _, workspace = world()
+			local terrain = workspace.Terrain
+			expect(terrain.ClassName).toBe("Terrain")
+			terrain:FillBlock(CFrame.new(0, -6, 0), Vector3.new(16, 12, 16), Enum.Material.Water)
+			local materials, occupancies = terrain:ReadVoxels(region(Vector3.new(-8, -12, -8), Vector3.new(8, 4, 8)), 4)
+			expect(materials.Size).toEqual(Vector3.new(4, 4, 4))
+			expect(occupancies.Size).toEqual(Vector3.new(4, 4, 4))
+			expect(materials[1][3][4]).toBe(Enum.Material.Water)
+			expect(occupancies[4][1][1]).toBe(1)
+			expect(materials[2][4][2]).toBe(Enum.Material.Air)
+			expect(occupancies[2][4][2]).toBe(0)
+			-- Half a cell of rock; air takes a quarter of the water's top layer away.
+			terrain:FillBlock(CFrame.new(18, 1, 2), Vector3.new(4, 2, 4), Enum.Material.Rock)
+			terrain:FillBlock(CFrame.new(0, -0.5, 0), Vector3.new(16, 1, 16), Enum.Material.Air)
+			terrain:FillBlock(CFrame.new(18, 3, 2), Vector3.new(4, 2, 4), Enum.Material.Air) -- nothing there
+			local m, o = terrain:ReadVoxels(region(Vector3.new(0, -4, 0), Vector3.new(20, 4, 4)), 4)
+			expect(o[1][1][1]).toBe(0.75)
+			expect(m[5][2][1]).toBe(Enum.Material.Rock)
+			expect(o[5][2][1]).toBe(0.5)
+			-- A material fills a cell it covers at least as much as the cell holds, and tops up its own.
+			terrain:FillBlock(CFrame.new(18, 0.5, 2), Vector3.new(4, 1, 4), Enum.Material.Sand)
+			terrain:FillBlock(CFrame.new(18, 1.5, 2), Vector3.new(4, 3, 4), Enum.Material.Rock)
+			m, o = terrain:ReadVoxels(region(Vector3.new(16, 0, 0), Vector3.new(20, 4, 4)), 4)
+			expect(m[1][1][1]).toBe(Enum.Material.Rock)
+			expect(o[1][1][1]).toBe(0.75)
+			terrain:FillBlock(CFrame.new(18, 2, 2), Vector3.new(4, 4, 4), Enum.Material.Sand)
+			m = terrain:ReadVoxels(region(Vector3.new(16, 0, 0), Vector3.new(20, 4, 4)), 4)
+			expect(m[1][1][1]).toBe(Enum.Material.Sand)
+			-- A turned block, a ball, a region, and voxels written back.
+			terrain:FillBlock(
+				CFrame.new(40, 2, 2) * CFrame.Angles(0, math.rad(45), 0),
+				Vector3.new(2, 4, 2),
+				Enum.Material.Grass
+			)
+			terrain:FillBall(Vector3.new(60, 2, 2), 1.5, Enum.Material.Mud)
+			terrain:FillBall(Vector3.new(64, 4, 4), 0.8, Enum.Material.Rock) -- between the samples: fills nothing
+			terrain:FillRegion(region(Vector3.new(80, 0, 0), Vector3.new(88, 4, 4)), 4, Enum.Material.Snow)
+			m, o = terrain:ReadVoxels(region(Vector3.new(40, 0, 0), Vector3.new(88, 4, 4)), 4)
+			expect(m[1][1][1]).toBe(Enum.Material.Grass)
+			expect(m[6][1][1]).toBe(Enum.Material.Mud)
+			expect(o[6][1][1] > 0 and o[6][1][1] < 1).toBe(true)
+			expect(o[7][1][1]).toBe(0)
+			expect(m[12][1][1]).toBe(Enum.Material.Snow)
+			o[12][1][1] = 0.25
+			m[11][1][1] = Enum.Material.Air
+			terrain:WriteVoxels(region(Vector3.new(40, 0, 0), Vector3.new(88, 4, 4)), 4, m, o)
+			local after, full = terrain:ReadVoxels(region(Vector3.new(80, 0, 0), Vector3.new(88, 4, 4)), 4)
+			expect(after[1][1][1]).toBe(Enum.Material.Air)
+			expect(full[2][1][1]).toBe(0.25)
+			expect(function()
+				terrain:ReadVoxels(region(Vector3.new(1, 0, 0), Vector3.new(5, 4, 4)), 4)
+			end).toThrow("aligned to the grid")
+			expect(function()
+				terrain:FillRegion(region(Vector3.zero, Vector3.new(4, 4, 4)), 2, Enum.Material.Rock)
+			end).toThrow("resolution has to be 4")
+			expect(function()
+				terrain:WriteVoxels(
+					region(Vector3.zero, Vector3.new(8, 4, 4)),
+					4,
+					{ { { Enum.Material.Rock } } },
+					{ { { 1 } } }
+				)
+			end).toThrow("as big as the region")
+		end)
+
+		test("a cast hits terrain's surface, water unless IgnoreWater, and passes through what it starts in", function()
+			local _, workspace = world()
+			local terrain = workspace.Terrain
+			terrain:FillBlock(CFrame.new(0, -6, 0), Vector3.new(16, 12, 16), Enum.Material.Water)
+			terrain:FillBlock(CFrame.new(0, -14, 0), Vector3.new(16, 4, 16), Enum.Material.Rock)
+			terrain:FillBlock(CFrame.new(18, 1, 2), Vector3.new(4, 2, 4), Enum.Material.Rock)
+			local down = Vector3.new(0, -40, 0)
+			local wet = workspace:Raycast(Vector3.new(2, 10, 2), down)
+			expect(wet.Instance).toBe(terrain)
+			expect(wet.Material).toBe(Enum.Material.Water)
+			near(wet.Position, Vector3.new(2, 0, 2))
+			near(wet.Normal, Vector3.yAxis)
+			local params = RaycastParams.new()
+			params.IgnoreWater = true
+			local dry = workspace:Raycast(Vector3.new(2, 10, 2), down, params)
+			expect(dry.Material).toBe(Enum.Material.Rock)
+			near(dry.Position, Vector3.new(2, -12, 2))
+			-- From inside the water: down to the rock, and nothing going up.
+			expect(workspace:Raycast(Vector3.new(2, -3, 2), down).Position.Y).toBeCloseTo(-12, 3)
+			expect(workspace:Raycast(Vector3.new(2, -3, 2), Vector3.new(0, 40, 0))).toBeNil()
+			-- A half-filled cell's top is halfway up.
+			expect(workspace:Raycast(Vector3.new(18, 10, 2), down).Position.Y).toBeCloseTo(2, 3)
+			-- A long diagonal ray and a sphere cast.
+			local diagonal = workspace:Raycast(Vector3.new(-40, 40, -40), Vector3.new(80, -80, 80))
+			expect(diagonal.Material).toBe(Enum.Material.Water)
+			expect(workspace:Spherecast(Vector3.new(2, 10, 2), 1, down).Distance).toBeCloseTo(9, 3)
+			expect(workspace:Raycast(Vector3.new(100, 10, 2), down)).toBeNil()
+			params.FilterDescendantsInstances = { terrain }
+			params.IgnoreWater = false
+			expect(workspace:Raycast(Vector3.new(2, 10, 2), down, params)).toBeNil()
+		end)
+	end)
+
 	describe("filters", function()
 		test("Exclude and Include by descendants, RespectCanCollide, and CanQuery off", function()
 			local stage, workspace = world()

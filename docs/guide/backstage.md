@@ -91,8 +91,17 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `MeshPart` or union is its box: all Roblox reads with `CollisionFidelity` `Box`; for the other
   fidelities the stage cannot read the mesh, so give the pieces Roblox would with
   `stage:collision(meshPart, { { CFrame = CFrame.new(0, -4.5, 0), Size = Vector3.new(10, 1, 10) },
-  { CFrame = ..., Size = ..., Shape = Enum.PartType.Wedge } })` (each piece in the part's space). There is no terrain (`IgnoreWater` changes
-  nothing) and no simulation: parts are where the code, `stage:set` or `stage:physics` puts them.
+  { CFrame = ..., Size = ..., Shape = Enum.PartType.Wedge } })` (each piece in the part's space). There is
+  no simulation: parts are where the code, `stage:set` or `stage:physics` puts them.
+- **Terrain's voxels.** `workspace.Terrain` keeps Roblox's 4-stud cells, each a material and an
+  occupancy: `FillBlock`, `FillBall`, `FillRegion`, `ReadVoxels` and `WriteVoxels` (regions on the
+  grid, resolution 4; `ReadVoxels`' arrays are `[x][y][z]` with a `Size`). Casts hit terrain
+  (`Instance` the Terrain, `Material` the cell's), water unless `IgnoreWater`, and pass through
+  the terrain they start in. Approximate: a fill's occupancy is the share of each cell inside the
+  shape (sampled 4 times along each side), and a cast meets a cell as a box from its floor up to
+  its occupancy, so the top of a fill is where Roblox's smooth surface is and a partly filled
+  cell's sides are on the grid. Overlap queries and touches do not see terrain; `FillCylinder`,
+  `FillWedge` and `Clear` have no stand-in.
 - **Moves made by physics.** `stage:physics(part, { CFrame = ..., AssemblyLinearVelocity = ... })`
   moves a part as Roblox's physics does (a client's character replicating to the server, a part
   falling): `CFrame`, `Position`, `AssemblyLinearVelocity` and `AssemblyAngularVelocity` change
@@ -112,8 +121,8 @@ Humanoid:MoveTo has no stand-in in unit specs: stage:stub it, or test this at th
 
 A property the engine owns and Lune has no value for (`Humanoid.Health`, `AbsoluteSize`,
 `Player.UserId`) errors until the spec gives it one with `stage:set`; for instances the code makes
-itself, set the class: `stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))`. A stage has no physics,
-terrain, rendering, replication, pathfinding, sound or web services: stub what your module calls, or test
+itself, set the class: `stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))`. A stage has no physics
+simulation, rendering, replication, pathfinding, sound or web services: stub what your module calls, or test
 it at the integration level.
 
 ## The API
