@@ -150,6 +150,9 @@ jobs:
       - run: npm ci
       - name: Types and tests
         run: npm test
+      - name: Packages without the release checksums
+        # release.yml writes release/checksums.json; a build without it packages, and refuses to install the CLI.
+        run: npm run package -- -o "$RUNNER_TEMP/playthrough.vsix"
 
   report-app:
     # The HTML report's app is committed built, as packages/cli/src/report/bundle.luau: rebuild it
