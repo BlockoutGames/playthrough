@@ -3,7 +3,8 @@
 -- (which connects as Connect does), Disconnect and Connected; a Wait on the spec's own thread
 -- moves the clock until the signal fires. Handlers run in their own stage
 -- threads, now under SignalBehavior Immediate or at the next resumption point under Deferred
--- (a handler disconnected meanwhile does not run). Only the stage fires them: code sees no Fire.
+-- (a handler disconnected meanwhile does not run). Only the stage fires them: code sees no Fire,
+-- and no GetConnections, which Roblox gives no script (a spec counts with stage:listeners).
 -- Every connection still connected counts in `live`. Does not claim parallel Luau.
 
 local Scheduler = require("./scheduler")
@@ -95,7 +96,14 @@ function signal.hub(scheduler: Scheduler.Scheduler, immediate: () -> boolean): H
 	hub = {
 		new = function(name: string): any
 			local made = setmetatable({}, {
-				__index = methods,
+				-- Any other member errors as Roblox's does: scripts get no GetConnections there.
+				__index = function(_, key: any): any
+					local method = methods[key]
+					if method == nil then
+						error(`{key} is not a valid member of RBXScriptSignal`, 2)
+					end
+					return method
+				end,
 				__tostring = function()
 					return `Signal {name}`
 				end,
