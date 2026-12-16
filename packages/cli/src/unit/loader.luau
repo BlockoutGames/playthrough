@@ -42,6 +42,9 @@ export type Options = {
 	environment: { [string]: any }?, -- globals every module gets over the defaults: a stage's engine
 	-- Globals stubbed on another loader (the run's, for a stage's): every module gets them too.
 	stubs: (() -> { [string]: any })?,
+	-- Read the tree's files and .luaurc files up front, so a require never waits on the disk: a
+	-- disk read yields, and a stage thread that yields there is never resumed (a stage's loader).
+	preread: boolean?,
 }
 
 export type Loader = {
@@ -60,8 +63,6 @@ export type Loader = {
 	restore: (file: string) -> (),
 	loaded: () -> number, -- modules loaded so far
 }
-
-local EXTENSIONS = { ".luau", ".lua" }
 
 local function parent(path: string): string
 	local segments = paths.segments(path)
@@ -84,6 +85,40 @@ local function collapse(path: string): string
 end
 
 -- init.luau, and Rojo's init.server.luau and init.client.luau: each stands for its folder.
+-- The tree's files and the .luaurc files above them, by tree root: read once, shared by the
+-- stages of a run. false: no such .luaurc.
+local prereads: { [any]: { [string]: string | false } } = setmetatable({}, { __mode = "k" }) :: any
+
+local function prereadOf(root: any): { [string]: string | false }
+	local cached = prereads[root]
+	if cached then
+		return cached
+	end
+	local sources: { [string]: string | false } = {}
+	local function visit(node: any)
+		for _, file in node.filePaths or {} do
+			file = paths.normalize(file)
+			if string.match(file, "%.luau?$") and fs.isFile(file) then
+				sources[file] = fs.readFile(file)
+				local folder = file
+				repeat
+					folder = string.match(folder, "^(.*)/[^/]*$") or ""
+					local luaurc = if folder == "" then ".luaurc" else `{folder}/.luaurc`
+					if sources[luaurc] == nil then
+						sources[luaurc] = if fs.isFile(luaurc) then fs.readFile(luaurc) else false
+					end
+				until folder == ""
+			end
+		end
+		for _, child in node.children or {} do
+			visit(child)
+		end
+	end
+	visit(root)
+	prereads[root] = sources
+	return sources
+end
+
 local function isInit(file: string): boolean
 	local name = paths.segments(file)
 	local stem = string.match(name[#name], "^(.-)%.luau?$")
@@ -107,6 +142,16 @@ function loader.new(options: Options): Loader
 	local loading: { [string]: boolean } = {}
 	local shared = options.globals or {}
 	local timers: any = nil -- the Timers module, once a module outside the runtime needs it
+	local sources = if options.preread and options.tree then prereadOf(options.tree.root) else nil
+
+	-- A file's text from the disk, or nil; with `sources`, a file read up front is not read again.
+	local function disk(file: string): string?
+		local known = if sources then sources[file] else nil
+		if known ~= nil then
+			return if type(known) == "string" then known else nil
+		end
+		return if fs.isFile(file) then fs.readFile(file) else nil
+	end
 
 	-- Each folder's .luaurc aliases, lowercased as Luau compares them; false for a folder with none.
 	local luaurcs: { [string]: { [string]: string } | false } = {}
@@ -119,8 +164,8 @@ function loader.new(options: Options): Loader
 		end
 		local file = if folder == "" then ".luaurc" else `{folder}/.luaurc`
 		local found: { [string]: string }? = nil
-		if fs.isFile(file) then
-			local text = fs.readFile(file)
+		local text = disk(file)
+		if text then
 			local ok, config = pcall(function(): any
 				return serde.decode("json", text)
 			end)
@@ -170,7 +215,8 @@ function loader.new(options: Options): Loader
 	end
 
 	-- The source of a file, from the built-in runtime when it lies under the runtime's path.
-	local function read(file: string): string?
+	-- `early`: only a source in memory, no disk read.
+	local function read(file: string, early: boolean?): string?
 		local replaced = options.replace and options.replace[file]
 		if replaced then
 			return replaced -- a source with no file behind it: the test generator's probe specs
@@ -185,23 +231,29 @@ function loader.new(options: Options): Loader
 				return files[string.sub(file, #prefix + 1)]
 			end
 		end
-		return if fs.isFile(file) then fs.readFile(file) else nil
+		if early then
+			return if sources then sources[file] or nil else nil
+		end
+		return disk(file)
 	end
 
 	-- The file a module path names: the path with an extension, or its folder's init. Under the
 	-- built-in runtime the link file reads as missing, so its init is found.
+	-- Every candidate is looked for in memory before any is looked for on disk.
 	local function find(modulePath: string): (string?, string?)
-		for _, extension in EXTENSIONS do
-			local source = read(modulePath .. extension)
-			if source then
-				return modulePath .. extension, source
-			end
-		end
-		for _, extension in EXTENSIONS do
-			local file = `{modulePath}/init{extension}`
-			local source = read(file)
-			if source then
-				return file, source
+		for _, early in { true, false } do
+			for _, file in
+				{
+					modulePath .. ".luau",
+					modulePath .. ".lua",
+					`{modulePath}/init.luau`,
+					`{modulePath}/init.lua`,
+				}
+			do
+				local source = read(file, early)
+				if source then
+					return file, source
+				end
 			end
 		end
 		return nil, nil
@@ -314,7 +366,6 @@ function loader.new(options: Options): Loader
 		end
 		source = if options.replace and options.replace[file] then options.replace[file] else source
 		assert(not loading[file], `{file} requires itself through a cycle`)
-		loading[file] = true
 		-- "@" makes tracebacks show the path as it is, so a failure's line can be found.
 		local tree = options.tree
 		local noTree = `script and game need the project's sourcemap: {options.treeProblem or "none was made"}`
@@ -349,6 +400,9 @@ function loader.new(options: Options): Loader
 			environment[name] = value
 		end
 		local chunk = luau.load(source, { debugName = `@{file}`, environment = environment })
+		-- Set only around the run: a file that failed to compile is not left loading, so a later
+		-- require of it fails as it did, not as a cycle.
+		loading[file] = true
 		local ok, value = pcall(chunk)
 		loading[file] = nil
 		if not ok then

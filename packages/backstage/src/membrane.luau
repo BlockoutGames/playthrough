@@ -47,7 +47,8 @@ export type Membrane = {
 	instances: () -> number, -- instances in the game
 	-- What code did through proxies since the stage began: property writes, and the instances it
 	-- made (Instance.new, Clone) by class.
-	counts: { writes: number, made: { [string]: number } },
+	-- writesBy: the writes by "Class.Property".
+	counts: { writes: number, writesBy: { [string]: number }, made: { [string]: number } },
 	made: (instance: any) -> (), -- counts `instance` and its descendants as made
 }
 
@@ -122,6 +123,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				proxy = proxyFor(value)
 				proxies[value] = proxy
 				reals[proxy] = value
+				datatypes.proxy(proxy, value)
 			end
 			return proxy
 		elseif typeof(value) == "EnumItem" then
@@ -192,7 +194,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		local ok, value = pcall(function()
 			return real[key]
 		end)
-		if not ok and string.find(tostring(value), "missing default value", 1, true) then
+		if not ok then -- no default, or a member Lune's reflection lacks (TextChatMessage.Timestamp)
 			for _, class in reflection.lineage(real.ClassName) do
 				local given = self.classValues[class]
 				if given and given[key] ~= nil then
@@ -201,6 +203,17 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			end
 		end
 		return ok, value
+	end
+
+	-- Whether a class value names `key` for `real`'s class: a member newer than Lune's database.
+	local function newer(real: any, key: string): boolean
+		for _, class in reflection.lineage(real.ClassName) do
+			local given = self.classValues[class]
+			if given and given[key] ~= nil then
+				return true
+			end
+		end
+		return false
 	end
 
 	local function changed(real: any, key: string, value: any)
@@ -231,17 +244,17 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 
 	-- Parent changes with their events, in Roblox's order.
 	local function setParent(real: any, parent: any)
-		if destroyed[real] then
+		local old = real.Parent
+		-- Roblox checks for no change before the lock: Parent = nil on a destroyed instance is quiet.
+		if old == parent then
+			return
+		elseif destroyed[real] then
 			error(
 				`The Parent property of {real.Name} is locked, current parent: NULL, new parent {if parent
 					then parent.Name
 					else "NULL"}`,
 				3
 			)
-		end
-		local old = real.Parent
-		if old == parent then
-			return
 		elseif parent and (parent == real or parent:IsDescendantOf(real)) then
 			error(
 				`Attempt to set parent of {real:GetFullName()} to {parent:GetFullName()} would result in circular reference`,
@@ -317,9 +330,9 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				if over then
 					over[key] = nil
 				end
-			elseif engine or (raw == nil and datatype == "Ref") then
+			elseif engine or (raw == nil and datatype == "Ref") or newer(real, key) then
 				-- An engine value Lune cannot hold (a property newer than its reflection database),
-				-- or a reference set back to nil.
+				-- a reference set back to nil, or a newer property a built-in gave a default.
 				if over == nil then
 					over = {}
 					owned[real] = over
@@ -592,7 +605,10 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		local ok, value = read(real, key)
 		if ok then
 			return wrap(value)
-		elseif string.find(tostring(value), "missing default value", 1, true) then
+		elseif
+			string.find(tostring(value), "missing default value", 1, true)
+			or string.find(tostring(value), "malformed property info", 1, true)
+		then
 			error(`{class}.{key} has no value in unit specs until the engine sets one: stage:set it, or its class`, 3)
 		end
 		error(`{key} is not a valid member of {class} "{real:GetFullName()}"`, 3)
@@ -613,6 +629,8 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end
 		write(real, key, value, false)
 		self.counts.writes += 1
+		local name = `{class}.{key}`
+		self.counts.writesBy[name] = (self.counts.writesBy[name] or 0) + 1
 	end
 
 	-- A locked table whose reads and writes go through the membrane.
@@ -642,7 +660,18 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			if kind ~= "event" then
 				error(`{event} is not an event of {real.ClassName}`, 3)
 			end
-			fireIn(events, real, event, ...)
+			-- A remote's or a bindable's tables arrive as copies, as Roblox sends them; an engine
+			-- event's as they are, unless they hold EnumItems to give as the stage's (a copy then).
+			local copies = real:IsA("BaseRemoteEvent") or real:IsA("BindableEvent")
+			local found = events[real] and events[real][event]
+			if found then
+				local values = table.pack(...)
+				for at = 1, values.n do
+					local value = values[at]
+					values[at] = if copies or type(value) ~= "table" then wrap(value) else datatypes.outward(value)
+				end
+				hub.fire(found, table.unpack(values, 1, values.n))
+			end
 		end,
 		write = write,
 		destroy = destroy,
@@ -659,7 +688,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		instances = function(): number
 			return #game:GetDescendants()
 		end,
-		counts = { writes = 0, made = {} },
+		counts = { writes = 0, writesBy = {}, made = {} },
 		made = function(instance: any)
 			for _, item in descendants(instance, { instance }) do
 				self.counts.made[item.ClassName] = (self.counts.made[item.ClassName] or 0) + 1

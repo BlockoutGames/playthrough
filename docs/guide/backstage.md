@@ -2,7 +2,9 @@
 
 `Playthrough.backstage()` runs your game's own modules in Lune, on Backstage, a small Roblox
 engine. A stage is one side of the game: a server, or a client with its `LocalPlayer`. It has its
-own `game` built from your Rojo sourcemap, its own module cache, its own clock. Unit specs only:
+own `game` built from your Rojo sourcemap (with the `$properties` your project file gives its
+instances: an Enum by name, numbers, strings, booleans, and `Vector3`, `Vector2` or `Color3` as
+arrays), its own module cache, its own clock. Unit specs only:
 at the integration and end-to-end levels the engine is real, and `backstage()` errors there.
 
 Backstage lives in [`packages/backstage`](../../packages/backstage) and needs nothing from the
@@ -28,7 +30,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   them. They run at once or deferred, as your place's `Workspace.SignalBehavior` says (deferred
   when it says nothing, as on Roblox); `backstage({ signals = "immediate" })` overrides it.
 - **Roblox's rules where Lune is looser or stricter.** `Destroy` leaves an instance readable with
-  its `Parent` locked and its connections gone; read-only properties refuse writes; a callback
+  its `Parent` locked and its connections gone (setting the `Parent` it has, `nil`, is no change,
+  so Roblox lets it pass, as Fusion's cleanup relies on); read-only properties refuse writes; a callback
   (`OnServerInvoke`) cannot be read back; `Text = 5` becomes `"5"`; an attribute keeps a whole number whole (a Unix time, `2 ^ 40`), where
   Lune's own would round it; `Material = "Neon"` becomes
   the Enum item; a part's `Position` moves its `CFrame`; a reference (`Adornee`) goes back to
@@ -49,15 +52,30 @@ expect(player:GetAttribute("Coins")).toBe(90)
   Workspace's spatial queries take them (below). `settings()` (also `stage.settings`) is
   Studio's GlobalSettings, with its `Network` settings, and in a `plugin = true` stage its
   `Studio` settings: stub `StudioTheme`'s `GetColor` for `settings().Studio.Theme`, and
-  `stage:fire` its `ThemeChanged`.
+  `stage:fire` its `ThemeChanged`. `UserSettings():GetService("UserGameSettings")` has
+  `SavedQualityLevel` (Automatic until code or `stage:set` changes it). `Random` (`new(seed?)`,
+  `NextNumber`, `NextInteger`, `NextUnitVector`, `Shuffle`, `Clone`) gives one sequence per seed,
+  its own, not Roblox's numbers; `FloatCurveKey`, `Path2DControlPoint` (with Path2D's
+  `SetControlPoints`, `GetControlPoints`, `GetControlPoint`) and `DateTime` are there, and a
+  `TextChatMessage`'s `Timestamp` is the Unix epoch until `stage:set` gives it one.
+  `TeleportOptions` has `ReservedServerId`, `ServerInstanceId`, `ShouldReserveServer` and
+  `SetTeleportData`/`GetTeleportData` (nothing teleports: stub TeleportService's methods). A new
+  `InputObject` reads Roblox's defaults (`KeyCode.Unknown`, `UserInputType.None`, a zero `Delta`). A datatype
+  given a stage instance takes the instance behind it (`Content.fromObject(capture)`).
 - **Time that moves only when you say.** `stage:advance(seconds)` runs 60 Hz frames, on a
   fixed grid of the clock however you slice `advance`:
   RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the
   `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
-  `time` and `DateTime.now` read the stage's clock. A wait on the spec's own thread
+  `time` and `DateTime.now` read the stage's clock (and `DateTime`'s `FormatUniversalTime` and
+  `FormatLocalTime` take Roblox's tokens, in English: `"en-us"` or `"en"`); `os.clock` also moves a tenth of a
+  microsecond with every read, as Roblox's CPU clock does between two reads (Fusion recomputes
+  only what changed after its last read). A wait on the spec's own thread
   (`task.wait`, a signal's `Wait`, `WaitForChild`, `InvokeServer`) moves the clock until it is
   answered, so a spec can call code that waits; a coroutine the code runs inside a stage
-  thread (`coroutine.wrap`, as evaera's Promise does) is the stage's, so its waits yield it. Fake timers (`Playthrough.timers`,
+  thread (`coroutine.wrap`, as evaera's Promise does) is the stage's, so its waits yield it. A
+  `require` never yields: a stage reads its tree's files up front, so a module that requires
+  another lazily inside a stage thread or a coroutine finishes at once, as on Roblox. A stage
+  thread that waits on Lune itself (an `@lune/fs` read) fails the stage call that ran it. Fake timers (`Playthrough.timers`,
   `jest.useFakeTimers`) move the clock of each stage the test made with their own: `advance(2)` is `stage:advance(2)`.
 - **A short list of services**, each in its own file under
   [`packages/backstage/src/builtins`](../../packages/backstage/src/builtins) with what it
@@ -136,28 +154,29 @@ it at the integration level.
 
 | Call | Does |
 | ---- | ---- |
-| `Playthrough.backstage(options?)` | A new stage. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`; `cloud`: a `Playthrough.cloud()` to share; `server`: the server stage a client stage joins; `plugin = true`: code gets Studio's `plugin` global (below); `frameRate`: its own cloud's frames a second (below). |
-| `Playthrough.cloud(options?)` | What several stages share: one clock (advancing any stage runs every stage's frames), DataStores, MessagingService, MemoryStoreService. `frameRate`: its stages' frames a second, 60 by default (below). |
+| `Playthrough.backstage(options?)` | A new stage. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`; `cloud`: a `Playthrough.cloud()` to share; `server`: the server stage a client stage joins; `plugin = true`: code gets Studio's `plugin` global (below); `frameRate`: its own cloud's frames a second (below); `now`: the moment its own cloud's clock starts at (below). |
+| `Playthrough.cloud(options?)` | What several stages share: one clock (advancing any stage runs every stage's frames), DataStores, MessagingService, MemoryStoreService. `frameRate`: its stages' frames a second, 60 by default (below). `now`: the moment its clock starts at, a `DateTime` or a Unix time in seconds; the real time by default. |
 | `stage.game`, `stage.Instance` | The stage's `game` and `Instance.new`. |
 | `stage.player` | The client's own player (client side only). |
 | `stage:require(path)` | A project file run in this stage, with `script` and `game` from its tree; instrumented with `--coverage`. It sees the globals the spec stubbed with `Playthrough.stubGlobal` before it loaded, over the stage's own. |
 | `stage:mock(path, value?)`, `stage:spy(path)` | Every later require of that file, or of `"@lune/<name>"`, in this stage gets `value`, or a copy of the real module whose functions are mocks returning nil (`spy`: calling the real ones). A ModuleScript of the stage in place of `path` (with a `value`) stands in for a module the code makes at run time, which has no file. Returns what requires get ([Mocking](mocking.md)). |
 | `stage:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance, and the built-in as `(instance, ...)` for an `fn` that acts and then lets the engine answer. Inside `fn`, the same method on the same instance is that built-in too, not the stub again (on other instances, the stub). Without `fn`, a spy on the built-in. |
-| `stage:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... |
+| `stage:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... A table reaches an engine event's handlers as it is (a copy if it holds EnumItems, which the stage's code gets as its own), and a remote's or a bindable's as a copy, as Roblox sends them. `stage:fire(signal, ...)` fires a signal the engine made: `CollectionService:GetInstanceAddedSignal(tag)`, `GetPropertyChangedSignal(name)`. |
 | `stage:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
-| `stage:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none. |
+| `stage:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none. `stage:set(instance, { Size = ..., Position = ... })` sets several before deferred work runs, as one engine step. |
+| `stage:listeners(signal)` | How many connections are connected to an engine signal now (`stage:listeners(part.Touched)`). Code gets no `signal:GetConnections()`, as on Roblox, where no script has it. |
 | `stage:physics(part, values)` | Moves a part as physics does: `values` sets `CFrame`, `Position`, `AssemblyLinearVelocity`, `AssemblyAngularVelocity` with no change events; `Touched` and `TouchEnded` fire for contact it starts or ends. |
 | `stage:collision(part, pieces?)` | The collision geometry Roblox would read from a mesh the stage cannot: pieces `{ CFrame?, Size, Shape? }` in the part's space (`Shape` an `Enum.PartType`, `Block` by default), or nil for the part's box. Ignored while its `CollisionFidelity` is `Box`. |
 | `stage.Enum` | The Enum the stage's code sees: its EnumItems for a spec to pass straight to the stage's modules. |
 | `stage.task` | The stage's `task` (`spawn`, `defer`, `delay`, `wait`, `cancel`), for a spec to run code in a stage thread as the engine would: `stage.task.spawn(Service.start)` runs a service's loop, which then waits on the stage's clock. `spawn` and `wait` end as a stage call does; `defer` and `delay` only queue. |
 | `stage.plugin` | In a stage made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `stage:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the stage; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
-| `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. |
+| `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. A join copies StarterGui into the `PlayerGui` (and on a client StarterPlayerScripts into `PlayerScripts`); a spawn copies StarterCharacterScripts into the character and StarterPack into the `Backpack`, as Roblox does (scripts copied do not run). `leave` fires `PlayerRemoving`, then takes the player out of Players and destroys its character at once, as Roblox does: work a handler defers, and a deferred handler, find it gone. |
 | `stage:advance(seconds)` | Moves the clock on in frames (60 Hz unless `frameRate` says). `advance(0)` runs what is deferred. |
 | `stage:close()` | Every player leaves, `BindToClose` runs and the clock moves until it returns (30 seconds at most), then the stage's frames stop. A client stage closing leaves its server. |
 | `stage:purchase(player, productId)` | `ProcessReceipt` runs with Roblox's receipt; returns its decision. Not granted, the receipt is offered again (same `PurchaseId`) when the player joins again. |
 | `stage:dataStores()` | The cloud's DataStoreService, with `fail(method, message?, times?)`, `budget(requestType, n)` and `requests` ([Saves](../reference/api/remotes.md#saves)). |
 | `stage:output()` | What the stage's code printed and warned, and errors the engine logged: `{ { kind, text } }`. |
-| `stage:stats(mark?)` | `{ connections, threads, timers, instances, requires, writes, made }`: what is still live, for leak checks, and what the code did: `writes`, the properties it assigned (the same value counts; `stage:set` does not), and `made`, the instances it made with `Instance.new` or `Clone`, by class. Given an earlier `stats()` as `mark`, each count is the change since then and `made` lists only the classes made since. |
+| `stage:stats(mark?)` | `{ connections, threads, timers, instances, requires, writes, writesBy, made }`: what is still live, for leak checks, and what the code did: `writes`, the properties it assigned (the same value counts; `stage:set` does not), `writesBy`, those writes by `"Class.Property"` (`writesBy["Frame.Visible"]`), and `made`, the instances it made with `Instance.new` or `Clone`, by class. Given an earlier `stats()` as `mark`, each count is the change since then and `writesBy` and `made` list only what changed since. |
 
 An error in code the stage runs (an event handler, a delayed thread) fails the stage call that
 ran it, so it fails the test; a spec that expects it says so with
@@ -176,6 +195,17 @@ Shop.render(items)
 local since = stage:stats(mark)
 expect(since.writes).toBe(3)
 expect(since.made).toEqual({}) -- pooled: no new instances
+```
+
+### A chosen date: `now`
+
+A stage's clock starts at the real time. For code that depends on the date (a weekly reset, an
+event calendar), start it at a moment of your choosing: `os.time`, `os.date`, `tick`,
+`DateTime.now` and `workspace:GetServerTimeNow()` all read from there, and move with `advance`.
+
+```luau
+local stage = Playthrough.backstage({ now = 1798761540 }) -- 2026-12-31T23:59:00Z
+-- a DateTime works too (one from a stage's code), and Playthrough.cloud({ now = ... }) for several stages
 ```
 
 ### Long simulations: `frameRate`

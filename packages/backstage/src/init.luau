@@ -50,6 +50,7 @@ export type Options = {
 	server: any, -- a server stage, for a client stage whose remotes reach it
 	plugin: boolean?, -- give code the `plugin` global, as Studio gives a plugin's scripts
 	frameRate: number?, -- the frames a second of the stage's own cloud: 60 by default
+	now: any, -- the moment the stage's own cloud's clock starts at: a DateTime or a Unix time
 }
 
 export type Stats = {
@@ -59,11 +60,20 @@ export type Stats = {
 	instances: number, -- in the game
 	requires: number, -- modules loaded
 	writes: number, -- properties code wrote
+	writesBy: { [string]: number }, -- those writes by "Class.Property"
 	made: { [string]: number }, -- instances code made (Instance.new, Clone), by class
 }
 
-local OPTIONS =
-	{ side = true, userId = true, signals = true, cloud = true, server = true, plugin = true, frameRate = true }
+local OPTIONS = {
+	side = true,
+	userId = true,
+	signals = true,
+	cloud = true,
+	server = true,
+	plugin = true,
+	frameRate = true,
+	now = true,
+}
 -- The key a stage keeps its engine and Players under, for a client stage joining a server one.
 -- On the stage itself, not in a weak table here: a stub that refers to its stage would make such
 -- a table's value refer to its key, and weak keys alone would then keep every stage for the run.
@@ -96,7 +106,13 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		options.frameRate == nil or (host == nil and options.cloud == nil),
 		"backstage(): frameRate is the cloud's: give it to Playthrough.cloud({ frameRate = ... })"
 	)
-	local cloud = if host then host.engine.cloud else options.cloud or Cloud.new(context.DataStores, options.frameRate)
+	assert(
+		options.now == nil or (host == nil and options.cloud == nil),
+		"backstage(): now is the cloud's: give it to Playthrough.cloud({ now = ... })"
+	)
+	local cloud = if host
+		then host.engine.cloud
+		else options.cloud or Cloud.new(context.DataStores, options.frameRate, options.now)
 	local behavior = if options.signals == "immediate"
 		then "Immediate"
 		elseif options.signals == "deferred" then "Deferred"
@@ -122,6 +138,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			require("@self/builtins/MarketplaceService"),
 			require("@self/builtins/Plugin"),
 			require("@self/builtins/TextBox"),
+			require("@self/builtins/Settings"),
 		} :: { (Engine.Engine) -> any }
 	do
 		for name, value in install(engine) or {} do
@@ -229,6 +246,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			settings = function(): any
 				return wrappedSettings
 			end,
+			UserSettings = api.UserSettings,
 			debug = setmetatable({
 				profilebegin = noop,
 				profileend = noop,
@@ -365,10 +383,28 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		return mock, builtin
 	end
 
-	-- Fires an engine event (Touched, Activated, OnServerEvent...) with `...`.
-	function self.fire(_: any, instance: any, event: string, ...: any)
-		membrane.fire(realOf(instance, "fire"), event, ...)
+	-- Fires an engine event (Touched, Activated, OnServerEvent...) with `...`; or, given a signal
+	-- the engine made (CollectionService:GetInstanceAddedSignal(tag)), that signal with the rest.
+	function self.fire(_: any, instance: any, ...: any)
+		if engine.hub.kind(instance) == "RBXScriptSignal" then
+			local values = table.pack(...)
+			for index = 1, values.n do
+				local value = values[index]
+				values[index] = if type(value) == "table" then datatypes.outward(value) else membrane.wrap(value)
+			end
+			engine.hub.fire(instance, table.unpack(values, 1, values.n))
+		else
+			membrane.fire(realOf(instance, "fire"), ...)
+		end
 		finish()
+	end
+
+	-- How many connections are connected to an engine signal (`part.Touched`) now.
+	function self.listeners(_: any, signal: any): number
+		if engine.hub.kind(signal) ~= "RBXScriptSignal" then
+			error(`stage:listeners takes a signal of this stage, got {stageTypeof(signal)}`, 2)
+		end
+		return engine.hub.listeners(signal)
 	end
 
 	-- The function the code assigned to a callback (OnServerInvoke, ProcessReceipt...), or nil.
@@ -382,8 +418,16 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 
 	-- Sets a value the engine owns (UserId, AbsoluteSize, Health...), firing its change events.
 	-- Given a class name, the value every instance of the class reads while the engine gave it none.
-	function self.set(_: any, instance: any, property: string, value: any)
-		if type(instance) == "string" then
+	-- Given a table of properties, sets them all before deferred work runs, as one engine step.
+	function self.set(_: any, instance: any, property: string | { [string]: any }, value: any)
+		if type(property) == "table" then
+			local real = realOf(instance, "set")
+			for name, each in property do
+				membrane.write(real, name, each, true)
+			end
+			finish()
+			return
+		elseif type(instance) == "string" then
 			assert(#reflection.lineage(instance) > 0, `stage:set: {instance} is not a Roblox class`)
 			local values = membrane.classValues[instance] or {}
 			membrane.classValues[instance] = values
@@ -488,6 +532,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			instances = membrane.instances(),
 			requires = modules.loaded(),
 			writes = membrane.counts.writes,
+			writesBy = table.clone(membrane.counts.writesBy),
 			made = table.clone(membrane.counts.made),
 		}
 		if mark then
@@ -496,10 +541,12 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 					(stats :: any)[key] = value - (mark :: any)[key]
 				end
 			end
-			local made: { [string]: number? } = stats.made
-			for class, count in mark.made do
-				local since = stats.made[class] - count
-				made[class] = if since == 0 then nil else since
+			for _, key in { "made", "writesBy" } do
+				local counts: { [string]: number? } = (stats :: any)[key]
+				for name, count in (mark :: any)[key] do
+					local since = (counts[name] :: number) - count
+					counts[name] = if since == 0 then nil else since
+				end
 			end
 		end
 		return stats

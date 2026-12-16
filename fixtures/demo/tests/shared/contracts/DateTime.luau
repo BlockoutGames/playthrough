@@ -30,4 +30,13 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(DateTime.fromUniversalTime(1970, 1, 2, 1, 1, 1).UnixTimestamp).toBe(90061)
 		expect(DateTime.fromUniversalTime().UnixTimestamp).toBe(0)
 	end)
+
+	test("DateTime: formats universal time with Roblox's tokens in en-us", function()
+		local moment = engine().DateTime.fromUniversalTime(2020, 1, 2, 15, 4, 5, 6)
+		expect(moment:FormatUniversalTime("LLLL", "en-us")).toBe("Thursday, January 2, 2020 3:04 PM")
+		expect(moment:FormatUniversalTime("Do MMM YY [at] HH:mm:ss.SSS a", "en-us")).toBe(
+			"2nd Jan 20 at 15:04:05.006 pm"
+		)
+		expect(moment:FormatUniversalTime("L LTS", "en-us")).toBe("01/02/2020 3:04:05 PM")
+	end)
 end

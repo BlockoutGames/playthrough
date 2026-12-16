@@ -59,6 +59,14 @@ return function(test: any, expect: any, engine: () -> Engine)
 		-- What JSON cannot hold (functions, Instances, datatypes) is written as null.
 		expect(http:JSONEncode({ f = print })).toBe('{"f":null}')
 		expect(http:JSONEncode({ e.game, Vector3.one })).toBe("[null,null]")
+		-- A table met twice is written twice; a table inside itself errors.
+		local shared = { 1 }
+		expect(http:JSONEncode({ shared, shared })).toBe("[[1],[1]]")
+		local cyclic = {}
+		cyclic.self = cyclic
+		expect(function()
+			http:JSONEncode(cyclic)
+		end).toThrow("cyclic")
 		expect(function()
 			http:JSONDecode("{")
 		end).toThrow("Can't parse JSON")

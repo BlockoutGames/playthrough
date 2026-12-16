@@ -30,10 +30,39 @@ return Playthrough.spec(function()
 			expect(stage:stats().requires).toBe(2)
 		end)
 
+		test("builds the game with the properties the project file gives its instances", function()
+			local stage = fixture()
+			local workspace = stage.game:GetService("Workspace")
+			expect(workspace.PhysicsSteppingMethod).toBe(stage.Enum.PhysicsSteppingMethod.Adaptive)
+			expect(workspace.Gravity).toBe(100)
+			expect(stage.game:GetService("Lighting").Ambient).toBe(Color3.new(0.5, 0.25, 1))
+		end)
+
 		test("gives each stage its own module cache", function()
 			local first, second = fixture(), fixture()
 			expect(first:require(LAMP)).never.toBe(second:require(LAMP))
 			expect(first:require(LAMP)).toBe(first:require(LAMP))
+		end)
+
+		test("a require inside a stage thread or a coroutine loads without yielding", function()
+			local stage = fixture()
+			local Globals = stage:require(GLOBALS)
+			local format
+			stage.task.spawn(function()
+				format = Globals.require("./Format")
+			end)
+			expect(format).toBe(stage:require("fixtures/backstage/src/shared/Format.luau"))
+			local thread = coroutine.create(function()
+				return Globals.require("../server/Clock")
+			end)
+			coroutine.resume(thread)
+			expect(coroutine.status(thread)).toBe("dead")
+			-- A stage thread that waits on Lune itself fails the stage call, never dies quietly.
+			expect(function()
+				stage.task.spawn(function()
+					Globals.require("@lune/fs").readFile("README.md")
+				end)
+			end).toThrow("waited on Lune's own scheduler")
 		end)
 
 		test("mocks a module for every require of it in that stage", function()
@@ -97,6 +126,67 @@ return Playthrough.spec(function()
 			expect(function()
 				stage:fire(lamp, "Triggered")
 			end).toThrow("Triggered is not an event of Part")
+		end)
+
+		test("an engine event's tables arrive as they are, a remote's and a bindable's as copies", function()
+			local stage = fixture()
+			local part = stage.Instance.new("Part")
+			local remote = stage.Instance.new("RemoteEvent")
+			local bindable = stage.Instance.new("BindableEvent")
+			local got = {}
+			part.Touched:Connect(function(value: any)
+				got.touched = value
+			end)
+			remote.OnServerEvent:Connect(function(_, value: any)
+				got.remote = value
+			end)
+			bindable.Event:Connect(function(value: any)
+				got.bindable = value
+			end)
+			expect(stage:listeners(part.Touched)).toBe(1)
+			expect(stage:listeners(part.Changed)).toBe(0)
+			expect(function()
+				return (part.Touched :: any):GetConnections()
+			end).toThrow("GetConnections is not a valid member of RBXScriptSignal")
+			expect(function()
+				stage:listeners(part)
+			end).toThrow("stage:listeners takes a signal of this stage, got Instance")
+			local sent = { 1 }
+			stage:fire(part, "Touched", sent)
+			stage:fire(remote, "OnServerEvent", stage:join(1), sent)
+			bindable:Fire(sent)
+			expect(got.touched).toBe(sent)
+			expect(got.remote).never.toBe(sent)
+			expect(got.remote).toEqual(sent)
+			expect(got.bindable).never.toBe(sent)
+		end)
+
+		test("stage:fire fires a signal the engine made, given the signal", function()
+			local stage = fixture()
+			local signal = stage.game:GetService("CollectionService"):GetInstanceAddedSignal("Lamp")
+			local part = stage.Instance.new("Part")
+			local got = {}
+			signal:Connect(function(...)
+				got = { ... }
+			end)
+			local options = {}
+			stage:fire(signal, part, options)
+			expect(got[1]).toBe(part)
+			expect(got[2]).toBe(options)
+		end)
+
+		test("stage:set with a table sets every property before deferred work runs", function()
+			local stage = fixture({ signals = "deferred" })
+			local frame = stage.Instance.new("Frame")
+			local seen = {}
+			frame.Changed:Connect(function()
+				table.insert(seen, { frame.AbsoluteSize, frame.AbsolutePosition })
+			end)
+			stage:set(frame, { AbsoluteSize = Vector2.new(10, 20), AbsolutePosition = Vector2.new(1, 2) })
+			expect(seen).toEqual({
+				{ Vector2.new(10, 20), Vector2.new(1, 2) },
+				{ Vector2.new(10, 20), Vector2.new(1, 2) },
+			})
 		end)
 
 		test("defers handlers to the next resumption point under Deferred", function()
@@ -373,6 +463,17 @@ return Playthrough.spec(function()
 			end).toThrow("task.wait(inf) on the spec's own thread waits past 600 seconds")
 		end)
 
+		test("os.clock moves with every read, and with the stage's clock", function()
+			local stage = fixture()
+			local clock = stage:require(GLOBALS).os.clock
+			local first = clock()
+			local second = clock()
+			expect(second > first).toBe(true)
+			expect(second - first).toBeCloseTo(0, 5)
+			stage:advance(1)
+			expect(clock()).toBe(first + 1)
+		end)
+
 		test("a thread cancelled or resumed early is not resumed again", function()
 			local stage = fixture()
 			local task = stage:require(GLOBALS).task
@@ -442,9 +543,43 @@ return Playthrough.spec(function()
 			stage:advance(3600)
 			expect(globals.os.date("!*t").hour).toBe((hour + 1) % 24)
 			expect(globals.DateTime.now().UnixTimestampMillis - start).toBe(3600000)
+			local moment = globals.DateTime.fromUniversalTime(2020, 1, 2, 15, 4, 5, 6)
+			expect(moment:FormatUniversalTime("LLLL", "en-us")).toBe("Thursday, January 2, 2020 3:04 PM")
+			expect(moment:FormatUniversalTime("Do MMM YY [at] HH:mm:ss.SSS a", "en-us")).toBe(
+				"2nd Jan 20 at 15:04:05.006 pm"
+			)
+			expect(moment:FormatUniversalTime("L l LT LTS LL LLL ll lll llll", "en")).toBe(
+				"01/02/2020 1/2/2020 3:04 PM 3:04:05 PM January 2, 2020 January 2, 2020 3:04 PM Jan 2, 2020 Jan 2, 2020 3:04 PM Thu, Jan 2, 2020 3:04 PM"
+			)
+			expect(moment:FormatUniversalTime("YYYY M Mo MMMM D DDD DDDo DDDD d dd ddd H hh h m s S SS A", "en-us")).toBe(
+				"2020 1 1st January 2 2 2nd 002 4 Th Thu 15 03 3 4 5 0 00 PM"
+			)
+			expect(globals.DateTime.fromUniversalTime(2021, 3, 11, 0):FormatUniversalTime("Do Do h A", "en-us")).toBe(
+				"11th 11th 12 AM"
+			)
+			expect(globals.DateTime.fromUniversalTime(2021, 3, 23):FormatUniversalTime("Do", "en-us")).toBe("23rd")
+			expect(globals.DateTime.fromUniversalTime(2021, 3, 25):FormatUniversalTime("Do", "en-us")).toBe("25th")
+			expect(moment:FormatLocalTime("YYYY", "en-us")).toBe(tostring(moment:ToLocalTime().Year))
 			expect(function()
-				globals.DateTime.now():FormatUniversalTime("LL", "en-us")
-			end).toThrow("DateTime:FormatUniversalTime has no stand-in in unit specs")
+				moment:FormatUniversalTime("LL", "fr-fr")
+			end).toThrow("DateTime: locale fr-fr has no stand-in in unit specs")
+		end)
+
+		test("a stage or cloud starts its clock at the moment `now` says", function()
+			local globals = fixture():require(GLOBALS)
+			local dated = fixture({ now = globals.DateTime.fromIsoDate("2026-02-03T04:05:06Z") })
+			local seen = dated:require(GLOBALS)
+			expect(seen.DateTime.now():ToIsoDate()).toBe("2026-02-03T04:05:06Z")
+			expect(seen.os.time()).toBe(1770091506)
+			expect(dated.game:GetService("Workspace"):GetServerTimeNow()).toBe(1770091506)
+			local cloud = Stage.cloud({ now = 86400 })
+			expect(fixture({ cloud = cloud }):require(GLOBALS).os.date("!*t", nil).day).toBe(2)
+			expect(function()
+				fixture({ cloud = cloud, now = 0 })
+			end).toThrow("now is the cloud's")
+			expect(function()
+				Stage.cloud({ now = "today" })
+			end).toThrow("now is a DateTime or a Unix time in seconds")
 		end)
 	end)
 
@@ -455,6 +590,11 @@ return Playthrough.spec(function()
 			expect(players.LocalPlayer).toBe(stage.player)
 			expect(stage.player.UserId).toBe(9)
 			expect(stage.player:FindFirstChildOfClass("PlayerScripts")).never.toBeNil()
+			local scripts = stage.Instance.new("StarterPlayerScripts")
+			stage.Instance.new("LocalScript", scripts).Name = "Camera"
+			scripts.Parent = stage.game:GetService("StarterPlayer")
+			local other = stage:join(10)
+			expect(other:FindFirstChildOfClass("PlayerScripts"):FindFirstChild("Camera")).never.toBeNil()
 			local hud = stage.Instance.new("ScreenGui")
 			hud.Name = "Hud"
 			hud.Parent = stage.game:GetService("StarterGui")
@@ -684,6 +824,7 @@ return Playthrough.spec(function()
 		stage:set(label, "Text", "set by the engine") -- not code's write
 		local since = stage:stats(mark)
 		expect(since.writes).toBe(4) -- three on the label, the corner's Parent
+		expect(since.writesBy).toEqual({ ["TextLabel.Text"] = 2, ["TextLabel.Parent"] = 1, ["UICorner.Parent"] = 1 })
 		expect(since.made).toEqual({ TextLabel = 2, UICorner = 1 })
 		expect(since.instances).toBe(1)
 		expect(since.connections).toBe(0)
@@ -722,6 +863,79 @@ return Playthrough.spec(function()
 			local G = stage:spy(GLOBALS)
 			expect(G.typeof(1)).toBe("number")
 			expect(G.typeof).toHaveBeenCalledWith(1)
+		end)
+
+		test("Random, UserSettings, FloatCurveKey, Path2D's control points and Timestamp are there", function()
+			local stage = fixture()
+			local g = stage:require(GLOBALS)
+			local random = g.Random.new(1)
+			expect(g.typeof(random)).toBe("Random")
+			expect(tostring(random)).toBe("Random")
+			expect(function()
+				random:Shuffle(5)
+			end).toThrow("table expected, got number")
+			expect(g.Random.new():NextNumber() < 1).toBe(true)
+
+			local gameSettings = g.UserSettings():GetService("UserGameSettings")
+			expect(g.UserSettings()).toBe(g.UserSettings())
+			expect(gameSettings.SavedQualityLevel).toBe(g.Enum.SavedQualitySetting.Automatic)
+			local changed = 0
+			gameSettings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(function()
+				changed += 1
+			end)
+			stage:set(gameSettings, "SavedQualityLevel", g.Enum.SavedQualitySetting.QualityLevel3)
+			expect(changed).toBe(1)
+			expect(function()
+				g.UserSettings():GetService("Nope")
+			end).toThrow("'Nope' is not a valid Service name")
+
+			local key = g.FloatCurveKey.new(1, 2, g.Enum.KeyInterpolationMode.Linear)
+			expect({ key.Time, key.Value, key.Interpolation }).toEqual({ 1, 2, g.Enum.KeyInterpolationMode.Linear })
+			expect(g.typeof(key)).toBe("FloatCurveKey")
+
+			local path = stage.Instance.new("Path2D")
+			local point = g.Path2DControlPoint.new(g.UDim2.fromScale(0.5, 0.5))
+			expect(g.typeof(point)).toBe("Path2DControlPoint")
+			expect(point.LeftTangent).toBe(g.UDim2.new())
+			expect(path:GetControlPoints()).toEqual({})
+			path:SetControlPoints({ point })
+			expect(path:GetControlPoints()).toEqual({ point })
+			expect(path:GetControlPoint(1)).toBe(point)
+			expect(function()
+				path:GetControlPoint(2)
+			end).toThrow("index 2 is out of range")
+
+			local options: any = stage.Instance.new("TeleportOptions")
+			expect(options.ReservedServerId).toBe("")
+			options.ReservedServerId = "holding"
+			options.ShouldReserveServer = true
+			options:SetTeleportData({ from = "lobby" })
+			expect(options.ReservedServerId).toBe("holding")
+			expect(options.ShouldReserveServer).toBe(true)
+			expect(options:GetTeleportData()).toEqual({ from = "lobby" })
+
+			local input = stage.Instance.new("InputObject")
+			expect({ input.KeyCode, input.UserInputType, input.Delta }).toEqual({
+				g.Enum.KeyCode.Unknown,
+				g.Enum.UserInputType.None,
+				Vector3.zero,
+			})
+			stage:set("InputObject", "KeyCode", g.Enum.KeyCode.E)
+			expect(stage.Instance.new("InputObject").KeyCode).toBe(g.Enum.KeyCode.E)
+			expect(function()
+				return (stage.Instance.new("Humanoid") :: any).FloorMaterial
+			end).toThrow("Humanoid.FloorMaterial has no value in unit specs")
+
+			local message = stage.Instance.new("TextChatMessage")
+			expect(message.Timestamp.UnixTimestamp).toBe(0)
+		end)
+
+		test("a datatype given a stage instance gets the instance behind it", function()
+			local stage = fixture()
+			local g = stage:require(GLOBALS)
+			local content = g.Content.fromObject(stage.Instance.new("Capture"))
+			expect(content.SourceType).toBe(g.Enum.ContentSourceType.Object)
+			expect(content.Object.ClassName).toBe("Capture")
 		end)
 
 		test("settings() is one GlobalSettings with its Network settings", function()

@@ -1,7 +1,8 @@
 --!strict
 -- HttpService in a stage. Keeps: JSONEncode and JSONDecode (through @lune/serde; a table with a
 -- first item is an array of its items up to the first nil, other keys dropped, and a value JSON
--- cannot hold, such as a function, an Instance or a Vector3, is null, as on Roblox) and
+-- cannot hold, such as a function, an Instance or a Vector3, is null, as on Roblox; a cyclic table
+-- errors) and
 -- GenerateGUID (random, braces by default). Does not claim requests (RequestAsync, GetAsync,
 -- PostAsync error until stubbed), UrlEncode or Roblox's exact number formatting.
 
@@ -14,23 +15,28 @@ local NULL = "<playthrough json null>"
 
 -- The value Roblox's encoder writes: a table with a first item is the array of its items up to
 -- the first nil (other keys dropped); functions, Instances (`isInstance`) and datatypes are null.
-local function encodable(value: any, isInstance: (any) -> boolean): any
+-- A table inside itself errors, as Roblox's does; `open` holds the tables being written.
+local function encodable(value: any, isInstance: (any) -> boolean, open: { [any]: boolean }): any
 	local kind = typeof(value)
 	if not JSON_TYPES[kind] or isInstance(value) then
 		return NULL
 	elseif kind ~= "table" then
 		return value
+	elseif open[value] then
+		error("Tables cannot be cyclic", 0)
 	end
+	open[value] = true
 	local out = {}
 	if value[1] ~= nil then
 		for index, item in ipairs(value) do
-			out[index] = encodable(item, isInstance)
+			out[index] = encodable(item, isInstance, open)
 		end
 	else
 		for key, item in value do
-			out[key] = encodable(item, isInstance)
+			out[key] = encodable(item, isInstance, open)
 		end
 	end
+	open[value] = nil
 	return out
 end
 
@@ -40,7 +46,7 @@ return function(engine: Engine.Engine)
 	end
 	engine.builtin("HttpService", {
 		JSONEncode = function(_, value: any): string
-			return (string.gsub(serde.encode("json", encodable(value, isInstance)), `"{NULL}"`, "null"))
+			return (string.gsub(serde.encode("json", encodable(value, isInstance, {})), `"{NULL}"`, "null"))
 		end,
 		JSONDecode = function(_, text: string): any
 			local ok, value = pcall(serde.decode, "json" :: "json", text)

@@ -1,9 +1,11 @@
 --!strict
 -- Players in a stage. Keeps: join (a Player with its UserId, Name, Backpack, PlayerGui with the
--- StarterGui's contents cloned in, and PlayerScripts on the client), PlayerAdded, leave
--- (PlayerRemoving while the player is still in Players, then out, its character destroyed),
--- spawn (a character Model with a Humanoid at full health, a HumanoidRootPart and a Head in
--- Workspace, CharacterAdded, the PlayerGui's ResetOnSpawn screens cloned again), LoadCharacter,
+-- StarterGui's contents cloned in, and PlayerScripts on the client with StarterPlayerScripts'
+-- contents cloned in), PlayerAdded, leave
+-- (PlayerRemoving, then out of Players at once, its character destroyed),
+-- spawn (a character Model with a Humanoid at full health, a HumanoidRootPart, a Head and
+-- StarterCharacterScripts' contents in Workspace, StarterPack's tools in the Backpack,
+-- CharacterAdded, the PlayerGui's ResetOnSpawn screens cloned again), LoadCharacter,
 -- GetPlayers, GetPlayerByUserId, GetPlayerFromCharacter, Kick (the player leaves; a stub spies on
 -- it) and LocalPlayer on the client (the first player to join). Does not claim avatars, appearance, teleports, chat, or any
 -- web lookup (GetUserIdFromNameAsync and the rest error until stubbed).
@@ -21,6 +23,8 @@ return function(engine: Engine.Engine): Players
 	local membrane = engine.membrane
 	local players = engine.service("Players")
 	local starterGui = engine.game:GetService("StarterGui")
+	local starterPlayer = engine.game:GetService("StarterPlayer")
+	local starterPack = engine.game:GetService("StarterPack")
 	local nextId = 1
 
 	local function new(class: string, name: string, parent: any): any
@@ -51,6 +55,13 @@ return function(engine: Engine.Engine): Players
 		end
 	end
 
+	-- Copies of `from`'s children (a Lune instance, or nil) into `into`.
+	local function cloneInto(from: any, into: any)
+		for _, item in if from then from:GetChildren() else {} do
+			item:Clone().Parent = into
+		end
+	end
+
 	local self: Players
 	self = {
 		join = function(userId: number?): any
@@ -63,7 +74,10 @@ return function(engine: Engine.Engine): Players
 			new("Backpack", "Backpack", real)
 			new("PlayerGui", "PlayerGui", real)
 			if engine.side == "client" then
-				new("PlayerScripts", "PlayerScripts", real)
+				cloneInto(
+					starterPlayer:FindFirstChild("StarterPlayerScripts"),
+					new("PlayerScripts", "PlayerScripts", real)
+				)
 			end
 			local player = membrane.wrap(real)
 			fillGui(player, false)
@@ -78,15 +92,14 @@ return function(engine: Engine.Engine): Players
 			if player.Parent ~= players then
 				return
 			end
+			-- Then out at once, as Roblox does: an immediate handler sees the player still in Players,
+			-- a deferred one (and work a handler defers) sees it gone.
 			membrane.fire(players, "PlayerRemoving", player)
-			-- Deferred behind PlayerRemoving's handlers, so they see the player still in Players.
-			engine.scheduler.defer(function()
-				local character = player.Character
-				if character then
-					membrane.destroy(character)
-				end
-				membrane.write(player, "Parent", nil, true)
-			end)
+			local character = player.Character
+			if character then
+				membrane.destroy(character)
+			end
+			membrane.write(player, "Parent", nil, true)
 		end,
 		spawn = function(player: any): any
 			local old = player.Character
@@ -103,6 +116,12 @@ return function(engine: Engine.Engine): Players
 			humanoid.MaxHealth = 100
 			humanoid.Health = 100
 			model.PrimaryPart = root
+			cloneInto(starterPlayer:FindFirstChild("StarterCharacterScripts"), model)
+			local backpack = (membrane.real(player) :: any):FindFirstChildOfClass("Backpack")
+			if backpack then
+				backpack:ClearAllChildren()
+				cloneInto(starterPack, backpack)
+			end
 			local character = membrane.wrap(model)
 			membrane.write(character, "Parent", engine.game:GetService("Workspace"), true)
 			membrane.write(player, "Character", character, true)

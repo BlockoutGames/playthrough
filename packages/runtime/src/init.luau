@@ -167,6 +167,7 @@ function Playthrough.backstage(options: {
 	cloud: any,
 	server: any,
 	frameRate: number?,
+	now: any,
 }?): any
 	return stages().backstage(options, Mock, Timers)
 end
@@ -174,7 +175,8 @@ end
 -- What several stages share as servers of one game do: the clock, DataStores, MessagingService
 -- and MemoryStoreService. Pass it as backstage({ cloud = cloud }). `frameRate`: its stages' frames
 -- a second, 60 by default; fewer make long simulations cheaper and coarsen timings to the frame.
-function Playthrough.cloud(options: { frameRate: number? }?): any
+-- `now`: the moment its clock starts at, a DateTime or a Unix time in seconds (the real time by default).
+function Playthrough.cloud(options: { frameRate: number?, now: any }?): any
 	return stages().cloud(options)
 end
 
