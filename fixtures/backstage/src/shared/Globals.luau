@@ -15,4 +15,9 @@ return {
 	TweenInfo = TweenInfo,
 	RaycastParams = RaycastParams,
 	OverlapParams = OverlapParams,
+	Random = Random,
+	UserSettings = UserSettings,
+	FloatCurveKey = FloatCurveKey,
+	Path2DControlPoint = Path2DControlPoint,
+	UDim2 = UDim2,
 }

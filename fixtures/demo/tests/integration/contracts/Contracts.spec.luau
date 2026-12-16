@@ -11,6 +11,7 @@ return Playthrough.spec(function()
 			Instance = Instance,
 			Enum = Enum,
 			DateTime = DateTime,
+			Random = Random,
 			dataStores = Playthrough.dataStores(),
 			advance = function(seconds: number)
 				task.wait(seconds)
@@ -24,6 +25,7 @@ return Playthrough.spec(function()
 			require("../../shared/contracts/Spatial"),
 			require("../../shared/contracts/Saves"),
 			require("../../shared/contracts/DateTime"),
+			require("../../shared/contracts/Random"),
 		} :: { any }
 	do
 		contract(Playthrough.test, Playthrough.expect, engine)

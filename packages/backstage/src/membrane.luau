@@ -191,7 +191,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		local ok, value = pcall(function()
 			return real[key]
 		end)
-		if not ok and string.find(tostring(value), "missing default value", 1, true) then
+		if not ok then -- no default, or a member Lune's reflection lacks (TextChatMessage.Timestamp)
 			for _, class in reflection.lineage(real.ClassName) do
 				local given = self.classValues[class]
 				if given and given[key] ~= nil then

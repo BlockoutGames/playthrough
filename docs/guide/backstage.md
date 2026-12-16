@@ -50,7 +50,12 @@ expect(player:GetAttribute("Coins")).toBe(90)
   Workspace's spatial queries take them (below). `settings()` (also `stage.settings`) is
   Studio's GlobalSettings, with its `Network` settings, and in a `plugin = true` stage its
   `Studio` settings: stub `StudioTheme`'s `GetColor` for `settings().Studio.Theme`, and
-  `stage:fire` its `ThemeChanged`.
+  `stage:fire` its `ThemeChanged`. `UserSettings():GetService("UserGameSettings")` has
+  `SavedQualityLevel` (Automatic until code or `stage:set` changes it). `Random` (`new(seed?)`,
+  `NextNumber`, `NextInteger`, `NextUnitVector`, `Shuffle`, `Clone`) gives one sequence per seed,
+  its own, not Roblox's numbers; `FloatCurveKey`, `Path2DControlPoint` (with Path2D's
+  `SetControlPoints`, `GetControlPoints`, `GetControlPoint`) and `DateTime` are there, and a
+  `TextChatMessage`'s `Timestamp` is the Unix epoch until `stage:set` gives it one.
 - **Time that moves only when you say.** `stage:advance(seconds)` runs 60 Hz frames, on a
   fixed grid of the clock however you slice `advance`:
   RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the

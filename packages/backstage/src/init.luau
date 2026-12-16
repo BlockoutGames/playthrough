@@ -121,6 +121,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			require("@self/builtins/MarketplaceService"),
 			require("@self/builtins/Plugin"),
 			require("@self/builtins/TextBox"),
+			require("@self/builtins/Settings"),
 		} :: { (Engine.Engine) -> any }
 	do
 		for name, value in install(engine) or {} do
@@ -228,6 +229,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			settings = function(): any
 				return wrappedSettings
 			end,
+			UserSettings = api.UserSettings,
 			debug = setmetatable({
 				profilebegin = noop,
 				profileend = noop,

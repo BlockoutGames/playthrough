@@ -1,0 +1,55 @@
+--!strict
+-- The player's settings and a few GUI members Lune's reflection lacks. Keeps: UserSettings(), one
+-- per stage, its GetService("UserGameSettings") with SavedQualityLevel (Automatic until code or
+-- stage:set changes it, which fires its change events); Path2D's SetControlPoints,
+-- GetControlPoints and GetControlPoint, kept per instance; a TextChatMessage's Timestamp, the
+-- Unix epoch until stage:set gives it one. Does not claim the other user settings' effects, or
+-- Path2D's curve math (GetPositionOnCurve and the rest error until stubbed).
+
+local roblox: any = require("@lune/roblox")
+local Engine = require("../engine")
+local datetime = require("../datetime")
+
+export type Settings = { UserSettings: () -> any }
+
+return function(engine: Engine.Engine): Settings
+	local membrane = engine.membrane
+	local userSettings = roblox.Instance.new("UserSettings")
+	local game = roblox.Instance.new("UserGameSettings")
+	game.SavedQualityLevel = roblox.Enum.SavedQualitySetting.Automatic
+	game.Parent = userSettings
+	engine.builtin("UserSettings", {
+		GetService = function(service: any, name: string): any
+			local found = service:FindFirstChildOfClass(name)
+			if found == nil then
+				error(`'{name}' is not a valid Service name`, 2)
+			end
+			return found
+		end,
+	})
+
+	local points: { [any]: { any } } = setmetatable({}, { __mode = "k" }) :: any
+	engine.builtin("Path2D", {
+		SetControlPoints = function(path: any, list: { any })
+			points[path] = table.clone(list)
+		end,
+		GetControlPoints = function(path: any): { any }
+			return table.clone(points[path] or {})
+		end,
+		GetControlPoint = function(path: any, index: number): any
+			local point = (points[path] or {})[index]
+			if point == nil then
+				error(`GetControlPoint: index {index} is out of range`, 2)
+			end
+			return point
+		end,
+	})
+	membrane.classValues.TextChatMessage = { Timestamp = datetime.new(engine.scheduler.unixTime).fromUnixTimestamp(0) }
+
+	local wrapped = membrane.wrap(userSettings)
+	return {
+		UserSettings = function(): any
+			return wrapped
+		end,
+	}
+end

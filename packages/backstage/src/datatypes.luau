@@ -1,8 +1,8 @@
 --!strict
 -- Roblox's datatypes for the modules unit specs load in Lune: Lune's own (@lune/roblox), so
 -- Vector3, Vector2, CFrame, Color3, UDim, UDim2, Enum, Instance.new and the rest behave and print
--- as Roblox's do (`typeof` already knows them), and TweenInfo, RaycastParams, OverlapParams and
--- DockWidgetPluginGuiInfo, which Lune lacks.
+-- as Roblox's do (`typeof` already knows them), and TweenInfo, RaycastParams, OverlapParams,
+-- DockWidgetPluginGuiInfo, Random, FloatCurveKey and Path2DControlPoint, which Lune lacks.
 -- Each EnumItem is one value, as on Roblox, so code can key a table by one (Lune makes a new
 -- EnumItem each time one is read). In a stage each is a stand-in whose EnumType is the stage's
 -- Enum, so `item.EnumType == Enum.SortDirection` holds there too; the stage's membrane and
@@ -160,6 +160,97 @@ local function madeDatatypes(item: (any) -> any): (any, any, any, any)
 	return TweenInfo, RaycastParams, OverlapParams, DockWidgetPluginGuiInfo
 end
 
+-- Roblox's Random, which Lune lacks: a generator of its own per object, so a seed gives one
+-- sequence and Clone carries on from where the original is. xorshift128: Roblox's own sequence
+-- per seed (PCG32) is not reproduced, only its API and ranges.
+local RANDOM = { __type = "Random" }
+RANDOM.__index = RANDOM
+
+local function nextWord(state: { number }): number
+	local t = bit32.bxor(state[1], bit32.lshift(state[1], 11))
+	state[1], state[2], state[3] = state[2], state[3], state[4]
+	state[4] = bit32.bxor(state[4], bit32.rshift(state[4], 19), t, bit32.rshift(t, 8))
+	return state[4]
+end
+
+-- A number in [0, 1), from 53 random bits.
+local function unit(self: any): number
+	return (bit32.rshift(nextWord(self.state), 5) * 67108864 + bit32.rshift(nextWord(self.state), 6)) / 2 ^ 53
+end
+
+function RANDOM.NextNumber(self: any, min: number?, max: number?): number
+	local low = min or 0
+	return low + unit(self) * ((max or 1) - low)
+end
+
+function RANDOM.NextInteger(self: any, min: number, max: number): number
+	min, max = math.floor(min), math.floor(max)
+	if max < min then
+		error("invalid argument #2 to 'NextInteger' (interval is empty)", 2)
+	end
+	return min + math.floor(unit(self) * (max - min + 1))
+end
+
+function RANDOM.NextUnitVector(self: any): any
+	local z, angle = unit(self) * 2 - 1, unit(self) * 2 * math.pi
+	local radius = math.sqrt(1 - z * z)
+	return roblox.Vector3.new(radius * math.cos(angle), radius * math.sin(angle), z)
+end
+
+function RANDOM.Shuffle(self: any, list: { any })
+	if type(list) ~= "table" then
+		error(`invalid argument #1 to 'Shuffle' (table expected, got {typeof(list)})`, 2)
+	end
+	for index = #list, 2, -1 do
+		local other = 1 + math.floor(unit(self) * index)
+		list[index], list[other] = list[other], list[index]
+	end
+end
+
+function RANDOM.Clone(self: any): any
+	return setmetatable({ state = table.clone(self.state) }, RANDOM)
+end
+
+RANDOM.__tostring = function(): string
+	return "Random"
+end
+
+local Random = table.freeze({
+	new = function(seed: number?): any
+		local whole = math.floor(seed or math.random(0, 2 ^ 31 - 2))
+		local low, high = whole % 2 ^ 32, (whole // 2 ^ 32) % 2 ^ 32
+		local state = { bit32.bxor(low, 0x9E3779B9), bit32.bxor(high, 0x243F6A88), 0xB7E15162, 0x6A09E667 }
+		for _ = 1, 16 do -- mixes the seed through every word
+			nextWord(state)
+		end
+		return setmetatable({ state = state }, RANDOM)
+	end,
+})
+
+-- Roblox's FloatCurveKey and Path2DControlPoint, which Lune lacks: their fields, frozen.
+local FLOAT_CURVE_KEY = table.freeze({ __type = "FloatCurveKey" })
+local FloatCurveKey = table.freeze({
+	new = function(time: number, value: number, interpolation: any): any
+		return table.freeze(setmetatable({
+			Time = time,
+			Value = value,
+			Interpolation = interpolation,
+			LeftTangent = nil,
+			RightTangent = nil,
+		}, FLOAT_CURVE_KEY))
+	end,
+})
+local CONTROL_POINT = table.freeze({ __type = "Path2DControlPoint" })
+local Path2DControlPoint = table.freeze({
+	new = function(position: any?, leftTangent: any?, rightTangent: any?): any
+		return table.freeze(setmetatable({
+			Position = position or roblox.UDim2.new(),
+			LeftTangent = leftTangent or roblox.UDim2.new(),
+			RightTangent = rightTangent or roblox.UDim2.new(),
+		}, CONTROL_POINT))
+	end,
+})
+
 -- The one EnumItem equal to `item`. In a copy of this module a unit run loaded (a spec's stage),
 -- the global Enum is the run's own, whose items are the ones specs name: this copy hands those out.
 local items: { [string]: any } = {}
@@ -199,6 +290,9 @@ function engine.typeof(value: any): string?
 			or named == "RaycastParams"
 			or named == "OverlapParams"
 			or named == "RaycastResult"
+			or named == "Random"
+			or named == "FloatCurveKey"
+			or named == "Path2DControlPoint"
 		then named
 		elseif dockInfos[value] then "DockWidgetPluginGuiInfo"
 		else enums[value]
@@ -321,6 +415,9 @@ for name, value in roblox do
 	end
 end
 engine.globals.CFrame = CFrame
+engine.globals.Random = Random
+engine.globals.FloatCurveKey = FloatCurveKey
+engine.globals.Path2DControlPoint = Path2DControlPoint
 engine.globals.TweenInfo, engine.globals.RaycastParams, engine.globals.OverlapParams, engine.globals.DockWidgetPluginGuiInfo = madeDatatypes(
 	function(item: any): any
 		return item

@@ -7,6 +7,7 @@
 local Mock = require("../../packages/runtime/src/Shared/Doubles/Mock")
 local Playthrough = require("../../packages/runtime/src")
 local Stage = require("../../packages/cli/src/unit/stage")
+local datatypes = require("../../packages/backstage/src/datatypes")
 local datetime = require("../../packages/backstage/src/datetime")
 
 return Playthrough.spec(function()
@@ -17,6 +18,7 @@ return Playthrough.spec(function()
 			Instance = stage.Instance,
 			Enum = stage.Enum,
 			DateTime = datetime.new(os.time), -- a stage's, on Lune's clock: the checks convert, never read now
+			Random = datatypes.stageGlobals.Random,
 			dataStores = stage:dataStores(),
 			advance = function(seconds: number)
 				stage:advance(seconds)
@@ -41,6 +43,7 @@ return Playthrough.spec(function()
 			require("../../fixtures/demo/tests/shared/contracts/Players"),
 			require("../../fixtures/demo/tests/shared/contracts/Saves"),
 			require("../../fixtures/demo/tests/shared/contracts/DateTime"),
+			require("../../fixtures/demo/tests/shared/contracts/Random"),
 		} :: { any }
 	do
 		contract(Playthrough.test, Playthrough.expect, engine)
