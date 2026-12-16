@@ -194,6 +194,11 @@ return Playthrough.spec(function()
 			expect(workspace:Raycast(Vector3.new(3, 10, 0), Vector3.new(0.5, -20, 0))).toBeNil()
 			expect(workspace:Raycast(Vector3.new(0, 10, 3), Vector3.new(0, 0, -1))).toBeNil()
 			expect(workspace:Raycast(Vector3.zero, Vector3.new(0, 0, 10))).toBeNil()
+			-- Inside its box (by its Size) but outside it: beside it along its axis, and past its end.
+			expect(workspace:Raycast(Vector3.new(-10, 0, 1.2), Vector3.new(20, 0, 0))).toBeNil()
+			cylinder.CFrame = CFrame.Angles(0, math.rad(45), 0)
+			expect(workspace:Raycast(Vector3.new(1.9, 10, -1.9), down)).toBeNil()
+			cylinder.CFrame = CFrame.identity
 			expect(workspace:Spherecast(Vector3.new(0, 10, 0), 0.5, down).Distance).toBeCloseTo(8.5, 3)
 			expect(workspace:Blockcast(CFrame.new(0, 10, 0), Vector3.new(1, 1, 1), down).Distance).toBeCloseTo(8.5, 3)
 			local probe = stage.Instance.new("Part")
