@@ -886,6 +886,18 @@ return Playthrough.spec(function()
 				{ from = "lobby" },
 			})
 
+			local input = stage.Instance.new("InputObject")
+			expect({ input.KeyCode, input.UserInputType, input.Delta }).toEqual({
+				g.Enum.KeyCode.Unknown,
+				g.Enum.UserInputType.None,
+				Vector3.zero,
+			})
+			stage:set("InputObject", "KeyCode", g.Enum.KeyCode.E)
+			expect(stage.Instance.new("InputObject").KeyCode).toBe(g.Enum.KeyCode.E)
+			expect(function()
+				return (stage.Instance.new("Humanoid") :: any).FloorMaterial
+			end).toThrow("Humanoid.FloorMaterial has no value in unit specs")
+
 			local message = stage.Instance.new("TextChatMessage")
 			expect(message.Timestamp.UnixTimestamp).toBe(0)
 		end)

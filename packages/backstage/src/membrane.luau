@@ -602,7 +602,10 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		local ok, value = read(real, key)
 		if ok then
 			return wrap(value)
-		elseif string.find(tostring(value), "missing default value", 1, true) then
+		elseif
+			string.find(tostring(value), "missing default value", 1, true)
+			or string.find(tostring(value), "malformed property info", 1, true)
+		then
 			error(`{class}.{key} has no value in unit specs until the engine sets one: stage:set it, or its class`, 3)
 		end
 		error(`{key} is not a valid member of {class} "{real:GetFullName()}"`, 3)

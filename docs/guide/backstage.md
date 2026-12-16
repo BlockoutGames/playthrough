@@ -57,7 +57,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `SetControlPoints`, `GetControlPoints`, `GetControlPoint`) and `DateTime` are there, and a
   `TextChatMessage`'s `Timestamp` is the Unix epoch until `stage:set` gives it one.
   `TeleportOptions` has `ReservedServerId`, `ServerInstanceId`, `ShouldReserveServer` and
-  `SetTeleportData`/`GetTeleportData` (nothing teleports: stub TeleportService's methods). A datatype
+  `SetTeleportData`/`GetTeleportData` (nothing teleports: stub TeleportService's methods). A new
+  `InputObject` reads Roblox's defaults (`KeyCode.Unknown`, `UserInputType.None`, a zero `Delta`). A datatype
   given a stage instance takes the instance behind it (`Content.fromObject(capture)`).
 - **Time that moves only when you say.** `stage:advance(seconds)` runs 60 Hz frames, on a
   fixed grid of the clock however you slice `advance`:

@@ -4,7 +4,9 @@
 -- stage:set changes it, which fires its change events); Path2D's SetControlPoints,
 -- GetControlPoints and GetControlPoint, kept per instance; a TextChatMessage's Timestamp, the
 -- Unix epoch until stage:set gives it one; TeleportOptions' ReservedServerId ("" until code sets
--- it) and SetTeleportData / GetTeleportData, kept per instance. Does not claim the other user settings' effects, or
+-- it) and SetTeleportData / GetTeleportData, kept per instance; an InputObject's KeyCode
+-- (Unknown), UserInputType and UserInputState (None), Position and Delta (zero) until written.
+-- Does not claim the other user settings' effects, or
 -- Path2D's curve math (GetPositionOnCurve and the rest error until stubbed).
 
 local roblox: any = require("@lune/roblox")
@@ -46,6 +48,13 @@ return function(engine: Engine.Engine): Settings
 		end,
 	})
 	membrane.classValues.TeleportOptions = { ReservedServerId = "" }
+	membrane.classValues.InputObject = {
+		KeyCode = roblox.Enum.KeyCode.Unknown,
+		UserInputType = roblox.Enum.UserInputType.None,
+		UserInputState = roblox.Enum.UserInputState.None,
+		Position = roblox.Vector3.zero,
+		Delta = roblox.Vector3.zero,
+	}
 	local teleportData: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
 	engine.builtin("TeleportOptions", {
 		SetTeleportData = function(options: any, data: any)
