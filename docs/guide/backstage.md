@@ -354,6 +354,19 @@ stage:set(layer, "AbsoluteSize", Vector2.new(800, 600))
 layer.Parent = stage.player.PlayerGui
 ```
 
+`stage:stub` and `stage:spy` take engine methods and files. A datatype's constructor
+(`RaycastParams.new`, `OverlapParams.new`, `TweenInfo.new`) is a global, so stub it with
+`Playthrough.stubGlobal` before the stage requires the module; a mock that calls the real
+constructor counts the calls and keeps the queries working:
+
+```luau
+local made = Playthrough.jest.fn(RaycastParams.new)
+Playthrough.stubGlobal("RaycastParams", { new = made })
+local Aim = Playthrough.backstage():require("src/shared/Aim.luau")
+Aim.down(Vector3.new(0, 10, 0))
+expect(made).toHaveBeenCalledTimes(1)
+```
+
 ## Held to the real engine
 
 Each promise above is a contract spec in
