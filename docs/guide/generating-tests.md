@@ -220,8 +220,10 @@ only for a line or branch the specs miss or a mutant they let through; a module 
 whole gets no new tests, only the measure, so the second run is the check.
 `--json` has them as `before`, `after`, `left` and `survivors`.
 
-The spec is run as written before it is saved, twice; a test that fails either time is left out,
-so what is written passes. While exploring, Lune's `fs`, `process`, `net` and `stdio` are mocks:
+The calls that become tests are run again in the order the spec runs them, so each expects what
+it does after the tests before it (a module that keeps state between calls). The spec is run as
+written before it is saved, twice; a test that fails either time is left out, so what is written
+passes. While exploring, Lune's `fs`, `process`, `net` and `stdio` are mocks:
 nothing the module does reaches the disk, other programs or the network.
 
 ### Modules that need the engine

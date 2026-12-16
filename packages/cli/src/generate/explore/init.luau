@@ -659,27 +659,6 @@ local function build(
 	-- The fewest calls that keep what the kept ones reach, and the mutants any call catches.
 	kept = minimise.select(context, source, valid, measured)
 
-	-- The calls again, os.time starting later: what changes reads the clock, and is checked by its type.
-	local shifted = table.clone(context)
-	shifted.shifted = true
-	local again = {}
-	for _, entry in kept do
-		table.insert(again, entry.candidate)
-	end
-	local rerun = sandbox.run(shifted, again)
-	for index, entry in kept do
-		local observation, other = entry.observation, rerun.observations[index]
-		if observation.ok and other.ok then
-			observation.values = sandbox.loosen(observation.values, other.values)
-			observation.changed = sandbox.loosen(observation.changed, other.changed)
-		end
-	end
-
-	local tests: { render.Test } = {}
-	local used: { [string]: { [string]: boolean } } = {} -- test name -> libraries it calls
-	local owners: { [string]: { [number]: number } } = {} -- test name -> what its call reached
-	local lines = string.split(source, "\n")
-	local firsts: { [string]: boolean } = {}
 	-- Each member's tests together, in the order the members were first kept.
 	local rank: { [string]: number } = {}
 	for index, each in kept do
@@ -693,8 +672,40 @@ local function build(
 		local ra, rb = rank[kept[a].candidate.member], rank[kept[b].candidate.member]
 		return ra < rb or (ra == rb and a < b)
 	end)
+	local sorted = {}
 	for _, index in order do
-		local each = kept[index]
+		table.insert(sorted, kept[index])
+	end
+
+	-- The calls again in the order the spec runs them, each seeing what the tests before it left in
+	-- the module, and once more with os.time starting later: what changes reads the clock, and is
+	-- checked by its type.
+	local again = {}
+	for _, entry in sorted do
+		table.insert(again, entry.candidate)
+	end
+	local inOrder = sandbox.run(context, again)
+	local shifted = table.clone(context)
+	shifted.shifted = true
+	local rerun = sandbox.run(shifted, again)
+	kept = {}
+	for index, entry in sorted do
+		local fresh, other = inOrder.observations[index], rerun.observations[index]
+		-- One that broke after the calls before it is written as it first ran: the spec's run drops it.
+		local observation = if fresh.setup or fresh.hung or fresh.crash then entry.observation else fresh
+		if observation.ok and other.ok then
+			observation.values = sandbox.loosen(observation.values, other.values)
+			observation.changed = sandbox.loosen(observation.changed, other.changed)
+		end
+		table.insert(kept, { candidate = entry.candidate, observation = observation })
+	end
+
+	local tests: { render.Test } = {}
+	local used: { [string]: { [string]: boolean } } = {} -- test name -> libraries it calls
+	local owners: { [string]: { [number]: number } } = {} -- test name -> what its call reached
+	local lines = string.split(source, "\n")
+	local firsts: { [string]: boolean } = {}
+	for _, each in kept do
 		local candidate, observation = each.candidate, each.observation
 		local kind: "main" | "edge" = if firsts[candidate.member] then "edge" else "main"
 		local made = render.test(candidate, observation, kind, fences, used :: any, function(name)
