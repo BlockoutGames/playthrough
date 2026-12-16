@@ -56,12 +56,24 @@ return function(engine: Engine.Engine): Voxels
 	-- The cells ever filled lie between these (in cells).
 	local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
 
+	-- What casts see: the cells as the last frame left them. Roblox's physics takes in a terrain edit
+	-- at its next step (Studio: a ray just after FillBlock still finds what was there), while
+	-- ReadVoxels sees it at once.
+	local seen: { [number]: Cell } = {}
+	local seenCount, dirty = 0, false
+	table.insert(engine.frames, function()
+		if dirty then
+			seen, seenCount, dirty = table.clone(cells), count, false
+		end
+	end)
+
 	local function get(x: number, y: number, z: number): Cell?
 		return cells[key(x, y, z)]
 	end
 
 	local function put(x: number, y: number, z: number, material: any, occupancy: number)
 		local at = key(x, y, z)
+		dirty = true
 		count -= if cells[at] then 1 else 0
 		cells[at] = nil
 		if material.Name ~= "Air" and occupancy > 0 then
@@ -208,9 +220,9 @@ return function(engine: Engine.Engine): Voxels
 			end
 			if span.X <= 0 or span.Y <= 0 or span.Z <= 0 then
 				return out
-			elseif span.X * span.Y * span.Z > count then
+			elseif span.X * span.Y * span.Z > seenCount then
 				-- Fewer cells hold terrain than the box reaches: look at those.
-				for _, cell in cells do
+				for _, cell in seen do
 					local at = Vector3.new(cell.x, cell.y, cell.z)
 					add(if at == at:Max(first):Min(last) then cell else nil)
 				end
@@ -219,7 +231,7 @@ return function(engine: Engine.Engine): Voxels
 			for x = first.X, last.X do
 				for y = first.Y, last.Y do
 					for z = first.Z, last.Z do
-						add(get(x, y, z))
+						add(seen[key(x, y, z)])
 					end
 				end
 			end
@@ -227,7 +239,8 @@ return function(engine: Engine.Engine): Voxels
 		end,
 		surface = function(point: any, normal: any, water: boolean, ignoreWater: boolean): boolean
 			local beyond = point + normal * 0.01
-			local cell = get(math.floor(beyond.X / CELL), math.floor(beyond.Y / CELL), math.floor(beyond.Z / CELL))
+			local cell =
+				seen[key(math.floor(beyond.X / CELL), math.floor(beyond.Y / CELL), math.floor(beyond.Z / CELL))]
 			return cell == nil
 				or (ignoreWater and isWater(cell.material))
 				or isWater(cell.material) ~= water
