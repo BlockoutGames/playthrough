@@ -1,13 +1,15 @@
 # Install Playthrough
 
 Playthrough is a program you run from a terminal: you type `playthrough test` and it runs your
-game's tests. Installing it takes about two minutes. Pick **one** of the two ways below.
+game's tests. It installs the same way as Rojo, Lune, Wally and the other Roblox tools: with
+**[Rokit](https://github.com/rojo-rbx/rokit)**, in about two minutes.
 
-| | **A. With Rokit** (recommended) | **B. Download the program** |
-| --- | --- | --- |
-| Best for | Projects, teams, CI | Trying it out, or if you don't use Rokit |
-| Everyone on the project gets the same version | Yes, automatically | No, each person installs it |
-| Updating | One command | Download again |
+```bash
+rokit add BlockoutGames/playthrough
+```
+
+Already use Rokit? That line is all you need: skip to [Set up your game](#set-up-your-game). New to
+it? Follow **A** below. Prefer not to use a tool manager? **B** downloads the program instead.
 
 ## Before you start
 
@@ -18,7 +20,7 @@ game's tests. Installing it takes about two minutes. Pick **one** of the two way
   <kbd>⌘</kbd> <kbd>Space</kbd> and type **Terminal**. Every command below is typed there,
   followed by <kbd>Enter</kbd>.
 
-## A. Install with Rokit (recommended)
+## A. Install with Rokit (the standard way)
 
 [Rokit](https://github.com/rojo-rbx/rokit) is the standard installer for Roblox command-line
 tools. It keeps track of which tools, and which versions, each project uses.
@@ -71,6 +73,29 @@ playthrough --version
 
 It prints `playthrough` and a version number. You're done: go to [Set up your game](#set-up-your-game).
 
+### Using Aftman or Foreman instead?
+
+Playthrough's releases work with every Roblox tool manager, as Rojo's do.
+
+<!-- x-release-please-start-version -->
+
+::: code-group
+
+```bash [Aftman]
+aftman add BlockoutGames/playthrough
+```
+
+```toml [Foreman (foreman.toml)]
+[tools]
+playthrough = { source = "BlockoutGames/playthrough", version = "0.2.1" }
+```
+
+:::
+
+<!-- x-release-please-end -->
+
+With Foreman, run `foreman install` after adding the line.
+
 ## B. Download the program
 
 ### 1. Download
@@ -80,10 +105,11 @@ under **Assets**, download the file for your computer:
 
 | Your computer | File to download |
 | --- | --- |
-| Windows | `playthrough-…-windows-x86_64.zip` |
+| Windows (almost every PC) | `playthrough-…-windows-x86_64.zip` |
+| Windows on ARM (Snapdragon laptops) | `playthrough-…-windows-aarch64.zip` |
 | Mac with Apple silicon (M1, M2, M3, M4…) | `playthrough-…-macos-aarch64.zip` |
 | Mac with an Intel processor | `playthrough-…-macos-x86_64.zip` |
-| Linux (unit tests only) | `playthrough-…-linux-x86_64.zip` |
+| Linux (unit tests only) | `playthrough-…-linux-x86_64.zip`, or `…-linux-aarch64.zip` on ARM |
 
 Not sure which Mac you have? Apple menu → **About This Mac**: "Chip: Apple M…" means Apple
 silicon, "Processor: Intel" means Intel.
@@ -96,7 +122,7 @@ Paste the commands for your system. They unzip the download from your Downloads 
 ::: code-group
 
 ```powershell [Windows (PowerShell)]
-$zip = Get-ChildItem "$HOME\Downloads\playthrough-*-windows-x86_64.zip" | Sort-Object LastWriteTime | Select-Object -Last 1
+$zip = Get-ChildItem "$HOME\Downloads\playthrough-*-windows-*.zip" | Sort-Object LastWriteTime | Select-Object -Last 1
 $dir = "$env:LOCALAPPDATA\Playthrough\bin"
 Expand-Archive $zip.FullName $dir -Force
 $path = [Environment]::GetEnvironmentVariable("Path", "User")
@@ -114,7 +140,7 @@ sudo xattr -d com.apple.quarantine /usr/local/bin/playthrough 2>/dev/null; true
 
 ```bash [Linux]
 cd ~/Downloads
-unzip -o "$(ls -t playthrough-*-linux-x86_64.zip | head -1)" -d playthrough-download
+unzip -o "$(ls -t playthrough-*-linux-*.zip | head -1)" -d playthrough-download
 mkdir -p ~/.local/bin
 mv playthrough-download/playthrough ~/.local/bin/playthrough
 chmod +x ~/.local/bin/playthrough
