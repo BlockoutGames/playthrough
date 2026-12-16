@@ -4,6 +4,13 @@ Every notable change to Playthrough. From 0.2.0 on, release-please writes each e
 commit titles (`type(scope): subject`); versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1](https://github.com/BlockoutGames/playthrough/compare/v0.4.0...v0.4.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **cli:** accept any spelling of the .playthrough ignore rule ([#59](https://github.com/BlockoutGames/playthrough/issues/59)) ([e5ae6c1](https://github.com/BlockoutGames/playthrough/commit/e5ae6c149e57adf52be8a9c720efe5ca378c8fe8))
+
 ## [0.4.0](https://github.com/BlockoutGames/playthrough/compare/v0.3.0...v0.4.0) (2026-12-16)
 
 
