@@ -182,7 +182,12 @@ the wrong type, a bad attribute name), the message is a string in Lune's words.
 
 A property the engine owns and Lune has no value for (`Humanoid.Health`, `AbsoluteSize`,
 `Player.UserId`) errors until the spec gives it one with `stage:set`; for instances the code makes
-itself, set the class: `stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))`. A stage has no physics
+itself, set the class: `stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))`. A
+property Roblox has and Lune's reflection database is too old to know (`TextChannelWindow`'s
+`ShowAvatars` on Lune 0.10.5) takes code's writes and reads them back, with its change events;
+read before any write, it errors until `stage:set` gives the instance or its class a value. A
+class Lune cannot make at all (`UIBlur`) errors at `Instance.new`, saying so: mock the module
+that makes it, or test it at the integration level. A stage has no physics
 simulation, rendering, replication, pathfinding, audio or web services: stub what your module calls, or test
 it at the integration level.
 
@@ -346,5 +351,7 @@ against `{ game, Instance, advance }`. Playthrough's own unit run holds a stage 
 ([`tests/backstage/contracts.spec.luau`](../../tests/backstage/contracts.spec.luau)); the demo's
 integration run holds Studio to the same checks, with Roblox's `game`, `Instance` and `task.wait`.
 
-The events, methods and callbacks each class has come from Roblox's API dump: `lune run api`
-regenerates `packages/backstage/src/api.luau` from the Studio build of the day.
+The events, methods, callbacks, read-only properties and the properties newer than Lune each
+class has come from Roblox's API dump: `lune run api` regenerates
+`packages/backstage/src/api.luau` from the Studio build of the day (`lune run api --
+version-...` from a given build).

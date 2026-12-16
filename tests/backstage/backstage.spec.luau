@@ -424,7 +424,7 @@ return Playthrough.spec(function()
 			local stage = fixture()
 			expect(function()
 				return stage.game.ServerRegion
-			end).toThrow("ServerRegion is not a valid member of DataModel")
+			end).toThrow("DataModel.ServerRegion has no value in unit specs until the engine sets one") -- read-only on Roblox
 			local heard = {}
 			stage.game:GetPropertyChangedSignal("ServerRegion"):Connect(function()
 				table.insert(heard, stage.game.ServerRegion)
@@ -432,6 +432,31 @@ return Playthrough.spec(function()
 			stage:set(stage.game, "ServerRegion", "us-east")
 			stage:set(stage.game, "ServerRegion", "eu-west")
 			expect(heard).toEqual({ "us-east", "eu-west" })
+		end)
+
+		test("a property newer than Lune's database takes writes, and a class Lune lacks says what to do", function()
+			local stage = fixture({ signals = "immediate" })
+			local window = stage.Instance.new("TextChannelWindow") -- Lune knows Target, not ShowAvatars
+			expect(function()
+				return window.ShowAvatars
+			end).toThrow(
+				"TextChannelWindow.ShowAvatars is newer than Lune's reflection database: it has no value in unit specs until code writes one"
+			)
+			local heard = 0
+			window:GetPropertyChangedSignal("ShowAvatars"):Connect(function()
+				heard += 1
+			end)
+			window.ShowAvatars = true
+			expect(window.ShowAvatars).toBe(true)
+			expect(heard).toBe(1)
+			stage:set("TextChannelWindow", "UseDefaultFont", true)
+			expect(stage.Instance.new("TextChannelWindow").UseDefaultFont).toBe(true)
+			expect(function()
+				(window :: any).Nope = 1
+			end).toThrow('Nope is not a valid member of TextChannelWindow "TextChannelWindow"')
+			expect(function()
+				stage.Instance.new("UIBlur") -- Roblox has it; Lune 0.10.5 cannot make one
+			end).toThrow("UIBlur is newer than Lune's reflection database, so a stage cannot make one: stage:mock")
 		end)
 
 		test("stage calls refuse what is not one of the stage's instances or callbacks", function()

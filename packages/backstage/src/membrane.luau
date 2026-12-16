@@ -232,8 +232,12 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		return ok, value
 	end
 
-	-- Whether a class value names `key` for `real`'s class: a member newer than Lune's database.
+	-- Whether `key` is a member newer than Lune's database: Roblox's API dump names it, or a class
+	-- value does for `real`'s class.
 	local function newer(real: any, key: string): boolean
+		if reflection.kind(real.ClassName, key) == "newer" then
+			return true
+		end
 		for _, class in reflection.lineage(real.ClassName) do
 			local given = self.classValues[class]
 			if given and given[key] ~= nil then
@@ -653,8 +657,14 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		local ok, value = read(real, key)
 		if ok then
 			return wrap(value)
+		elseif kind == "newer" then
+			error(
+				`{class}.{key} is newer than Lune's reflection database: it has no value in unit specs until code writes one, or stage:set gives it (or its class) one`,
+				3
+			)
 		elseif
-			string.find(tostring(value), "missing default value", 1, true)
+			kind == "readOnly"
+			or string.find(tostring(value), "missing default value", 1, true)
 			or string.find(tostring(value), "malformed property info", 1, true)
 		then
 			error(`{class}.{key} has no value in unit specs until the engine sets one: stage:set it, or its class`, 3)
