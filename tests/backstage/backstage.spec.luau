@@ -150,6 +150,20 @@ return Playthrough.spec(function()
 			expect(got.bindable).never.toBe(sent)
 		end)
 
+		test("stage:fire fires a signal the engine made, given the signal", function()
+			local stage = fixture()
+			local signal = stage.game:GetService("CollectionService"):GetInstanceAddedSignal("Lamp")
+			local part = stage.Instance.new("Part")
+			local got = {}
+			signal:Connect(function(...)
+				got = { ... }
+			end)
+			local options = {}
+			stage:fire(signal, part, options)
+			expect(got[1]).toBe(part)
+			expect(got[2]).toBe(options)
+		end)
+
 		test("stage:set with a table sets every property before deferred work runs", function()
 			local stage = fixture({ signals = "deferred" })
 			local frame = stage.Instance.new("Frame")

@@ -382,9 +382,18 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		return mock, builtin
 	end
 
-	-- Fires an engine event (Touched, Activated, OnServerEvent...) with `...`.
-	function self.fire(_: any, instance: any, event: string, ...: any)
-		membrane.fire(realOf(instance, "fire"), event, ...)
+	-- Fires an engine event (Touched, Activated, OnServerEvent...) with `...`; or, given a signal
+	-- the engine made (CollectionService:GetInstanceAddedSignal(tag)), that signal with the rest.
+	function self.fire(_: any, instance: any, ...: any)
+		if engine.hub.kind(instance) == "RBXScriptSignal" then
+			local values = table.pack(...)
+			for index = 1, values.n do
+				values[index] = if type(values[index]) == "table" then values[index] else membrane.wrap(values[index])
+			end
+			engine.hub.fire(instance, table.unpack(values, 1, values.n))
+		else
+			membrane.fire(realOf(instance, "fire"), ...)
+		end
 		finish()
 	end
 
