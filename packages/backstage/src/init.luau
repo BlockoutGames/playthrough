@@ -30,7 +30,8 @@ export type Modules = {
 	require: (path: string) -> any,
 	-- Every later require of `path` returns `value`; returns what puts the previous one back.
 	mock: (path: any, value: any) -> () -> (),
-	loaded: () -> number, -- modules loaded so far
+	-- Each module loaded so far, once: its file, or a ModuleScript made at run time by its full name.
+	loaded: () -> { string },
 }
 
 -- What the host gives every stage.
@@ -59,7 +60,7 @@ export type Stats = {
 	timers: number, -- delays and deferred threads pending
 	instances: number, -- in the game
 	detached: number, -- made by code, out of the game and not destroyed, while still held
-	requires: number, -- modules loaded
+	requires: { string }, -- the modules required, each once: its file (a module made at run time: its full name)
 	writes: number, -- properties code wrote
 	writesBy: { [string]: number }, -- those writes by "Class.Property"
 	made: { [string]: number }, -- instances code made (Instance.new, Clone), by class
@@ -553,6 +554,8 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 					(stats :: any)[key] = value - (mark :: any)[key]
 				end
 			end
+			-- each module once, in load order: those after the mark's are new since
+			stats.requires = table.move(stats.requires, #mark.requires + 1, #stats.requires, 1, {})
 			for _, key in { "made", "writesBy" } do
 				local counts: { [string]: number? } = (stats :: any)[key]
 				for name, count in (mark :: any)[key] do

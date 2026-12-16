@@ -34,7 +34,19 @@ return Playthrough.spec(function()
 			expect(function()
 				return (lamp :: any)[1]
 			end).toThrow('1 is not a valid member of Part "Workspace.Lamp"')
-			expect(stage:stats().requires).toBe(2)
+			-- each module required, once, by file, as it finished loading: the lamp's module first
+			local requires = { "fixtures/backstage/src/shared/Format.luau", LAMP }
+			expect(stage:stats().requires).toEqual(requires)
+			local mark = stage:stats()
+			stage:require(LAMP) -- loaded already
+			stage:require(GLOBALS)
+			expect(stage:stats(mark).requires).toEqual({ GLOBALS })
+			-- a ModuleScript made at run time, by its full name
+			local made = stage.Instance.new("ModuleScript", stage.game:GetService("ReplicatedStorage"))
+			made.Name = "Made"
+			made.Source = "return 1"
+			stage:require(GLOBALS).require(made)
+			expect(stage:stats(mark).requires).toEqual({ GLOBALS, "ReplicatedStorage.Made" })
 		end)
 
 		test("builds the game with the properties the project file gives its instances", function()
