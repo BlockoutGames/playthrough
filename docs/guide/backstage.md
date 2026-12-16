@@ -173,6 +173,11 @@ it at the integration level.
 - **An instance is not a list.** `instance[1]` errors (`1 is not a valid member of Part`), as on
   Roblox: read children with `GetChildren()` or `FindFirstChild`, never by index. Helpers that
   tell a list from an instance with `instance[1] ~= nil` or `#instance` need `stage.typeof` instead.
+- **A stub's mock keeps what it was called with.** Its `mock.calls` hold the instances it got, as
+  any mock's calls do (`toHaveBeenCalledWith(player)` reads them), so a player passed to a stub is
+  not freed while the mock lives. A soak that checks that players are freed calls the stub's
+  `mockClear()` first. (Held weakly, a call's arguments would vanish whenever the collector ran,
+  and `toHaveBeenCalledWith` would pass or fail from one run to the next.)
 
 ## The API
 
