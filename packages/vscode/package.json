@@ -2,7 +2,7 @@
 	"name": "playthrough",
 	"displayName": "Playthrough",
 	"description": "Run Luau unit, integration and end-to-end tests from the Testing view, with failures at their line and coverage in the editor.",
-	"version": "0.4.0",
+	"version": "0.4.1",
 	"preview": true,
 	"publisher": "blockoutgames",
 	"license": "MIT",
