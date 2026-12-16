@@ -875,6 +875,17 @@ return Playthrough.spec(function()
 				path:GetControlPoint(2)
 			end).toThrow("index 2 is out of range")
 
+			local options = stage.Instance.new("TeleportOptions")
+			expect(options.ReservedServerId).toBe("")
+			options.ReservedServerId = "holding"
+			options.ShouldReserveServer = true
+			options:SetTeleportData({ from = "lobby" })
+			expect({ options.ReservedServerId, options.ShouldReserveServer, options:GetTeleportData() }).toEqual({
+				"holding",
+				true,
+				{ from = "lobby" },
+			})
+
 			local message = stage.Instance.new("TextChatMessage")
 			expect(message.Timestamp.UnixTimestamp).toBe(0)
 		end)

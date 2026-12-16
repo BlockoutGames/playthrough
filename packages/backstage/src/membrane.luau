@@ -204,6 +204,17 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		return ok, value
 	end
 
+	-- Whether a class value names `key` for `real`'s class: a member newer than Lune's database.
+	local function newer(real: any, key: string): boolean
+		for _, class in reflection.lineage(real.ClassName) do
+			local given = self.classValues[class]
+			if given and given[key] ~= nil then
+				return true
+			end
+		end
+		return false
+	end
+
 	local function changed(real: any, key: string, value: any)
 		if real:IsA("ValueBase") then
 			if key == "Value" then
@@ -316,9 +327,9 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				if over then
 					over[key] = nil
 				end
-			elseif engine or (raw == nil and datatype == "Ref") then
+			elseif engine or (raw == nil and datatype == "Ref") or newer(real, key) then
 				-- An engine value Lune cannot hold (a property newer than its reflection database),
-				-- or a reference set back to nil.
+				-- a reference set back to nil, or a newer property a built-in gave a default.
 				if over == nil then
 					over = {}
 					owned[real] = over

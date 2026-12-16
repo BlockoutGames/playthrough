@@ -1,9 +1,10 @@
 --!strict
--- The player's settings and a few GUI members Lune's reflection lacks. Keeps: UserSettings(), one
+-- The player's settings and a few members Lune's reflection lacks. Keeps: UserSettings(), one
 -- per stage, its GetService("UserGameSettings") with SavedQualityLevel (Automatic until code or
 -- stage:set changes it, which fires its change events); Path2D's SetControlPoints,
 -- GetControlPoints and GetControlPoint, kept per instance; a TextChatMessage's Timestamp, the
--- Unix epoch until stage:set gives it one. Does not claim the other user settings' effects, or
+-- Unix epoch until stage:set gives it one; TeleportOptions' ReservedServerId ("" until code sets
+-- it) and SetTeleportData / GetTeleportData, kept per instance. Does not claim the other user settings' effects, or
 -- Path2D's curve math (GetPositionOnCurve and the rest error until stubbed).
 
 local roblox: any = require("@lune/roblox")
@@ -42,6 +43,16 @@ return function(engine: Engine.Engine): Settings
 				error(`GetControlPoint: index {index} is out of range`, 2)
 			end
 			return point
+		end,
+	})
+	membrane.classValues.TeleportOptions = { ReservedServerId = "" }
+	local teleportData: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+	engine.builtin("TeleportOptions", {
+		SetTeleportData = function(options: any, data: any)
+			teleportData[options] = data
+		end,
+		GetTeleportData = function(options: any): any
+			return teleportData[options]
 		end,
 	})
 	membrane.classValues.TextChatMessage = { Timestamp = datetime.new(engine.scheduler.unixTime).fromUnixTimestamp(0) }
