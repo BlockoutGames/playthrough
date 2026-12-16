@@ -193,6 +193,19 @@ return Playthrough.spec(function()
 		expect(modules.require(`{ROOT}/src/Other.luau`).name).toBe("replaced")
 	end)
 
+	test("a file that fails to compile fails the same way every time it is required", function()
+		local modules = loader.new({
+			runtime = "DevPackages/Playthrough",
+			replace = { [`{ROOT}/src/Other.luau`] = "return (" },
+		})
+		make()
+		for _ = 1, 2 do
+			expect(function()
+				modules.require(`{ROOT}/src/Other.luau`)
+			end).toThrow("Other.luau:1")
+		end
+	end)
+
 	test("hands a spec the replaced source to load itself, or the file's", function()
 		local globals = {}
 		loader.new({

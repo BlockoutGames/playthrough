@@ -366,7 +366,6 @@ function loader.new(options: Options): Loader
 		end
 		source = if options.replace and options.replace[file] then options.replace[file] else source
 		assert(not loading[file], `{file} requires itself through a cycle`)
-		loading[file] = true
 		-- "@" makes tracebacks show the path as it is, so a failure's line can be found.
 		local tree = options.tree
 		local noTree = `script and game need the project's sourcemap: {options.treeProblem or "none was made"}`
@@ -401,6 +400,9 @@ function loader.new(options: Options): Loader
 			environment[name] = value
 		end
 		local chunk = luau.load(source, { debugName = `@{file}`, environment = environment })
+		-- Set only around the run: a file that failed to compile is not left loading, so a later
+		-- require of it fails as it did, not as a cycle.
+		loading[file] = true
 		local ok, value = pcall(chunk)
 		loading[file] = nil
 		if not ok then
