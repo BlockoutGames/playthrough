@@ -66,7 +66,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   fixed grid of the clock however you slice `advance`:
   RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the
   `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
-  `time` and `DateTime.now` read the stage's clock; `os.clock` also moves a tenth of a
+  `time` and `DateTime.now` read the stage's clock (and `DateTime`'s `FormatUniversalTime` and
+  `FormatLocalTime` take Roblox's tokens, in English: `"en-us"` or `"en"`); `os.clock` also moves a tenth of a
   microsecond with every read, as Roblox's CPU clock does between two reads (Fusion recomputes
   only what changed after its last read). A wait on the spec's own thread
   (`task.wait`, a signal's `Wait`, `WaitForChild`, `InvokeServer`) moves the clock until it is

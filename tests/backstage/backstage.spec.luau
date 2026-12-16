@@ -543,9 +543,26 @@ return Playthrough.spec(function()
 			stage:advance(3600)
 			expect(globals.os.date("!*t").hour).toBe((hour + 1) % 24)
 			expect(globals.DateTime.now().UnixTimestampMillis - start).toBe(3600000)
+			local moment = globals.DateTime.fromUniversalTime(2020, 1, 2, 15, 4, 5, 6)
+			expect(moment:FormatUniversalTime("LLLL", "en-us")).toBe("Thursday, January 2, 2020 3:04 PM")
+			expect(moment:FormatUniversalTime("Do MMM YY [at] HH:mm:ss.SSS a", "en-us")).toBe(
+				"2nd Jan 20 at 15:04:05.006 pm"
+			)
+			expect(moment:FormatUniversalTime("L l LT LTS LL LLL ll lll llll", "en")).toBe(
+				"01/02/2020 1/2/2020 3:04 PM 3:04:05 PM January 2, 2020 January 2, 2020 3:04 PM Jan 2, 2020 Jan 2, 2020 3:04 PM Thu, Jan 2, 2020 3:04 PM"
+			)
+			expect(moment:FormatUniversalTime("YYYY M Mo MMMM D DDD DDDo DDDD d dd ddd H hh h m s S SS A", "en-us")).toBe(
+				"2020 1 1st January 2 2 2nd 002 4 Th Thu 15 03 3 4 5 0 00 PM"
+			)
+			expect(globals.DateTime.fromUniversalTime(2021, 3, 11, 0):FormatUniversalTime("Do Do h A", "en-us")).toBe(
+				"11th 11th 12 AM"
+			)
+			expect(globals.DateTime.fromUniversalTime(2021, 3, 23):FormatUniversalTime("Do", "en-us")).toBe("23rd")
+			expect(globals.DateTime.fromUniversalTime(2021, 3, 25):FormatUniversalTime("Do", "en-us")).toBe("25th")
+			expect(moment:FormatLocalTime("YYYY", "en-us")).toBe(tostring(moment:ToLocalTime().Year))
 			expect(function()
-				globals.DateTime.now():FormatUniversalTime("LL", "en-us")
-			end).toThrow("DateTime:FormatUniversalTime has no stand-in in unit specs")
+				moment:FormatUniversalTime("LL", "fr-fr")
+			end).toThrow("DateTime: locale fr-fr has no stand-in in unit specs")
 		end)
 
 		test("a stage or cloud starts its clock at the moment `now` says", function()
