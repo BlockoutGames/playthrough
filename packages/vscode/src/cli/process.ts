@@ -87,6 +87,8 @@ export function start(
 		env: { ...options.env, PLAYTHROUGH_STOP_ON_EOF: "1" },
 		shell: false,
 		windowsHide: true,
+		// Its own process group on macOS and Linux, so a stuck run can be ended with all it started.
+		detached: process.platform !== "win32",
 	});
 	let stdout = "";
 	let stderr = "";
@@ -105,10 +107,26 @@ export function start(
 	const kill = () => {
 		if (child.pid === undefined || child.exitCode !== null) return;
 		child.stdin.end();
-		// Only if it is stuck: it alone, as its Studio sessions quit when their work ends.
-		setTimeout(() => child.exitCode === null && child.signalCode === null && child.kill(), STOP_GRACE_MS).unref();
+		// Only if it is stuck: it and everything it started, so no hidden Studio is left behind.
+		setTimeout(() => child.exitCode === null && child.signalCode === null && killTree(child), STOP_GRACE_MS).unref();
 	};
 	return { done, kill };
+}
+
+/** Ends a process and every process it started. */
+function killTree(child: childProcess.ChildProcess) {
+	const pid = child.pid;
+	if (pid === undefined) return;
+	if (process.platform === "win32") {
+		const taskkill = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+		childProcess.execFile(taskkill, ["/pid", String(pid), "/t", "/f"], { windowsHide: true }, (error) => error && child.kill());
+		return;
+	}
+	try {
+		process.kill(-pid, "SIGKILL");
+	} catch {
+		child.kill("SIGKILL");
+	}
 }
 
 /** Runs `<command> <subcommand>` to its end: its stdout, or an error with its stderr. */
