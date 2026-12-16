@@ -6,20 +6,23 @@ and end-to-end. It takes about ten minutes, most of it Studio starting. You inst
 ## What you need
 
 - **Roblox Studio**, installed and signed in, on Windows or macOS. Playthrough starts it for you.
-- **[Rokit](https://github.com/rojo-rbx/rokit)**, which installs command-line tools per project.
 - A folder for the project: your **[Rojo](https://rojo.space)** or **[Argon](https://argon.wiki)**
   project (a `default.project.json` that builds your game; for Argon, set `builder = "argon"`),
   or an empty folder.
 
 ## 1. Install
 
+If you use [Rokit](https://github.com/rojo-rbx/rokit):
+
 ```bash
 rokit add BlockoutGames/playthrough  # the playthrough command
 rokit add rojo-rbx/rojo              # if the project does not have Rojo yet
 ```
 
-That is all. The `playthrough` command carries its own copy of the runtime, the library your
-specs require.
+New to Rokit, or would rather download the program? **[Install](installation.md)** walks through
+both ways, step by step. `playthrough --version` prints a version once it is installed.
+
+The `playthrough` command carries its own copy of the runtime, the library your specs require.
 
 ## 2. Set up the project
 
