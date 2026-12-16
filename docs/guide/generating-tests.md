@@ -131,7 +131,8 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   a test fails when a comparison moves (`>=` to `>`).
 - **Arguments it learns.** An argument with no type, or one it could only build as `{}`, is first
   passed as a recording value that notes what the code does with it: the fields it reads, whether
-  it adds to them (a number), joins them to text (a string), calls them or loops over them. The
+  it adds to them (a number), joins them to text (a string), calls them or loops over them (20
+  fields at most, so a loop that reads one per step learns a few). The
   next call passes a value of that shape: `total(order)` that reads `order.price * order.count`
   gets `{ count = 1, price = 1 }`. The call it builds is changed as a kept one is, so a field it
   learned is tried equal to each other argument, and a field it could not type (built as `true`)
@@ -175,7 +176,8 @@ written as `string.rep(...)`.
 What is not written:
 
 - A call that crashed with a Luau error (`attempt to index nil`, `invalid argument`, ...) or
-  never finished (a loop that ran too long, or a wait past 2 seconds) is a **finding**: maybe a
+  never finished (a loop that ran too long, even one that caught the error that stopped it, or a
+  wait past 2 seconds) is a **finding**: maybe a
   bug, maybe an argument the generator could not build. `generate` lists them; `--json` has them
   in `findings`.
 - A call whose result holds this machine's folders (it would pass only here), and a test that

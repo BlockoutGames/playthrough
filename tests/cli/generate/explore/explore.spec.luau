@@ -130,6 +130,16 @@ return Playthrough.spec(function()
 			end
 		end)
 
+		test("cuts off a call that never ends, even one that catches the stop or reads a field per step", function()
+			local started = os.clock()
+			local hang = plan(`{FIXTURES}/Hang.luau`, { specFile = "build/explore/Hang.spec.luau" })
+			expect(os.clock() - started).toBeLessThan(60)
+			expect(hang.findings).toContain("Hang.swallow() never finished: playthrough: stopped, a loop ran too long")
+			for _, each in hang.tests do
+				expect(#each.code).toBeLessThan(2000) -- a learned `skip` holds a few steps, not millions
+			end
+		end)
+
 		test(
 			"a value that names this machine's folders is left out; one that changes is checked by its type",
 			function()
