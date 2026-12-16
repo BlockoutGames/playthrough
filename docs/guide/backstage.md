@@ -120,8 +120,8 @@ it at the integration level.
 
 | Call | Does |
 | ---- | ---- |
-| `Playthrough.backstage(options?)` | A new stage. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`; `cloud`: a `Playthrough.cloud()` to share; `server`: the server stage a client stage joins; `plugin = true`: code gets Studio's `plugin` global (below); `frameRate`: its own cloud's frames a second (below). |
-| `Playthrough.cloud(options?)` | What several stages share: one clock (advancing any stage runs every stage's frames), DataStores, MessagingService, MemoryStoreService. `frameRate`: its stages' frames a second, 60 by default (below). |
+| `Playthrough.backstage(options?)` | A new stage. `side`: `"server"` (default) or `"client"`; `userId`: the client's player; `signals`: `"immediate"` or `"deferred"`; `cloud`: a `Playthrough.cloud()` to share; `server`: the server stage a client stage joins; `plugin = true`: code gets Studio's `plugin` global (below); `frameRate`: its own cloud's frames a second (below); `now`: the moment its own cloud's clock starts at (below). |
+| `Playthrough.cloud(options?)` | What several stages share: one clock (advancing any stage runs every stage's frames), DataStores, MessagingService, MemoryStoreService. `frameRate`: its stages' frames a second, 60 by default (below). `now`: the moment its clock starts at, a `DateTime` or a Unix time in seconds; the real time by default. |
 | `stage.game`, `stage.Instance` | The stage's `game` and `Instance.new`. |
 | `stage.player` | The client's own player (client side only). |
 | `stage:require(path)` | A project file run in this stage, with `script` and `game` from its tree; instrumented with `--coverage`. It sees the globals the spec stubbed with `Playthrough.stubGlobal` before it loaded, over the stage's own. |
@@ -158,6 +158,17 @@ Shop.render(items)
 local since = stage:stats(mark)
 expect(since.writes).toBe(3)
 expect(since.made).toEqual({}) -- pooled: no new instances
+```
+
+### A chosen date: `now`
+
+A stage's clock starts at the real time. For code that depends on the date (a weekly reset, an
+event calendar), start it at a moment of your choosing: `os.time`, `os.date`, `tick`,
+`DateTime.now` and `workspace:GetServerTimeNow()` all read from there, and move with `advance`.
+
+```luau
+local stage = Playthrough.backstage({ now = 1798761540 }) -- 2026-12-31T23:59:00Z
+-- a DateTime works too (one from a stage's code), and Playthrough.cloud({ now = ... }) for several stages
 ```
 
 ### Long simulations: `frameRate`

@@ -50,6 +50,7 @@ export type Options = {
 	server: any, -- a server stage, for a client stage whose remotes reach it
 	plugin: boolean?, -- give code the `plugin` global, as Studio gives a plugin's scripts
 	frameRate: number?, -- the frames a second of the stage's own cloud: 60 by default
+	now: any, -- the moment the stage's own cloud's clock starts at: a DateTime or a Unix time
 }
 
 export type Stats = {
@@ -62,8 +63,16 @@ export type Stats = {
 	made: { [string]: number }, -- instances code made (Instance.new, Clone), by class
 }
 
-local OPTIONS =
-	{ side = true, userId = true, signals = true, cloud = true, server = true, plugin = true, frameRate = true }
+local OPTIONS = {
+	side = true,
+	userId = true,
+	signals = true,
+	cloud = true,
+	server = true,
+	plugin = true,
+	frameRate = true,
+	now = true,
+}
 -- The key a stage keeps its engine and Players under, for a client stage joining a server one.
 -- On the stage itself, not in a weak table here: a stub that refers to its stage would make such
 -- a table's value refer to its key, and weak keys alone would then keep every stage for the run.
@@ -96,7 +105,13 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		options.frameRate == nil or (host == nil and options.cloud == nil),
 		"backstage(): frameRate is the cloud's: give it to Playthrough.cloud({ frameRate = ... })"
 	)
-	local cloud = if host then host.engine.cloud else options.cloud or Cloud.new(context.DataStores, options.frameRate)
+	assert(
+		options.now == nil or (host == nil and options.cloud == nil),
+		"backstage(): now is the cloud's: give it to Playthrough.cloud({ now = ... })"
+	)
+	local cloud = if host
+		then host.engine.cloud
+		else options.cloud or Cloud.new(context.DataStores, options.frameRate, options.now)
 	local behavior = if options.signals == "immediate"
 		then "Immediate"
 		elseif options.signals == "deferred" then "Deferred"

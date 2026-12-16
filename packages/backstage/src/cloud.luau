@@ -27,12 +27,16 @@ local clouds: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 -- `DataStores` is the host's DataStores module (Playthrough's runtime has one): its
 -- `new(nil, now)` makes the stores, on the cloud's clock in milliseconds. `frameRate`: the
--- stages' frames a second (scheduler.luau), 60 by default.
-function cloud.new(DataStores: any, frameRate: number?): Cloud
+-- stages' frames a second (scheduler.luau), 60 by default. `now`: the moment its clock starts
+-- at, a DateTime or a Unix time in seconds; the real time by default.
+function cloud.new(DataStores: any, frameRate: number?, now: any): Cloud
+	local millis = if type(now) == "table" then now.UnixTimestampMillis else nil
+	local start = if type(now) == "number" then now elseif type(millis) == "number" then millis / 1000 else nil
+	assert(now == nil or start ~= nil, "now is a DateTime or a Unix time in seconds")
 	local made: Cloud
 	local scheduler = Scheduler.new(function(dt: number)
 		cloud.frame(made, dt)
-	end, frameRate)
+	end, frameRate, start)
 	made = {
 		scheduler = scheduler,
 		dataStores = DataStores.new(nil, function(): number

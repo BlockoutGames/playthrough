@@ -54,17 +54,18 @@ export type Scheduler = {
 	as: (owner: Owner) -> Scheduler,
 }
 
+-- `start`: the Unix time the clock starts at (now by default).
 -- `frameRate` (60 by default): frames a second. Fewer make long simulations cheaper, as a server
 -- running at that rate would: every wait still lasts at least a frame and resumes at the first
 -- frame due, so timings coarsen to the frame.
-function scheduler.new(frame: (dt: number) -> (), frameRate: number?): Scheduler
+function scheduler.new(frame: (dt: number) -> (), frameRate: number?, start: number?): Scheduler
 	assert(
 		frameRate == nil or (type(frameRate) == "number" and frameRate > 0 and frameRate < math.huge),
 		"frameRate is frames a second, more than 0"
 	)
 	local FRAME = 1 / (frameRate or 60)
 	local now = 0
-	local epoch = os.time()
+	local epoch = start or os.time()
 	local timers: { Timer } = {}
 	local deferred: { { thread: thread, args: { n: number, [number]: any } } } = {}
 	local owned: { [thread]: boolean } = setmetatable({}, { __mode = "k" }) :: any
