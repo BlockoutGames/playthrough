@@ -698,6 +698,10 @@ return Playthrough.spec(function()
 			)
 			expect(out).toContain("tests/unit/Example.spec.luau already exists; left as it is")
 			expect(fs.readFile(".gitignore")).toBe("node_modules\n/.playthrough/\n")
+			-- The rule written another way is not added twice.
+			fs.writeFile(".gitignore", "node_modules\r\n.playthrough/\r\n")
+			playthrough("initialize")
+			expect(fs.readFile(".gitignore")).toBe("node_modules\r\n.playthrough/\r\n")
 			-- A runtime the project installed itself is its own; specs found by a glob get the
 			-- example in the level's default folder.
 			fs.writeFile("playthrough.toml", 'runtime = "Packages/Playthrough"\n[unit]\nspecs = "**/*.unit.luau"\n')
