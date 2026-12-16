@@ -103,6 +103,11 @@ function scheduler.new(frame: (dt: number) -> (), frameRate: number?): Scheduler
 		inside = thread
 		local ok, problem = coroutine.resume(thread, ...)
 		inside = outer
+		if ok and coroutine.status(thread) == "suspended" and debug.info(thread, 1, "s") == "__mlua_async_poll" then
+			-- A Lune call that waits (fs, net, process): Lune would resume it outside the stage.
+			ok, problem =
+				false, "it waited on Lune's own scheduler (an @lune/ call that yields), which a stage cannot resume"
+		end
 		if not ok then
 			table.insert(errors, debug.traceback(thread, tostring(problem)))
 			local owner = owners[thread]

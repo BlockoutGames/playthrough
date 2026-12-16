@@ -49,6 +49,12 @@ return Playthrough.spec(function()
 			end)
 			coroutine.resume(thread)
 			expect(coroutine.status(thread)).toBe("dead")
+			-- A stage thread that waits on Lune itself fails the stage call, never dies quietly.
+			expect(function()
+				stage.task.spawn(function()
+					Globals.require("@lune/fs").readFile("README.md")
+				end)
+			end).toThrow("waited on Lune's own scheduler")
 		end)
 
 		test("mocks a module for every require of it in that stage", function()
