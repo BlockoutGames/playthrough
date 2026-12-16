@@ -80,17 +80,20 @@ jobs:
           & "$bin\rokit.exe" authenticate github --token "$env:GITHUB_TOKEN" --skip-verify
           & "$bin\rokit.exe" install --no-trust-check
           & "$bin\lune.exe" setup
-      - name: Build and stamp the Windows executable
+      - name: Build and stamp the Windows executables
         shell: pwsh
         run: |
-          lune run bundle -- --target windows-x86_64
-          ./.github/scripts/windows-exe.ps1 -Exe build/playthrough-windows-x86_64.exe -Version $env:VERSION -Icons docs/assets/icon-64.png,docs/assets/icon-128.png
+          lune run bundle -- --target windows-x86_64 --target windows-aarch64
+          foreach ($target in "windows-x86_64", "windows-aarch64") {
+            ./.github/scripts/windows-exe.ps1 -Exe "build/playthrough-$target.exe" -Version $env:VERSION -Icons docs/assets/icon-64.png,docs/assets/icon-128.png
+          }
+          # The x86-64 one runs here; the ARM one has the same stamp and script.
           $found = & build/playthrough-windows-x86_64.exe --version
           if ($found -ne "playthrough $env:VERSION") { throw "the stamped executable says '$found', not 'playthrough $env:VERSION'" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-exe
-          path: build/playthrough-windows-x86_64.exe
+          path: build/playthrough-windows-*.exe
 
   release:
     needs: [release-please, windows-exe]
@@ -142,9 +145,11 @@ jobs:
         run: >
           lune run bundle --
           --target windows-x86_64
+          --target windows-aarch64
           --target macos-x86_64
           --target macos-aarch64
           --target linux-x86_64
+          --target linux-aarch64
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -153,13 +158,14 @@ jobs:
 
       - name: Package for Rokit
         run: |
-          # The stamped Windows executable in place of the one built here.
-          cp windows-exe/playthrough-windows-x86_64.exe build/playthrough-windows-x86_64.exe
+          # The stamped Windows executables in place of the ones built here.
+          cp windows-exe/playthrough-windows-*.exe build/
           mkdir -p dist
-          for target in windows-x86_64 macos-x86_64 macos-aarch64 linux-x86_64; do
+          # The six platforms Rojo, Lune and StyLua ship, named so Rokit, Aftman and Foreman pick the right one.
+          for target in windows-x86_64 windows-aarch64 macos-x86_64 macos-aarch64 linux-x86_64 linux-aarch64; do
             folder="dist/$target"
             mkdir -p "$folder"
-            if [ "$target" = "windows-x86_64" ]; then
+            if [ "${target%%-*}" = "windows" ]; then
               cp "build/playthrough-$target.exe" "$folder/playthrough.exe"
             else
               cp "build/playthrough-$target" "$folder/playthrough"
