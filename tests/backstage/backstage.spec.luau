@@ -27,6 +27,13 @@ return Playthrough.spec(function()
 			expect(Lamp.kind(lamp)).toBe("Instance")
 			expect({ lamp = lamp }).toEqual({ lamp = expect.any("Instance") })
 			expect(lamp.Touched).never.toEqual(expect.any("Instance")) -- a signal, not an Instance
+			-- in the spec's Lune an instance is a table: the stage's typeof answers as its code does
+			expect(typeof(lamp)).toBe("table")
+			expect(stage.typeof(lamp)).toBe("Instance")
+			expect(stage.typeof(lamp.Touched)).toBe("RBXScriptSignal")
+			expect(function()
+				return (lamp :: any)[1]
+			end).toThrow('1 is not a valid member of Part "Workspace.Lamp"')
 			expect(stage:stats().requires).toBe(2)
 		end)
 

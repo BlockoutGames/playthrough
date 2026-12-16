@@ -279,6 +279,8 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 	self.plugin = plugin
 	self.settings = wrappedSettings
 	self.Enum = datatypes.stageGlobals.Enum
+	-- typeof as the stage's code sees it: in the spec's Lune a stage instance is a table.
+	self.typeof = stageTypeof
 	-- The stage's task library, for a spec to run code as the engine would: a service's loop in a
 	-- thread of its own (`stage.task.spawn(Service.start)`). spawn and wait end as a stage call
 	-- does (deferred work runs, a stage thread's error is raised); defer and delay only queue.

@@ -163,6 +163,17 @@ itself, set the class: `stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 
 simulation, rendering, replication, pathfinding, sound or web services: stub what your module calls, or test
 it at the integration level.
 
+## Pitfalls
+
+- **In the spec, an instance is a table.** The stage's code holds stand-ins whose `typeof` is
+  `"Instance"`, but the spec runs in Lune, where `typeof(stage.Instance.new("Part"))` is
+  `"table"`. Ask the stage: `stage.typeof(value)` answers as the stage's code does (`"Instance"`,
+  `"RBXScriptSignal"`, `"EnumItem"`...); or keep the instances you made or found in your own
+  variables rather than sorting values by type.
+- **An instance is not a list.** `instance[1]` errors (`1 is not a valid member of Part`), as on
+  Roblox: read children with `GetChildren()` or `FindFirstChild`, never by index. Helpers that
+  tell a list from an instance with `instance[1] ~= nil` or `#instance` need `stage.typeof` instead.
+
 ## The API
 
 | Call | Does |
@@ -181,6 +192,7 @@ it at the integration level.
 | `stage:physics(part, values)` | Moves a part as physics does: `values` sets `CFrame`, `Position`, `AssemblyLinearVelocity`, `AssemblyAngularVelocity` with no change events; `Touched` and `TouchEnded` fire for contact it starts or ends. |
 | `stage:collision(part, pieces?)` | The collision geometry Roblox would read from a mesh the stage cannot: pieces `{ CFrame?, Size, Shape? }` in the part's space (`Shape` an `Enum.PartType`, `Block` by default), or nil for the part's box. Ignored while its `CollisionFidelity` is `Box`. |
 | `stage.Enum` | The Enum the stage's code sees: its EnumItems for a spec to pass straight to the stage's modules. |
+| `stage.typeof(value)` | `typeof` as the stage's code sees it: `"Instance"` for a stage instance (a table in the spec's Lune), `"RBXScriptSignal"`, `"EnumItem"`, `"TweenInfo"`... |
 | `stage.task` | The stage's `task` (`spawn`, `defer`, `delay`, `wait`, `cancel`), for a spec to run code in a stage thread as the engine would: `stage.task.spawn(Service.start)` runs a service's loop, which then waits on the stage's clock. `spawn` and `wait` end as a stage call does; `defer` and `delay` only queue. |
 | `stage.plugin` | In a stage made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `stage:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the stage; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
 | `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. A join fires `PlayerAdded`: under `Immediate` its handlers run inside `join`, under `Deferred` at the end of the join's step, after work deferred before it (both before `join` returns). A join copies StarterGui into the `PlayerGui` (and on a client StarterPlayerScripts into `PlayerScripts`); a spawn copies StarterCharacterScripts into the character and StarterPack into the `Backpack`, as Roblox does (scripts copied do not run). `leave` fires `PlayerRemoving`, then takes the player out of Players and destroys its character at once, as Roblox does: work a handler defers, and a deferred handler, find it gone. Code that takes a player out of Players (`player.Parent = nil`, `player:Destroy()`) leaves it the same way, `PlayerRemoving` firing once it is out. |
