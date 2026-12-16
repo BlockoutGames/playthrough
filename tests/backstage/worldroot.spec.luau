@@ -519,7 +519,13 @@ return Playthrough.spec(function()
 			local function turn(): CFrame
 				return CFrame.Angles(random(-3, 3), random(-3, 3), random(-3, 3))
 			end
-			local shapes = { "Block", "Ball", "Cylinder", "Wedge", "CornerWedge" }
+			local shapes = {
+				Enum.PartType.Block,
+				Enum.PartType.Ball,
+				Enum.PartType.Cylinder,
+				Enum.PartType.Wedge,
+				Enum.PartType.CornerWedge,
+			}
 			-- Each query's answer, flattened: a cast's instance and numbers, or a list's names.
 			local function answer(result: any): { any }
 				if result == nil then
@@ -540,7 +546,7 @@ return Playthrough.spec(function()
 					local at = vector(15)
 					local made = part(stage, at, Vector3.new(random(1, 8), random(1, 8), random(1, 8)), {
 						Name = `Part{index}`,
-						Shape = Enum.PartType[shapes[index % #shapes + 1]],
+						Shape = shapes[index % #shapes + 1],
 					})
 					made.CFrame = CFrame.new(at) * turn()
 					table.insert(parts, made)
