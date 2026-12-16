@@ -43,7 +43,8 @@ export type Scheduler = {
 	suspend: (what: string) -> ...any, -- yields a stage thread until something resumes it
 	-- On the spec's own thread: moves the clock a frame at a time until `ready()`.
 	block: (what: string, ready: () -> boolean) -> (),
-	advance: (seconds: number) -> (),
+	-- `frames` false: no frames, the clock jumping from one timer due to the next.
+	advance: (seconds: number, frames: boolean?) -> (),
 	flush: () -> (),
 	raise: () -> (),
 	stats: () -> (number, number), -- threads waiting, timers pending
@@ -151,18 +152,22 @@ function scheduler.new(frame: (dt: number) -> (), frameRate: number?, start: num
 		error(`ran {LIMIT} deferred threads and more are queued: does deferred work defer itself forever?`, 0)
 	end
 
+	local function fire(timer: Timer)
+		if timer.since then
+			resume(timer.thread, now - timer.since)
+		else
+			resume(timer.thread, table.unpack(timer.args, 1, timer.args.n))
+		end
+		flush()
+	end
+
 	local function runDue()
 		while true do
 			local timer = take(now)
 			if not timer then
 				return
 			end
-			if timer.since then
-				resume(timer.thread, now - timer.since)
-			else
-				resume(timer.thread, table.unpack(timer.args, 1, timer.args.n))
-			end
-			flush()
+			fire(timer)
 		end
 	end
 
@@ -269,11 +274,22 @@ function scheduler.new(frame: (dt: number) -> (), frameRate: number?, start: num
 				waited += FRAME
 			end
 		end,
-		advance = function(seconds: number)
+		advance = function(seconds: number, frames: boolean?)
 			assert(type(seconds) == "number" and seconds >= 0, "advance(seconds): seconds must be 0 or more")
 			local finish = now + seconds
 			flush()
 			runDue()
+			if frames == false then
+				-- No frames: the clock jumps to each wait and delay due on the way, in order.
+				local timer = take(finish)
+				while timer do
+					now = math.max(now, timer.at)
+					fire(timer)
+					timer = take(finish)
+				end
+				now = finish
+				return
+			end
 			-- Frames fall on multiples of FRAME (within a millionth of one, for float drift).
 			local index = math.floor(now / FRAME + 1e-6) + 1
 			while index * FRAME <= finish + FRAME * 1e-6 do

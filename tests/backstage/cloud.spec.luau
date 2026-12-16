@@ -33,6 +33,37 @@ return Playthrough.spec(function()
 			expect(beats).toEqual({ a = 90, b = 90, late = 30 })
 		end)
 
+		test("advance with frames = false jumps from one timer due to the next, running no frames", function()
+			local stage = server()
+			local beats, log = 0, {}
+			stage.game:GetService("RunService").Heartbeat:Connect(function()
+				beats += 1
+			end)
+			stage.task.spawn(function()
+				while true do
+					table.insert(log, { "wait", stage.task.wait(60) })
+				end
+			end)
+			stage.task.delay(90, function()
+				table.insert(log, { "delay" })
+				stage.task.defer(table.insert, log, { "deferred" })
+			end)
+			stage:advance(24 * 60 + 30, { frames = false })
+			expect(beats).toBe(0)
+			expect(#log).toBe(26)
+			expect(log[1]).toEqual({ "wait", 60 })
+			expect(log[2]).toEqual({ "delay" })
+			expect(log[3]).toEqual({ "deferred" })
+			expect(log[4]).toEqual({ "wait", 60 })
+			expect(stage:stats().threads).toBe(1)
+			stage:advance(30, { frames = true })
+			expect(beats).toBe(30 * 60)
+			expect(log[27]).toEqual({ "wait", 60 })
+			expect(function()
+				stage:advance(1, { frame = false } :: any)
+			end).toThrow("stage:advance: unknown option frame")
+		end)
+
 		test("a frameRate runs fewer, longer frames; waits resume at the first frame due", function()
 			local stage = server(nil, { frameRate = 10 })
 			local beats, dts = 0, {}

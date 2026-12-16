@@ -175,7 +175,7 @@ it at the integration level.
 | `stage.task` | The stage's `task` (`spawn`, `defer`, `delay`, `wait`, `cancel`), for a spec to run code in a stage thread as the engine would: `stage.task.spawn(Service.start)` runs a service's loop, which then waits on the stage's clock. `spawn` and `wait` end as a stage call does; `defer` and `delay` only queue. |
 | `stage.plugin` | In a stage made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `stage:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the stage; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
 | `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. A join copies StarterGui into the `PlayerGui` (and on a client StarterPlayerScripts into `PlayerScripts`); a spawn copies StarterCharacterScripts into the character and StarterPack into the `Backpack`, as Roblox does (scripts copied do not run). `leave` fires `PlayerRemoving`, then takes the player out of Players and destroys its character at once, as Roblox does: work a handler defers, and a deferred handler, find it gone. |
-| `stage:advance(seconds)` | Moves the clock on in frames (60 Hz unless `frameRate` says). `advance(0)` runs what is deferred. |
+| `stage:advance(seconds, options?)` | Moves the clock on in frames (60 Hz unless `frameRate` says). `advance(0)` runs what is deferred. `{ frames = false }` runs no frames: the clock jumps from each `task.wait` and `task.delay` due to the next, in order, then to the end (below). |
 | `stage:close()` | Every player leaves, `BindToClose` runs and the clock moves until it returns (30 seconds at most), then the stage's frames stop. A client stage closing leaves its server. |
 | `stage:purchase(player, productId)` | `ProcessReceipt` runs with Roblox's receipt; returns its decision. Not granted, the receipt is offered again (same `PurchaseId`) when the player joins again. |
 | `stage:dataStores()` | The cloud's DataStoreService, with `fail(method, message?, times?)`, `budget(requestType, n)` and `requests` ([Saves](../reference/api/remotes.md#saves)). |
@@ -212,7 +212,7 @@ local stage = Playthrough.backstage({ now = 1798761540 }) -- 2026-12-31T23:59:00
 -- a DateTime works too (one from a stage's code), and Playthrough.cloud({ now = ... }) for several stages
 ```
 
-### Long simulations: `frameRate`
+### Long simulations: `frameRate` and `frames = false`
 
 A stage runs 60 frames a simulated second, so hours of game time cost minutes of real time.
 `Playthrough.backstage({ frameRate = 10 })`, or `Playthrough.cloud({ frameRate = 10 })` for
@@ -229,6 +229,13 @@ local stage = Playthrough.backstage({ frameRate = 1 })
 stage:require("src/server/Economy.luau").start()
 stage:advance(24 * 3600) -- a simulated day in 86,400 frames, not 5,184,000
 ```
+
+Code that only waits (a payout loop on `task.wait(60)`, a daily reset on `task.delay`) needs no
+frames at all: `stage:advance(24 * 3600, { frames = false })` jumps the clock from each wait or
+delay due to the next and runs them in order, so a day of an idle stage takes as long as its
+timers do. Nothing that runs on frames moves meanwhile: `Heartbeat`, `Stepped` and the other
+RunService events do not fire, tweens stand still, and each wait still lasts at least one frame's
+time (a `task.wait()` loop wakes every 1/60 s of the clock, so it costs as many wakes as frames).
 
 ## Examples
 
