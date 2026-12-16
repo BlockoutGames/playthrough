@@ -393,6 +393,14 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		finish()
 	end
 
+	-- Moves a part as physics does (a client's character replicating to the server, a falling
+	-- part): its CFrame, Position or assembly velocities change with no change events, and Touched
+	-- and TouchEnded fire for the parts it starts or stops touching. stage:set is a script's write.
+	function self.physics(_: any, part: any, values: { [string]: any })
+		api.physics(realOf(part, "physics"), values)
+		finish()
+	end
+
 	function self.join(_: any, userId: number?): any
 		local player = api.join(userId)
 		api.rejoined(player)

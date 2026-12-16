@@ -31,7 +31,8 @@ export type Membrane = {
 	wrap: (value: any) -> any,
 	real: (value: any) -> any?, -- the Lune instance behind a proxy, or nil
 	fire: (instance: any, event: string, ...any) -> (),
-	write: (instance: any, property: string, value: any, engine: boolean) -> (),
+	-- `quiet`: as physics moves a part, firing no change events (stage:physics).
+	write: (instance: any, property: string, value: any, engine: boolean, quiet: boolean?) -> (),
 	destroy: (instance: any) -> (),
 	callback: (instance: any, name: string) -> any,
 	-- A member's stand-in, looked up by class from the instance's own class up: stage:stub
@@ -284,7 +285,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end
 	end
 
-	local function write(instance: any, key: string, value: any, engine: boolean)
+	local function write(instance: any, key: string, value: any, engine: boolean, quiet: boolean?)
 		local real = realOf(instance)
 		local raw = unwrap(value)
 		if key == "Parent" then
@@ -294,7 +295,9 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		local _, old = read(real, key)
 		if key == "Position" and real:IsA("BasePart") then
 			real.CFrame = roblox.CFrame.new(raw) * real.CFrame.Rotation
-			changed(real, "CFrame", real.CFrame)
+			if not quiet then
+				changed(real, "CFrame", real.CFrame)
+			end
 		else
 			local ok, problem = pcall(function()
 				real[key] = raw
@@ -327,7 +330,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			end
 		end
 		local _, new = read(real, key)
-		if new ~= old then
+		if new ~= old and not quiet then
 			changed(real, key, new)
 		end
 	end

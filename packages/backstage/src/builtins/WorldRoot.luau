@@ -7,10 +7,13 @@
 -- RaycastParams and OverlapParams: FilterType and FilterDescendantsInstances, CollisionGroup,
 -- RespectCanCollide, MaxParts, and a part with CanCollide and CanQuery both off is never found;
 -- collision groups on WorldRoot and PhysicsService (Register, Unregister, IsRegistered,
--- GetRegistered, GetMax: 32, SetCollidable, AreCollidable).
+-- GetRegistered, GetMax: 32, SetCollidable, AreCollidable); and stage:physics, a move made by
+-- physics: no change events (Roblox fires neither Changed nor GetPropertyChangedSignal for one),
+-- Touched and TouchEnded on both parts as contact starts and ends (CanTouch on both, not both
+-- Anchored, in Workspace).
 -- Geometry: a Part whose Shape is Ball is its sphere; every other part (blocks, cylinders, wedges,
 -- MeshParts, unions) is its box, its CFrame and Size. Overlap counts touching. Does not claim
--- terrain (IgnoreWater has no water to ignore), physics, Shapecast, the older FindPartOnRay
+-- terrain (IgnoreWater has no water to ignore), a physics simulation, Shapecast, the older FindPartOnRay
 -- family, Roblox's length limits on a cast, or exactly where a Blockcast touches a box (Position
 -- is the point of the hit box nearest the cast's center as it touches).
 
@@ -19,6 +22,8 @@ local Engine = require("../engine")
 local datatypes = require("../datatypes")
 
 local MAX_GROUPS = 32
+local PHYSICAL = { CFrame = true, Position = true, AssemblyLinearVelocity = true, AssemblyAngularVelocity = true }
+local PHYSICAL_LIST = "CFrame, Position, AssemblyLinearVelocity and AssemblyAngularVelocity"
 local RESULT = table.freeze({ __type = "RaycastResult" })
 local Vector3, CFrame = roblox.Vector3, roblox.CFrame
 
@@ -341,5 +346,54 @@ return function(engine: Engine.Engine)
 			return overlap(root, shapeOf(real), params, false, real)
 		end,
 	})
-	return nil
+
+	-- The parts `part` touches, as physics counts contact: parts in Workspace its shape overlaps,
+	-- CanTouch on both and not both Anchored, in tree order.
+	local function touching(part: any): { any }
+		local workspace = engine.game:GetService("Workspace")
+		local found = {}
+		if not (part.CanTouch and part:IsDescendantOf(workspace)) then
+			return found
+		end
+		local shape = shapeOf(part)
+		for _, other in workspace:GetDescendants() do
+			if
+				other ~= part
+				and other:IsA("BasePart")
+				and not other:IsA("Terrain")
+				and other.CanTouch
+				and not (part.Anchored and other.Anchored)
+				and overlaps(shape, shapeOf(other))
+			then
+				table.insert(found, other)
+			end
+		end
+		return found
+	end
+	local function fireTouches(part: any, now: { any }, other: { any }, event: string)
+		for _, item in now do
+			if not table.find(other, item) then
+				membrane.fire(part, event, item)
+				membrane.fire(item, event, part)
+			end
+		end
+	end
+
+	return {
+		-- stage:physics: `part` moved as physics moves it, firing no change events, then Touched
+		-- and TouchEnded (on both parts) for what it starts and stops touching.
+		physics = function(part: any, values: { [string]: any })
+			assert(part:IsA("BasePart"), `stage:physics moves a BasePart, not a {part.ClassName}`)
+			for key in values do
+				assert(PHYSICAL[key], `stage:physics: physics does not move {key}; it moves {PHYSICAL_LIST}`)
+			end
+			local before = touching(part)
+			for key, value in values do
+				membrane.write(part, key, value, true, true)
+			end
+			local after = touching(part)
+			fireTouches(part, after, before, "Touched")
+			fireTouches(part, before, after, "TouchEnded")
+		end,
+	}
 end

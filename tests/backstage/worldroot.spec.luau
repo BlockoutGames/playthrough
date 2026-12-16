@@ -162,6 +162,69 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	describe("physics", function()
+		test("moves a part with no change events, where stage:set fires them", function()
+			local stage, workspace = world()
+			local body = part(stage, Vector3.new(0, 10, 0), Vector3.new(2, 2, 2), { Anchored = false })
+			local fired = {}
+			for _, name in { "CFrame", "Position", "AssemblyLinearVelocity" } do
+				body:GetPropertyChangedSignal(name):Connect(function()
+					table.insert(fired, name)
+				end)
+			end
+			body.Changed:Connect(function(name: string)
+				table.insert(fired, `Changed {name}`)
+			end)
+			stage:physics(body, { CFrame = CFrame.new(0, 20, 0), AssemblyLinearVelocity = Vector3.new(0, -5, 0) })
+			stage:physics(body, { Position = Vector3.new(1, 20, 0) })
+			expect(fired).toEqual({})
+			near(body.Position, Vector3.new(1, 20, 0))
+			near(body.AssemblyLinearVelocity, Vector3.new(0, -5, 0))
+			stage:set(body, "CFrame", CFrame.new(0, 30, 0))
+			expect(fired).toEqual({ "Changed CFrame", "CFrame" })
+			expect(function()
+				stage:physics(body, { Size = Vector3.one })
+			end).toThrow("physics does not move Size")
+			expect(function()
+				stage:physics(workspace, { CFrame = CFrame.identity })
+			end).toThrow("moves a BasePart, not a Workspace")
+			expect(workspace:Raycast(Vector3.new(0, 40, 0), Vector3.new(0, -20, 0)).Instance).toBe(body)
+		end)
+
+		test("fires Touched and TouchEnded on both parts as contact starts and ends", function()
+			local stage = world()
+			local floor = part(stage, Vector3.new(0, -0.5, 0), Vector3.new(20, 1, 20))
+			local wall = part(stage, Vector3.new(5, 0, 0), Vector3.new(1, 10, 1), { CanTouch = false })
+			local body = part(stage, Vector3.new(0, 10, 0), Vector3.new(2, 2, 2), { Anchored = false })
+			local events = {}
+			for _, item in { floor, body } do
+				for _, event in { "Touched", "TouchEnded" } do
+					item[event]:Connect(function(other: any)
+						table.insert(events, `{item.Name}.{event}({other.Name})`)
+					end)
+				end
+			end
+			floor.Name, body.Name = "Floor", "Body"
+			stage:physics(body, { CFrame = CFrame.new(0, 1, 0) })
+			stage:physics(body, { CFrame = CFrame.new(1, 1, 0) }) -- still touching: nothing new
+			stage:physics(body, { CFrame = CFrame.new(5, 3, 0) }) -- into the wall, which cannot be touched
+			expect(events).toEqual({
+				"Body.Touched(Floor)",
+				"Floor.Touched(Body)",
+				"Body.TouchEnded(Floor)",
+				"Floor.TouchEnded(Body)",
+			})
+			-- Anchored parts do not touch each other, and a part out of Workspace touches nothing.
+			body.Anchored = true
+			stage:physics(body, { CFrame = CFrame.new(0, 1, 0) })
+			body.Anchored = false
+			body.Parent = nil
+			stage:physics(body, { CFrame = CFrame.new(0, 1, 0) })
+			expect(#events).toBe(4)
+			expect(wall.CanTouch).toBe(false)
+		end)
+	end)
+
 	describe("collision groups", function()
 		test("are registered on Workspace and PhysicsService alike, and filter a query", function()
 			local stage, workspace = world()

@@ -87,7 +87,14 @@ expect(player:GetAttribute("Coins")).toBe(90)
   Part whose `Shape` is `Ball` is its sphere, and every other part (cylinders, wedges, MeshParts,
   unions) is its box, its `CFrame` and `Size`; a `Blockcast`'s `Position` on a box is the box's
   point nearest the cast's center as it touches. There is no terrain (`IgnoreWater` changes
-  nothing) and no physics: parts are where the code or `stage:set` puts them.
+  nothing) and no simulation: parts are where the code, `stage:set` or `stage:physics` puts them.
+- **Moves made by physics.** `stage:physics(part, { CFrame = ..., AssemblyLinearVelocity = ... })`
+  moves a part as Roblox's physics does (a client's character replicating to the server, a part
+  falling): `CFrame`, `Position`, `AssemblyLinearVelocity` and `AssemblyAngularVelocity` change
+  and neither `Changed` nor `GetPropertyChangedSignal` fires, as Roblox documents for
+  physics-driven changes; `Touched` and `TouchEnded` fire on both parts for contact that starts or
+  ends (parts in Workspace, `CanTouch` on both, not both `Anchored`), which a script's write never
+  fires. `stage:set` stays a script's write: change events, no touches.
 - **What the code printed.** `print` and `warn` go to `stage:output()`, not the console.
 
 ## What it refuses
@@ -118,6 +125,7 @@ it at the integration level.
 | `stage:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... |
 | `stage:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
 | `stage:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none. |
+| `stage:physics(part, values)` | Moves a part as physics does: `values` sets `CFrame`, `Position`, `AssemblyLinearVelocity`, `AssemblyAngularVelocity` with no change events; `Touched` and `TouchEnded` fire for contact it starts or ends. |
 | `stage.Enum` | The Enum the stage's code sees: its EnumItems for a spec to pass straight to the stage's modules. |
 | `stage.task` | The stage's `task` (`spawn`, `defer`, `delay`, `wait`, `cancel`), for a spec to run code in a stage thread as the engine would: `stage.task.spawn(Service.start)` runs a service's loop, which then waits on the stage's clock. `spawn` and `wait` end as a stage call does; `defer` and `delay` only queue. |
 | `stage.plugin` | In a stage made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `stage:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the stage; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
