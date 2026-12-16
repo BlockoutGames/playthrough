@@ -329,6 +329,21 @@ return Playthrough.spec(function()
 			)
 		end)
 
+		test("passes a player who joined where a parameter is one by type, name or use", function()
+			local roster = plan(`{FIXTURES}/Roster.luau`, { specFile = "build/explore/Roster.spec.luau" })
+			local joined = "local player = stage:join(1)\n\tstage:spawn(player)\n\t"
+			expect(code(roster, 'name(player) returns "Player1"')).toContain(
+				joined .. 'expect(Roster.name(player)).toBe("Player1")'
+			)
+			expect(code(roster, "id(player) returns 1")).toContain(joined .. "expect(Roster.id(player)).toBe(1)")
+			expect(code(roster, 'owner(player) returns "Player1 owns it"')).toContain(joined)
+			expect(code(roster, 'root(player) returns "HumanoidRootPart"')).toContain(joined)
+			expect(code(roster, "health(character) returns 100")).toContain(
+				"local player = stage:join(1)\n\tlocal character = stage:spawn(player)\n"
+			)
+			expect(code(roster, 'label(Instance.new("Part")) returns "Part"')).never.toBeNil()
+		end)
+
 		test("leaves an existing spec as it is", function()
 			local merged = plan(`{FIXTURES}/Engine.luau`, { existing = "return 1\n" })
 			expect(merged.problem).toMatch("uses the engine; its tests each make a stage")

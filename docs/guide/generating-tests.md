@@ -113,7 +113,8 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   time: a number to `0`, one more or less, its negation, its double, and the numbers the module's
   source holds and the ones either side, those it compares against first (with those it reads
   from a module it requires by path: `Config.capacity` brings the `64` of `capacity = 64` there,
-  and `Config.items[id]` the keys of `items`); a string to `""`, the short strings the source holds
+  and `Config.items[id]` the keys of `items`, by path or, in a Rojo project, by instance:
+  `require(ReplicatedStorage.Shared.Config)`); a string to `""`, the short strings the source holds
   (punctuation first), a string each of the module's own `string.match`, `find`, `gsub`
   and `gmatch` patterns matches and one beside it that it does not
   (`"1111-11"` and `"1111-1"` for `"^(%d%d%d%d)%-%d%d$"`), and itself followed by one of them or by a character text formats turn on
@@ -167,8 +168,9 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
 - **Functions it finds as it runs.** A function the source does not show (one added to the
   module at run time) is called too.
 
-Types the module takes from another one it requires by string are read from that module:
-`attempts.failed(result: Protocol.FileResult)` gets a whole `FileResult`.
+Types the module takes from another one it requires (by string, or by instance in a Rojo
+project) are read from that module: `attempts.failed(result: Protocol.FileResult)` gets a whole
+`FileResult`.
 
 A table too long for one line is spread one field a line, as StyLua writes it; a value too big
 to write (or one that holds itself) is checked by its length or its type. Long strings are
@@ -254,6 +256,11 @@ test('later({ "text" }) changes log', function()
 end)
 ```
 
+- A parameter that holds a Player (typed `Player`, named `player` or `plr`, or used as one in the
+  function: `.UserId`, `.Character`, `:Kick`) gets a player who joined the stage
+  (`local player = stage:join(1)`), spawned (`stage:spawn(player)`) when the module reads a
+  `.Character`; one typed `Model` or named `character` gets a spawned character, and one typed as
+  another class the engine makes gets `Instance.new` of it.
 - An engine method the stage has no stand-in for is stubbed to return nothing, in the setup, and
   the calls run again.
 - An Instance a call returns is expected by its class and full name; one inside a table as

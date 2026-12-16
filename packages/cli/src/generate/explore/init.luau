@@ -9,6 +9,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local roblox: any = require("@lune/roblox")
 local inspect = require("./inspect")
 local sourcemap = require("../unit/sourcemap")
 local instrument = require("../coverage/instrument")
@@ -57,10 +58,70 @@ export type Plan = spec.Plan & {
 	survivors: { measure.Survivor }?, -- mutants on lines the tests reach that no test catches, after
 }
 
+-- What a function's body does with a value that says it is a Player.
+local PLAYER_USES =
+	{ "%.UserId", "%.Character", "%.PlayerGui", "%.Backpack", "%.DisplayName", ":Kick%(", ":LoadCharacter%(" }
+
+-- The source of the function that starts at `line`: down to the `end` at its indent.
+local function body(lines: { string }, line: number): string
+	local indent = string.match(lines[line], "^%s*") :: string
+	local last = line + 1
+	while last < #lines and not string.match(lines[last], `^{indent}end%f[^%w_]`) do
+		last += 1
+	end
+	return table.concat(lines, "\n", line, last)
+end
+
+-- A class the engine can make, for a parameter typed as one: BasePart and the like cannot be.
+local function creatable(name: string): boolean
+	local ok, class = pcall(function()
+		return roblox.getReflectionDatabase():GetClass(name)
+	end)
+	return ok and class ~= nil and not table.find(class.Tags, "NotCreatable") and not table.find(class.Tags, "Service")
+end
+
 -- The calls to try for one member: its example arguments, then each edge case of each parameter.
-local function seeds(member: inspect.Member, alias: string, report: inspect.Report): { sandbox.Candidate }
-	local aliases = spec.typeAliases(report)
-	local function build(params: { inspect.Param }): ({ string }, { string })
+-- On a stage (`stage` given), a parameter that holds a Player (typed so, named player or plr, or
+-- used as one in its body: `.UserId`, `:Kick`) is a player who joined, with a character when the
+-- module reads one; one typed as a class the engine makes is a new instance of it.
+local function seeds(
+	member: inspect.Member,
+	alias: string,
+	report: inspect.Report,
+	aliases: values.Aliases,
+	stage: { lines: { string }, characters: boolean }?
+): { sandbox.Candidate }
+	local joined = 0
+	local function join(setup: { string }): string
+		joined += 1
+		local name = if joined == 1 then "player" else `player{joined}`
+		table.insert(setup, `local {name} = stage:join({joined})`)
+		return name
+	end
+	local function standIn(param: inspect.Param, code: string, setup: { string }, text: string): string?
+		local typed = if param.type then (values.optional(param.type)) else nil
+		local unknown = code == "{} :: any" or code == "nil"
+		local player = (typed == "Player" and aliases.Player == nil)
+			or (unknown and (param.name == "plr" or string.match(param.name, "[pP]layer$")))
+		for _, use in PLAYER_USES do
+			player = player or (unknown and string.find(text, `%f[%w_]{param.name}{use}`) ~= nil)
+		end
+		if player then
+			local name = join(setup)
+			if (stage :: any).characters then
+				table.insert(setup, `stage:spawn({name})`)
+			end
+			return name
+		elseif typed == "Model" or (unknown and (param.name == "character" or param.name == "char")) then
+			local name = if joined == 0 then "character" else `character{joined + 1}`
+			table.insert(setup, `local {name} = stage:spawn({join(setup)})`)
+			return name
+		elseif typed and unknown and string.match(typed, "^%a+$") and creatable(typed) then
+			return `Instance.new("{typed}")`
+		end
+		return nil
+	end
+	local function build(params: { inspect.Param }, text: string): ({ string }, { string })
 		local args, extra = spec.arguments(params, aliases)
 		local setup = {}
 		for _, line in extra do
@@ -69,7 +130,8 @@ local function seeds(member: inspect.Member, alias: string, report: inspect.Repo
 			end
 		end
 		for index, arg in args do
-			if arg == "{} :: any" then
+			args[index] = (if stage then standIn(params[index], arg, setup, text) else nil) or arg
+			if args[index] == "{} :: any" then
 				args[index] = "{}"
 			end
 		end
@@ -80,7 +142,7 @@ local function seeds(member: inspect.Member, alias: string, report: inspect.Repo
 		target = `{alias}:{member.name}`
 		for _, other in report.members do
 			if other.kind == "constructor" then
-				local args, lines = build(other.params)
+				local args, lines = build(other.params, if stage then body(stage.lines, other.line) else "")
 				subject = spec.instanceName(alias)
 				table.move(lines, 1, #lines, 1, setup)
 				table.insert(setup, `local {subject} = {alias}.new({table.concat(args, ", ")})`)
@@ -89,7 +151,7 @@ local function seeds(member: inspect.Member, alias: string, report: inspect.Repo
 			end
 		end
 	end
-	local args, lines = build(member.params)
+	local args, lines = build(member.params, if stage then body(stage.lines, member.line) else "")
 	table.move(lines, 1, #lines, #setup + 1, setup)
 	local names = {}
 	for _, param in member.params do
@@ -287,10 +349,18 @@ local function build(
 	local open = measured ~= nil
 		and (measured.score.lines < measured.score.linesTotal or measured.score.branches < measured.score.branchesTotal)
 	local pool = {}
+	local aliases = spec.typeAliases(report, options.tree)
+	local moduleSource = fs.readFile(report.module)
+	local stage = if context.backstage
+		then {
+			lines = string.split(moduleSource, "\n"),
+			characters = string.find(moduleSource, "%.Character%f[^%w_]") ~= nil,
+		}
+		else nil
 	for _, member in report.members do
 		local untested = #member.tests == 0
 		if (untested or open) and (options.member == nil or options.member == member.name) then
-			local list = seeds(member, alias, report)
+			local list = seeds(member, alias, report, aliases, stage)
 			for index, each in list do
 				-- The first call is written; an edge case only when it does other than the first.
 				each.seed, each.edge = untested and index == 1, untested and index > 1
@@ -315,7 +385,7 @@ local function build(
 	end
 	local folders = machineFolders()
 	local source = fs.readFile(report.module)
-	local constants = search.constants(source, search.borrowed(source, report.module))
+	local constants = search.constants(source, search.borrowed(source, report.module, options.tree))
 	local colons: { [string]: boolean } = {}
 	for name in string.gmatch(source, "function%s+[%w_%.]+:([%w_]+)") do
 		colons[name] = true
