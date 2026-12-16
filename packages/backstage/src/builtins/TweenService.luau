@@ -25,8 +25,8 @@ type State = {
 	timer: thread?,
 }
 
--- Each EasingStyle's In curve over 0..1; `inOut` picks the constants of its InOut halves (Penner's).
-local IN: { [string]: (number, boolean) -> number } = {
+-- Each EasingStyle's In curve over 0..1; Out and InOut are built from it, as Roblox's are.
+local IN: { [string]: (number) -> number } = {
 	Linear = function(t)
 		return t
 	end,
@@ -51,9 +51,8 @@ local IN: { [string]: (number, boolean) -> number } = {
 	Circular = function(t)
 		return 1 - math.sqrt(1 - t * t)
 	end,
-	Back = function(t, inOut)
-		local s = if inOut then 1.70158 * 1.525 else 1.70158
-		return t * t * ((s + 1) * t - s)
+	Back = function(t)
+		return t * t * (2.70158 * t - 1.70158) -- InOut too: Roblox leaves out Penner's 1.525
 	end,
 	Bounce = function(t)
 		local u = 1 - t -- Bounce's Out curve, at 1 - t
@@ -72,11 +71,12 @@ local IN: { [string]: (number, boolean) -> number } = {
 		end
 		return 1 - out
 	end,
-	Elastic = function(t, inOut)
-		local period = if inOut then 0.45 else 0.3
+	Elastic = function(t)
+		-- Roblox's, measured in Studio: Out(u) = 1 + 2^(-10u) sin((u - p/4) 2pi/p) with p = 4/13, mirrored.
+		local period = 4 / 13
 		return if t == 0 or t == 1
 			then t
-			else -2 ^ (10 * t - 10) * math.sin((t - 1 - period / 4) * 2 * math.pi / period)
+			else -2 ^ (10 * t - 10) * math.sin((1 - t - period / 4) * 2 * math.pi / period)
 	end,
 }
 
@@ -85,11 +85,11 @@ local function ease(alpha: number, style: any, direction: any): number
 	local curve = IN[style.Name]
 	alpha = math.clamp(alpha, 0, 1)
 	if direction.Name == "In" then
-		return curve(alpha, false)
+		return curve(alpha)
 	elseif direction.Name == "Out" then
-		return 1 - curve(1 - alpha, false)
+		return 1 - curve(1 - alpha)
 	end
-	return if alpha < 0.5 then curve(2 * alpha, true) / 2 else 1 - curve(2 - 2 * alpha, true) / 2
+	return if alpha < 0.5 then curve(2 * alpha) / 2 else 1 - curve(2 - 2 * alpha) / 2
 end
 
 -- How long a tween plays, delays and repeats included (math.huge for ever).

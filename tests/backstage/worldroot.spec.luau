@@ -317,12 +317,15 @@ return Playthrough.spec(function()
 		end)
 
 		test("a cast hits terrain's surface, water unless IgnoreWater, and passes through what it starts in", function()
-			local _, workspace = world()
+			local stage, workspace = world()
 			local terrain = workspace.Terrain
 			terrain:FillBlock(CFrame.new(0, -6, 0), Vector3.new(16, 12, 16), Enum.Material.Water)
 			terrain:FillBlock(CFrame.new(0, -14, 0), Vector3.new(16, 4, 16), Enum.Material.Rock)
 			terrain:FillBlock(CFrame.new(18, 1, 2), Vector3.new(4, 2, 4), Enum.Material.Rock)
 			local down = Vector3.new(0, -40, 0)
+			-- Casts see an edit from the next frame, as Roblox's physics takes it in at its next step.
+			expect(workspace:Raycast(Vector3.new(2, 10, 2), down)).toBeNil()
+			stage:advance(1 / 60)
 			local wet = workspace:Raycast(Vector3.new(2, 10, 2), down)
 			expect(wet.Instance).toBe(terrain)
 			expect(wet.Material).toBe(Enum.Material.Water)

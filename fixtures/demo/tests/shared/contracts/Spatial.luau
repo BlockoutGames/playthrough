@@ -151,6 +151,9 @@ return function(test: any, expect: any, engine: () -> Engine)
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Include
 		params.FilterDescendantsInstances = { terrain }
+		-- A cast sees the edit only once physics has stepped.
+		expect(workspace:Raycast(AT + Vector3.new(2, 10, 2), Vector3.new(0, -20, 0), params)).toBeNil()
+		e.advance(SETTLE)
 		local hit = workspace:Raycast(AT + Vector3.new(2, 10, 2), Vector3.new(0, -20, 0), params)
 		expect(hit.Instance).toBe(terrain)
 		expect(hit.Material).toBe(Water)
