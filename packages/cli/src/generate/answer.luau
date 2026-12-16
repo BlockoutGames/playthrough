@@ -47,7 +47,8 @@ function answer.lines(generated: { [string]: any }, limit: number, more: string?
 		return `line {item.line} {item.member}: make \`{item.condition}\` {item.way}{closest}`
 	end)
 	list("survivors", "no test fails when the code changes so: check what it does", generated.survivors, function(item)
-		return `line {item.line}: {item.change} in \`{item.code}\``
+		local likely = if item.likely then ` (likely equivalent: {item.likely})` else ""
+		return `line {item.line}: {item.change} in \`{item.code}\`{likely}`
 	end)
 	list("findings", "calls that crashed or never finished", generated.findings, function(item)
 		return item

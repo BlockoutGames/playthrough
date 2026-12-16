@@ -28,4 +28,8 @@ function Left.range(m: number): boolean
 	return m < 1 or m > 12 or m == 7
 end
 
+function Left.all(a: boolean, b: boolean, c: boolean): boolean
+	return a and b and c
+end
+
 return Left

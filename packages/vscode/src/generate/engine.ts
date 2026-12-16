@@ -51,6 +51,8 @@ export interface Survivor {
 	line: number;
 	change: string;
 	code: string;
+	/** Why no test can likely catch it: the change does what the code did. */
+	likely?: string;
 }
 
 /** `playthrough generate <module> --json`. */
@@ -104,7 +106,7 @@ export const testsLabel = (count: number) => (count === 1 ? "1 test" : `${count}
 
 /** What a diagnostic on the module's line says about something no test reaches or catches. */
 export function leftMessage(item: Left | Survivor): string {
-	if ("change" in item) return `No test fails when ${item.change} here.`;
+	if ("change" in item) return `No test fails when ${item.change} here.${item.likely ? ` Likely equivalent: ${item.likely}.` : ""}`;
 	if (item.condition === undefined) return `No test calls ${item.member}.`;
 	const closest = item.closest ? ` The closest call tried: ${item.closest}` : "";
 	return `No test makes \`${item.condition}\` ${item.way}.${closest}`;

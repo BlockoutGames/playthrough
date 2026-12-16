@@ -16,8 +16,12 @@ minimise.MUTANTS = 60 -- mutants run at most, picked evenly through the file
 minimise.BUDGET = 15 -- seconds of running mutants at most
 local PER_MUTANT = 40 -- calls run against one mutant at most
 
--- The calls to write, in the order given.
-function minimise.select(context: sandbox.Context, source: string, entries: { Entry }): { Entry }
+-- What the specs already hold: the counters they reach, and the mutants (by their place in
+-- mutants.of) they catch.
+export type Held = { hits: { [number]: number }, held: { [number]: boolean } }
+
+-- The calls to write, in the order given: none only for what the specs hold already.
+function minimise.select(context: sandbox.Context, source: string, entries: { Entry }, specs: Held?): { Entry }
 	local lines: { [number]: { number } } = {} -- line -> the entries that reach it
 	for index, entry in entries do
 		for key in entry.observation.hits do
@@ -27,10 +31,10 @@ function minimise.select(context: sandbox.Context, source: string, entries: { En
 			end
 		end
 	end
-	local reached = {}
-	for _, mutant in (mutants.of(source)) do
+	local all, reached = mutants.of(source), {}
+	for index, mutant in all do
 		if lines[mutant.line] then
-			table.insert(reached, mutant)
+			table.insert(reached, index)
 		end
 	end
 	local step = math.max(1, #reached / minimise.MUTANTS)
@@ -44,8 +48,8 @@ function minimise.select(context: sandbox.Context, source: string, entries: { En
 	local started = os.clock()
 	local position = 1
 	while position <= #reached and os.clock() - started < minimise.BUDGET do
-		local number = math.floor(position)
-		local mutant = reached[number]
+		local number = reached[math.floor(position)]
+		local mutant = all[number]
 		position += step
 		local picked, list = {}, {}
 		for _, index in lines[mutant.line] do
@@ -72,6 +76,14 @@ function minimise.select(context: sandbox.Context, source: string, entries: { En
 	-- The seeds, then greedily the call that holds most of what is not yet held.
 	local chosen: { [number]: boolean } = {}
 	local held: { [string]: boolean } = {}
+	if specs then
+		for key in specs.hits do
+			held[`l{key}`] = true
+		end
+		for number in specs.held do
+			held[`m{number}`] = true
+		end
+	end
 	local function take(index: number)
 		chosen[index] = true
 		for element in catches[index] do

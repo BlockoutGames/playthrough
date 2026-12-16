@@ -30,9 +30,56 @@ export type Score = {
 }
 -- An arm no test reaches (`condition` must go `way`), or a function never called (`condition` nil).
 export type Left = { line: number, member: string, condition: string?, way: boolean?, closest: string? }
-export type Survivor = { line: number, change: string, code: string }
-export type Result = { score: Score, left: { Left }, survivors: { Survivor } }
+export type Survivor = { line: number, change: string, code: string, likely: string? }
+export type Result = {
+	score: Score,
+	left: { Left },
+	survivors: { Survivor },
+	hits: { [number]: number }, -- the counters the specs reached, as instrument numbers them
+	-- The mutants the specs hold, by their place in mutants.of: each on a line they run that was
+	-- not seen to survive (one not tried is taken as caught, so no test is written only for it).
+	held: { [number]: boolean },
+}
 export type Entry = { candidate: sandbox.Candidate, observation: sandbox.Observation }
+
+local RELATIONS = { ["<"] = true, ["<="] = true, [">"] = true, [">="] = true }
+
+-- Why a mutant likely does just what the code did, so that no test can catch it; nil when
+-- nothing says so.
+function measure.likely(tokens: { lexer.Token }, mutant: mutants.Mutant): string?
+	local at = 0
+	for index, token in tokens do
+		at = if token.start == mutant.start then index else at
+	end
+	local before, after = tokens[at - 1], tokens[at + 1]
+	local function is(index: number, value: string): boolean
+		return tokens[index] ~= nil and tokens[index].value == value
+	end
+	if (mutant.from == "*" or mutant.from == "/") and after and after.value == "1" then
+		return "x * 1 is x / 1"
+	elseif string.match(mutant.from, "^[%+%-]=?$") and after and after.value == "0" then
+		return "x + 0 is x - 0"
+	elseif not RELATIONS[mutant.from] or at == 0 then
+		return nil
+	end
+	-- `if a > best then best = a`: on a tie the value is the same either way.
+	local name = before.kind == "name" and after.kind == "name"
+	if name and is(at - 2, "if") and is(at + 2, "then") and is(at + 3, after.value) and is(at + 4, "=") then
+		if is(at + 5, before.value) and not string.match(tokens[at + 6].value, "^[%.%[%(:]$") then
+			return "a tie keeps the same value"
+		end
+	end
+	-- Inside table.sort's order function: keys that differ sort the same way.
+	local depth = 0
+	for index = at - 1, 4, -1 do
+		local value = tokens[index].value
+		if value == "(" and depth == 0 and is(index - 1, "sort") and is(index - 2, ".") and is(index - 3, "table") then
+			return "a sort orders keys that differ the same way"
+		end
+		depth += if value == ")" then 1 elseif value == "(" and depth > 0 then -1 else 0
+	end
+	return nil
+end
 
 local function short(text: string): string
 	local flat = string.gsub(string.gsub(text, "%s+", " "), "^ ", "")
@@ -96,11 +143,12 @@ local function arms(source: string): ({ Arm }, { statements.Function })
 		at[token.start] = index
 	end
 	local lefts: { [number]: string } = {} -- an `and`/`or`'s left side, by block
+	local ends: { [number]: number } = {} -- where that left side ends
 	local rights: { [string]: string } = {} -- an `and`/`or`'s right side, by its operator and end
 	for _, arm in found do
 		local before = tokens[(at[arm.start] or 1) - 1]
 		if arm.wrap and arm.wrap ~= "value" and arm.finish then
-			lefts[arm.block] = string.sub(source, arm.start, arm.finish - 1)
+			lefts[arm.block], ends[arm.block] = string.sub(source, arm.start, arm.finish - 1), arm.finish
 		elseif arm.wrap and arm.finish and before and (before.value == "and" or before.value == "or") then
 			rights[`{before.value}{arm.finish}`] = string.sub(source, arm.start, arm.finish - 1)
 		end
@@ -116,7 +164,8 @@ local function arms(source: string): ({ Arm }, { statements.Function })
 			local operator = if arm.wrap == "truthy" then "or" else "and"
 			condition, way = rights[`{operator}{arm.finish}`] or lefts[arm.block], arm.wrap == "truthy"
 		elseif arm.wrap and (word == "and" or word == "or") then
-			condition, way, further = lefts[arm.block], word == "and", true
+			-- In `a and b and c`, what decides whether `c` runs is `b`, once `a` is true.
+			condition, way, further = rights[`{word}{ends[arm.block]}`] or lefts[arm.block], word == "and", true
 		elseif not arm.implicit and word == "then" then
 			for index = at[arm.start] - 2, 1, -1 do
 				local token = tokens[index]
@@ -173,8 +222,9 @@ function measure.module(
 
 	-- Mutants, picked evenly. One on a line no test runs is counted but not run, and is no
 	-- survivor: what is left says so.
-	local result: Result = { score = score, left = {}, survivors = {} }
+	local result: Result = { score = score, left = {}, survivors = {}, hits = hits, held = {} }
 	local described, bodies = arms(raw)
+	local tokens = lexer.tokenize(raw)
 	local lines = string.split(raw, "\n")
 	-- The statement a line belongs to: itself, or for a line no statement starts on (an `elseif`,
 	-- the rest of a call written over lines) the nearest statement above, indented no deeper.
@@ -197,8 +247,10 @@ function measure.module(
 	local step = math.max(1, #all / measure.MUTANTS)
 	local position = 1
 	local named: { [string]: boolean } = {}
+	local lost: { [number]: boolean } = {}
 	while position <= #all and os.clock() - started < measure.BUDGET do
-		local mutant = all[math.floor(position)]
+		local number = math.floor(position)
+		local mutant = all[number]
 		position += step
 		score.mutants += 1
 		if next(passed) == nil or not reached(mutant.line) then
@@ -212,15 +264,24 @@ function measure.module(
 		if caught then
 			score.killed += 1
 		else
+			lost[number] = true
 			-- The same change twice on a line (two `or`s) is named once.
 			local change = if mutant.to == "" then `drop {mutant.from}` else `{mutant.from} -> {mutant.to}`
 			if not named[`{mutant.line} {change}`] then
 				named[`{mutant.line} {change}`] = true
-				table.insert(
-					result.survivors,
-					{ line = mutant.line, change = change, code = short(lines[mutant.line] or "") }
-				)
+				table.insert(result.survivors, {
+					line = mutant.line,
+					change = change,
+					code = short(lines[mutant.line] or ""),
+					likely = measure.likely(tokens, mutant),
+				})
 			end
+		end
+	end
+
+	for number, mutant in all do
+		if next(passed) ~= nil and reached(mutant.line) and not lost[number] then
+			result.held[number] = true
 		end
 	end
 

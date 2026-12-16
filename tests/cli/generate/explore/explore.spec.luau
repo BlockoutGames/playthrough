@@ -159,6 +159,29 @@ return Playthrough.spec(function()
 			expect(code(found, 'grade(51) returns "B"')).toBeNil() -- the same branch as grade(50)
 		end)
 
+		test(
+			"tries what no one change finds: a field equal to another argument, a string the pattern matches, the settings it requires and a length it compares",
+			function()
+				local guessed = plan(`{FIXTURES}/Guess.luau`)
+				expect(code(guessed, 'owner({ from = 1 }, 1) returns "mine"')).never.toBeNil()
+				expect(code(guessed, 'year("1111-11") returns 1111')).never.toBeNil()
+				expect(code(guessed, "fits(64) returns true")).never.toBeNil()
+				expect(code(guessed, 'price("sword") returns 10')).never.toBeNil()
+				expect(code(guessed, 'seat returns "full"')).toContain(
+					'Guess.seat({ "text", "text", "text", "text", "text" })'
+				)
+			end
+		)
+
+		test("changes a field it learned to text, when the code checks its type", function()
+			expect(code(plan(`{FIXTURES}/Guess.luau`), 'label({ id = "text" }) returns "#text"')).never.toBeNil()
+		end)
+
+		test("passes the state each call returns to the calls that take it", function()
+			local guessed = plan(`{FIXTURES}/Guess.luau`)
+			expect(code(guessed, 'count(cart, "text") returns 1')).toContain("local cart = Guess.add(")
+		end)
+
 		test("learns an argument of no type from what the code does with it", function()
 			expect(code(found, "total({ count = 0, price = 1 }) returns 0")).toContain(
 				"expect(Search.total({ count = 0, price = 1 })).toBe(0)"
@@ -232,7 +255,12 @@ return Playthrough.spec(function()
 			-- total({ count = 1, price = 1 }) returns 1 either way when `*` becomes `/`; count 0 tells them apart.
 			expect(code(found, "total({ count = 0, price = 1 }) returns 0")).never.toBeNil()
 			expect(code(found, "total({ count = 1, price = 1 }) returns 1")).toBeNil()
-			expect(found.survivors).toContainEqual({ line = 69, change = "* -> /", code = "return value * 1" })
+			expect(found.survivors).toContainEqual({
+				line = 69,
+				change = "* -> /",
+				code = "return value * 1",
+				likely = "x * 1 is x / 1",
+			})
 		end)
 
 		test("says what the specs reached and caught before the tests and after", function()
@@ -240,6 +268,15 @@ return Playthrough.spec(function()
 			expect({ before.lines, before.killed }).toEqual({ 0, 0 })
 			expect(after.lines).toBe(after.linesTotal)
 			expect(after.killed).toBeGreaterThan(0)
+		end)
+
+		test("keeps what it learned when a round has more calls than it runs", function()
+			local cap = explore.POOL
+			explore.POOL = 20
+			local crowded = plan(`{FIXTURES}/Guess.luau`)
+			explore.POOL = cap
+			expect(code(crowded, 'owner({ from = 1 }, 1) returns "mine"')).never.toBeNil()
+			expect(code(crowded, 'label({ id = "text" }) returns "#text"')).never.toBeNil()
 		end)
 
 		test("changes each field of a wide record, and names a call by the branch it took", function()
@@ -351,6 +388,33 @@ return Playthrough.spec(function()
 					'Shop.save("text") calls Lune\'s libraries, which ' .. SPEC .. " does not mock"
 				)
 			).never.toBeNil()
+		end)
+	end)
+
+	describe("members with tests", function()
+		test("are searched for what their specs leave unrun, and kept only for that", function()
+			local file = "build/explore/Graded.spec.luau"
+			fs.writeDir("build/explore")
+			fs.writeFile(
+				file,
+				'local Playthrough = require("../../packages/runtime/src")\n'
+					.. 'local Search = require("../../tests/cli/generate/explore/fixtures/Search")\n'
+					.. "local test, expect = Playthrough.test, Playthrough.expect\n"
+					.. "return Playthrough.spec(function()\n"
+					.. '\ttest("a B", function() expect(Search.grade(50)).toBe("B") end)\n'
+					.. '\ttest("a C", function() expect(Search.grade(1)).toBe("C") end)\n'
+					.. "end)\n"
+			)
+			local report = inspect.module(`{FIXTURES}/Search.luau`, { file })
+			local found = explore.plan(report, SPEC, {
+				runtime = RUNTIME,
+				member = "grade",
+				specs = { { file = file, path = { "build", "explore", "Graded" } } },
+			})
+			fs.removeFile(file)
+			expect(code(found, 'grade(90) returns "A"')).never.toBeNil()
+			expect(code(found, 'grade(1) returns "C"')).toBeNil() -- the spec reaches that already
+			expect((found.before :: any).lines).toBeLessThan((found.after :: any).lines)
 		end)
 	end)
 

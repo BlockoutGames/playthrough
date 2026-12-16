@@ -32,7 +32,7 @@ local HEADER = "Characterises %s as it behaves today (playthrough generate). Rev
 	.. "one that looks wrong is a bug in the module; fix the module, then generate again."
 local RUNS = 2 -- times the written spec must pass whole
 local ROUNDS = 8 -- rounds of the search at most
-local POOL = 400 -- calls in one round at most
+explore.POOL = 400 -- calls in one round at most
 local VARIANTS = 40 -- changed copies of one kept call at most
 local VALID = 400 -- calls that ran and could be tests, kept for minimising at most
 local PER_MEMBER = 12 -- calls kept for one member at most (its first is kept whatever the count)
@@ -211,6 +211,29 @@ end
 
 -- A call that passes recording proxies where `candidate` passes a table it built blind (`{}` for a
 -- type it could not read, a record that may lack fields), so the next calls get the real shape.
+-- Each argument's plain value, where it is plain data (the search may change those).
+local function plainArgs(candidate: sandbox.Candidate): { [number]: any }
+	local plains = table.clone(candidate.values or {})
+	for at, arg in candidate.args do
+		if plains[at] == nil then
+			local plain, value = search.value(arg)
+			plains[at] = if plain then value else nil
+		end
+	end
+	return plains
+end
+
+-- A copy of a call with one argument changed to a plain value.
+local function withArg(candidate: sandbox.Candidate, at: number, value: any): sandbox.Candidate
+	local changed = table.clone(candidate)
+	changed.seed, changed.edge, changed.label, changed.alone, changed.boundary = nil, nil, nil, nil, nil
+	local made: { [number]: any } = table.clone(candidate.values or {})
+	made[at] = value
+	changed.values, changed.args = made, table.clone(candidate.args)
+	changed.args[at] = literal.write(value) or "nil"
+	return changed
+end
+
 local function learnerOf(candidate: sandbox.Candidate): sandbox.Candidate?
 	local learn = {}
 	for at, arg in candidate.args do
@@ -231,7 +254,7 @@ local function build(
 	report: inspect.Report,
 	specFile: string,
 	options: Options
-): (Plan, sandbox.Context, { minimise.Entry })
+): (Plan, sandbox.Context, { minimise.Entry }, measure.Result?)
 	local existing = options.existing
 	local alias = (if existing then spec.existingAlias(existing, report.name) else nil) or spec.alias(report)
 	local plan: Plan = { alias = alias, tests = {}, findings = {}, dropped = {} }
@@ -255,20 +278,28 @@ local function build(
 		return plan, context, {}
 	end
 
+	-- What the specs reach already: a member with tests is searched too while they leave some of
+	-- the module unrun, and a call is kept only for what they do not reach.
+	local measured = if options.specs
+		then measure.module(context, fs.readFile(report.module), options.specs, nil, {})
+		else nil
+	local open = measured ~= nil
+		and (measured.score.lines < measured.score.linesTotal or measured.score.branches < measured.score.branchesTotal)
 	local pool = {}
 	for _, member in report.members do
-		if #member.tests == 0 and (options.member == nil or options.member == member.name) then
+		local untested = #member.tests == 0
+		if (untested or open) and (options.member == nil or options.member == member.name) then
 			local list = seeds(member, alias, report)
 			for index, each in list do
 				-- The first call is written; an edge case only when it does other than the first.
-				each.seed, each.edge = index == 1, index > 1
+				each.seed, each.edge = untested and index == 1, untested and index > 1
 				each.alone = if index > 1 then code(list[1]) else nil
 				table.insert(pool, each)
 			end
 		end
 	end
 	if #pool == 0 and #report.members > 0 then
-		return plan, context, {} -- each member has tests (a module with none may still make some as it runs)
+		return plan, context, {}, measured -- each member has tests (a module with none may still make some as it runs)
 	end
 	for _, each in table.clone(pool) do
 		local learner = learnerOf(each)
@@ -283,7 +314,7 @@ local function build(
 	end
 	local folders = machineFolders()
 	local source = fs.readFile(report.module)
-	local constants = search.constants(source)
+	local constants = search.constants(source, search.borrowed(source, report.module))
 	local colons: { [string]: boolean } = {}
 	for name in string.gmatch(source, "function%s+[%w_%.]+:([%w_]+)") do
 		colons[name] = true
@@ -316,6 +347,9 @@ local function build(
 	local kept: { minimise.Entry } = {}
 	local valid: { minimise.Entry } = {} -- every call that could be a test, kept or not
 	local covered: { [number]: boolean } = {}
+	for key in measured and measured.hits or {} :: { [number]: number } do
+		covered[key] = true
+	end
 	local perMember: { [string]: number } = {} -- calls kept, by member
 	local messages: { [string]: boolean } = {} -- member and error message, of kept calls
 	local tried: { [string]: boolean } = {} -- each call tried, by its code
@@ -387,13 +421,47 @@ local function build(
 	-- Round by round: run the pool, keep what reaches new code, and make the next pool from it.
 	for round = 1, ROUNDS do
 		local run = sandbox.run(context, pool)
-		local nextPool: { sandbox.Candidate } = {}
-		local function add(candidate: sandbox.Candidate)
+		local nextPool: { sandbox.Candidate }, front = {}, 0
+		-- What a learning call built goes `first`, ahead of the changes of other calls, so the round's
+		-- cap on the pool does not drop it.
+		local function place(candidate: sandbox.Candidate, first: boolean?)
+			front += if first then 1 else 0
+			table.insert(nextPool, if first then front else #nextPool + 1, candidate)
+		end
+		local function add(candidate: sandbox.Candidate, first: boolean?)
 			local text = code(candidate)
 			if not tried[text] then
 				tried[text] = true
-				table.insert(nextPool, candidate)
+				place(candidate, first)
 				register(candidate)
+			end
+		end
+		-- Each plain argument changed one way at a time, the arguments taking turns, after each made
+		-- equal to another (few, and no change of one argument alone finds them). `from` is the path
+		-- of the call, so one at a number the source holds is a boundary.
+		local function vary(candidate: sandbox.Candidate, from: string?)
+			local byArg, longest, plains = {}, 0, plainArgs(candidate)
+			for at in candidate.args do
+				byArg[at] = if plains[at] ~= nil then search.variants(plains[at], constants) else {}
+				longest = math.max(longest, #byArg[at])
+			end
+			local changes = search.aliases(plains, #candidate.args)
+			for turn = 1, longest do
+				for at in candidate.args do
+					if byArg[at][turn] ~= nil then
+						table.insert(changes, { at = at, value = byArg[at][turn] })
+					end
+				end
+			end
+			for count, change in changes do
+				if count > VARIANTS then
+					break
+				end
+				local changed = withArg(candidate, change.at, change.value)
+				changed.boundary = if type(change.value) == "number" and constants.exact[change.value]
+					then from
+					else nil
+				add(changed)
 			end
 		end
 		if round == 1 and type(run.module) == "table" then
@@ -430,12 +498,15 @@ local function build(
 					more = more or learner.state.learned
 					learner.state.learned = false
 				end
-				add(built)
+				add(built, true)
+				-- Its changes too: the built call may reach nothing new, and a change of a field it
+				-- learned may (`trade.from == userId`, `type(message.id) == "string"`).
+				vary(built, nil)
 				if more and round < ROUNDS then
 					local again = table.clone(candidate)
 					again.target = candidate.target -- the same call, learning further
 					pool[index] = again
-					table.insert(nextPool, again)
+					place(again, true)
 				end
 				continue
 			end
@@ -505,47 +576,15 @@ local function build(
 			if os.clock() - started > explore.BUDGET then
 				continue
 			end
-			-- Each plain argument changed one way at a time, the arguments taking turns.
-			local byArg, longest = {}, 0
-			for at, arg in candidate.args do
-				local given = candidate.values or {}
-				local plain, value = given[at] ~= nil, given[at]
-				if not plain then
-					plain, value = search.value(arg)
-				end
-				byArg[at] = if plain then search.variants(value, constants) else {}
-				longest = math.max(longest, #byArg[at])
-			end
-			local changes = {}
-			for turn = 1, longest do
-				for at in candidate.args do
-					if byArg[at][turn] ~= nil then
-						table.insert(changes, { at = at, value = byArg[at][turn] })
-					end
-				end
-			end
-			for count, change in changes do
-				if count > VARIANTS then
-					break
-				end
-				local changed = table.clone(candidate)
-				changed.seed, changed.edge, changed.label, changed.alone = nil, nil, nil, nil
-				local made: { [number]: any } = table.clone(candidate.values or {})
-				made[change.at] = change.value
-				changed.values, changed.args = made, table.clone(candidate.args)
-				changed.boundary = if type(change.value) == "number" and constants.exact[change.value]
-					then path(observation)
-					else nil
-				changed.args[change.at] = literal.write(change.value) or "nil"
-				add(changed)
-			end
-			-- What it returned, passed to the calls that take its type: `emit(system)` after `new()`.
+			vary(candidate, path(observation))
+			-- What it returned, passed to the calls that take its type: `emit(system)` after `new()`, and
+			-- `take(sent)` or `order(sent)` again after `sent = order(...)` (state a call returns anew).
 			local returned = returns[candidate.member]
-			if returned and observation.ok and type(observation.values[1]) == "table" and not candidate.subject then
+			if returned and observation.ok and type(observation.values[1]) == "table" and not candidate.after then
 				local holder = spec.instanceName(string.match(returned, "[%w_]+$") :: string)
 				for _, taker in takers[returned] or ({} :: { { seed: sandbox.Candidate, at: number } }) do
-					local key = `{returned}\0{taker.seed.member}\0{taker.at}`
-					if not chained[key] and taker.seed.member ~= candidate.member then
+					local key = `{candidate.member}\0{taker.seed.member}\0{taker.at}`
+					if not chained[key] then
 						chained[key] = true
 						local passing = table.clone(taker.seed)
 						passing.seed, passing.subject = nil, holder
@@ -599,18 +638,22 @@ local function build(
 			end
 			table.insert(byMember[each.member], each)
 		end
+		-- One past the cap is untried again, so a later call's changes may bring it back.
 		pool = {}
 		for turn = 1, #nextPool do
 			for _, member in members do
-				if #pool < POOL and byMember[member][turn] then
-					table.insert(pool, byMember[member][turn])
+				local each = byMember[member][turn]
+				if each and #pool < explore.POOL then
+					table.insert(pool, each)
+				elseif each then
+					tried[code(each)] = nil
 				end
 			end
 		end
 	end
 
 	-- The fewest calls that keep what the kept ones reach, and the mutants any call catches.
-	kept = minimise.select(context, source, valid)
+	kept = minimise.select(context, source, valid, measured)
 
 	-- The calls again, os.time starting later: what changes reads the clock, and is checked by its type.
 	local shifted = table.clone(context)
@@ -730,28 +773,26 @@ local function build(
 		local written, why = text(tests)
 		plan.text, plan.problem = written, why
 	end
-	return plan, context, valid
+	return plan, context, valid, measured
 end
 
 -- Plans tests for `report`'s untested members by running them. The same as spec.plan's answer,
 -- with what was found and left out and, given the specs, what they reach and catch before and
 -- after.
 function explore.plan(report: inspect.Report, specFile: string, options: Options): Plan
-	local plan, context, entries = build(report, specFile, options)
+	local plan, context, entries, before = build(report, specFile, options)
 	local specs = options.specs
-	if not specs or plan.problem then
+	if not specs or not before or plan.problem then
 		return plan
 	end
-	local raw = fs.readFile(report.module)
-	local before = measure.module(context, raw, specs, nil, entries)
-	local after = before
-	if plan.text then
-		local all = table.clone(specs)
-		if not fs.isFile(specFile) then
-			table.insert(all, { file = specFile, path = paths.segments((string.gsub(specFile, "%.luau$", ""))) })
-		end
-		after = measure.module(context, raw, all, plan.text, entries)
+	-- Again with the new tests, or with the calls the search made: they name the closest call.
+	local all = table.clone(specs)
+	if plan.text and not fs.isFile(specFile) then
+		table.insert(all, { file = specFile, path = paths.segments((string.gsub(specFile, "%.luau$", ""))) })
 	end
+	local after = if plan.text or #entries > 0
+		then measure.module(context, fs.readFile(report.module), all, plan.text, entries)
+		else before
 	plan.before, plan.after, plan.left, plan.survivors = before.score, after.score, after.left, after.survivors
 	return plan
 end

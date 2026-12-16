@@ -111,12 +111,21 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
 
 - **Changed arguments.** Each number, string and table of a kept call is changed one way at a
   time: a number to `0`, one more or less, its negation, its double, and the numbers the module's
-  source holds and the ones either side; a string to `""`, the short strings the source holds
+  source holds and the ones either side, those it compares against first (with those it reads
+  from a module it requires by path: `Config.capacity` brings the `64` of `capacity = 64` there,
+  and `Config.items[id]` the keys of `items`); a string to `""`, a string each of the module's own `string.match`, `find`, `gsub`
+  and `gmatch` patterns matches and one beside it that it does not
+  (`"1111-11"` and `"1111-1"` for `"^(%d%d%d%d)%-%d%d$"`), the short strings the source holds
   (punctuation first), and itself followed by one of them or by a character text formats turn on
-  (a space, a newline, a digit, a quote, ...); a table loses its last element, repeats its
-  first, drops a field or changes one (the fields take turns, down to tables three levels deep),
-  and an empty one becomes a list or a map keyed by the source's words and table field names
-  (`{ tests = {} }`).
+  (a space, a newline, a digit, a quote, ..., an `é`, a byte that is not UTF-8); a table loses
+  its last element, repeats its first, becomes a map of its first under `text`, drops a field or
+  changes one (the fields take turns, down to tables three levels deep), and an empty one
+  becomes a list or a map keyed by the source's words and table field names
+  (`{ tests = {} }`). A list or a string also takes each length the source compares with `#`
+  (`#guests >= SEATS`, with `local SEATS = 5`) and one either side; a long list of one value is
+  written as `table.create(50, 1)`.
+  Before those, each argument, or field of a table argument, is made equal to another of its
+  type, so a check such as `trade.from == userId` takes both ways.
   The members take turns too, so one with many changes leaves room for the rest. A call at a
   number the source holds that takes another branch than the call it came from is kept too, so
   a test fails when a comparison moves (`>=` to `>`).
@@ -124,7 +133,9 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   passed as a recording value that notes what the code does with it: the fields it reads, whether
   it adds to them (a number), joins them to text (a string), calls them or loops over them. The
   next call passes a value of that shape: `total(order)` that reads `order.price * order.count`
-  gets `{ count = 1, price = 1 }`.
+  gets `{ count = 1, price = 1 }`. The call it builds is changed as a kept one is, so a field it
+  learned is tried equal to each other argument, and a field it could not type (built as `true`)
+  is tried as text and as a number (`type(message.id) == "string"`).
 - **Objects.** When a call returns a table of functions (an object built by a closure, or one
   with a metatable), each of its functions is called, and called again after another of them;
   the second call is kept when it gives something else, which shows what the first one changed:
@@ -139,7 +150,9 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
 
 - **Values one function makes and another takes.** When a function returns a table of a type
   another function's parameter has (`Timer.start(...): State`, `Timer.tick(state: State, ...)`),
-  the second is called with what the first returned, and the test checks what it changed:
+  the second is called with what the first returned, and the test checks what it changed. Each
+  function that returns the type is followed so, the one that returned it included (`add(cart)`
+  after `cart = add(...)`: state a call returns anew):
 
   ```luau
   test("tick(state, 1) returns true", function()
@@ -192,11 +205,16 @@ survivors 1 (no test fails when the code changes so: check what it does):
   true or false), and the call the search made that came closest; and each function defined but
   never called.
 - **survivors**: each mutant on a line the tests run that no test catches, with the change and
-  the line's code. Mutation counts up to 60 mutants, picked evenly through the file.
+  the line's code. Mutation counts up to 60 mutants, picked evenly through the file. One that
+  likely does just what the code did is marked `(likely equivalent: ...)`, so no test is chased
+  for it: `x * 1` made `x / 1`, `x + 0` made `x - 0`, `>` made `>=` in
+  `if value > best then best = value`, and `<` made `<=` in `table.sort`'s order function.
 
 These are where a test written by hand is worth the most, and the only tests left to write: write
-one for each in the same spec, run it, and generate again to see the lists empty. A module whose
-functions all have tests gets no new ones, only the measure, so the second run is the check.
+one for each in the same spec, run it, and generate again to see the lists empty. While the specs
+leave some of the module unrun, functions that have tests are searched too, and a call is kept
+only for a line or branch the specs miss or a mutant they let through; a module the specs cover
+whole gets no new tests, only the measure, so the second run is the check.
 `--json` has them as `before`, `after`, `left` and `survivors`.
 
 The spec is run as written before it is saved, twice; a test that fails either time is left out,
@@ -269,12 +287,15 @@ end)
 | `number`               | `1`                       | `0`, `-1`, `math.huge`, `0 / 0` (NaN)            |
 | `string`               | `"text"`                  | `""`, `string.rep("a", 10000)`                   |
 | `boolean`              | `true`                    | `false`                                          |
-| `{ T }`, `{ [K]: V }`  | `{ <a T> }`, `{}`         | `{}`                                             |
+| `{ T }`, `{ [number]: V }` | `{ <a T> }`, `{ <a V> }`  | `{}`                                             |
+| `{ [string]: V }`      | `{ text = <a V> }`, under the key a string argument gets | `{}`                                             |
+| `{ [K]: V }`, other K  | `{}`                      |                                                  |
+| `any`, no type         | `{}`, learned as it runs  | `1`, `"text"`                                    |
 | a record or its alias  | its required fields       |                                                  |
 | a record with functions (an interface) | a mock, made above the call: `Playthrough.mock({ send = function() end, ... })`, each function returning an example of its result | |
 | `Vector3`, `Vector2`, `CFrame`, `Color3`, `UDim`, `UDim2` | a value | the zero or identity value          |
 | `Instance`             | `Instance.new("Folder")`  |                                                  |
-| a literal or a union   | its first member          |                                                  |
+| a literal or a union   | its first member          | those of its first member                        |
 | a function type        | a function that returns a value of its result type |                         |
 | optional (`T?`)        | as `T`                    | and `nil`                                        |
 | anything else          | `{}` (`{} :: any`, with a TODO, in `--static`) |                                   |
@@ -320,7 +341,7 @@ with a message saying why. Run it again and it adds nothing.
 | `--member <name>`     | Only that function's tests.                                            |
 | `--static`            | Read the source only, run nothing: tests with a TODO for each exact value. |
 | `--dry-run`           | Print the file it would write; write nothing.                          |
-| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped, before, after, left, survivors }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why; `before` and `after` are `{ lines, linesTotal, branches, branchesTotal, killed, mutants }`; `left` is `{ line, member, condition, way, closest }` per branch arm no test takes (`{ line, member }` per function never called); `survivors` is `{ line, change, code }` per mutant no test catches. |
+| `--json`              | Print `{ file, exists, written, alias, specs, tests: [{ name, member, kind, code, snippet }], text, problem, findings, dropped, before, after, left, survivors }`. `text` is the whole file; `snippet` is the test as a VS Code snippet (with `--static`, each argument a tab stop); `findings` and `dropped` are the calls not written, and why; `before` and `after` are `{ lines, linesTotal, branches, branchesTotal, killed, mutants }`; `left` is `{ line, member, condition, way, closest }` per branch arm no test takes (`{ line, member }` per function never called); `survivors` is `{ line, change, code, likely }` per mutant no test catches (`likely`, when set, says why it is likely equivalent). |
 
 ## In VS Code
 

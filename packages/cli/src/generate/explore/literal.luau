@@ -229,6 +229,16 @@ local function inline(value: any, state: State): string?
 	if not keys then
 		return nil
 	end
+	-- A long list of one value, as a module measuring a length is passed one.
+	local first = value[1]
+	local same = array and #keys >= 20 and type(first) ~= "table"
+	for _, item in value do
+		same = same and item == first
+	end
+	local each = if same then scalar(first, state) else nil
+	if each then
+		return `table.create({#keys}, {each})`
+	end
 	state.seen[value] = true
 	local parts = {}
 	for _, k in keys do

@@ -91,9 +91,9 @@ test("inspect --json and generate --dry-run --json from the CLI", { skip: !hasLu
 	const plan = await runJson<Generated>(lune, ["generate", "packages/runtime/src/Shared/Assertions/Values.luau", "--dry-run", "--json"], options);
 	assert.equal(plan.file, "tests/runtime/Shared/Assertions/Values.spec.luau");
 	assert.equal(plan.written, false);
-	// Tests only for the functions no spec tests, each as a snippet that calls it.
-	const untested = new Set(report.members.filter((member) => member.tests.length === 0).map((member) => member.name));
-	assert.ok(plan.tests.length > 0 && plan.tests.every((generated) => untested.has(generated.member)));
+	// Tests for the functions no spec tests (and for what the specs leave unrun), each as a snippet that calls it.
+	const members = new Set(report.members.map((member) => member.name));
+	assert.ok(plan.tests.length > 0 && plan.tests.every((generated) => members.has(generated.member)));
 	assert.match(plan.tests.find((generated) => generated.member === "asymmetric")?.snippet ?? "", /Values\.asymmetric\("text", check\)/);
 });
 
@@ -109,6 +109,10 @@ test("leftMessage says what no test does, and the closest call tried", () => {
 	assert.equal(leftMessage({ line: 4, member: "Grade.of", condition: "score < 0", way: false }), "No test makes `score < 0` false.");
 	assert.equal(leftMessage({ line: 9, member: "never" }), "No test calls never.");
 	assert.equal(leftMessage({ line: 7, change: "< -> <=", code: "if a < b then" }), "No test fails when < -> <= here.");
+	assert.equal(
+		leftMessage({ line: 9, change: "* -> /", code: "return n * 1", likely: "x * 1 is x / 1" }),
+		"No test fails when * -> / here. Likely equivalent: x * 1 is x / 1.",
+	);
 });
 
 test("stub starts from the closest call, with the module named as the spec names it", () => {
