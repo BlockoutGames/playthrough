@@ -221,6 +221,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			nameOf = function(instance: any): string?
 				return if membrane.real(instance) then instance.Name else nil
 			end,
+			copied = tree.copied,
 			sourceOf = function(instance: any): (string?, string?)
 				local real = membrane.real(instance)
 				if real and real:IsA("ModuleScript") and real.Source ~= "" then

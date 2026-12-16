@@ -58,7 +58,9 @@ return function(engine: Engine.Engine): Players
 	-- Copies of `from`'s children (a Lune instance, or nil) into `into`.
 	local function cloneInto(from: any, into: any)
 		for _, item in if from then from:GetChildren() else {} do
-			item:Clone().Parent = into
+			local copy = item:Clone()
+			engine.tree.copied(item, copy)
+			copy.Parent = into
 		end
 	end
 

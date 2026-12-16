@@ -26,6 +26,7 @@ export type Tree = {
 	game: any,
 	scriptOf: (file: string) -> any?, -- the instance a file became, or nil when it is not in the tree
 	fileOf: (instance: any) -> string?, -- the module file behind an instance, or nil
+	copied: (original: any, copy: any) -> (), -- a Clone of `original` runs the same files, as a cloned script keeps its Source
 	nameOf: (instance: any) -> string?, -- the instance's name, or nil for anything else
 	root: Node, -- the sourcemap it was built from, for stages that build their own
 	signalBehavior: string?, -- the project's Workspace.SignalBehavior, when it sets one
@@ -153,6 +154,13 @@ function instances.new(root: Node, lenient: boolean?, signalBehavior: string?): 
 		end,
 		fileOf = function(instance: any): string?
 			return fileOf[instance]
+		end,
+		copied = function(original: any, copy: any)
+			fileOf[copy] = fileOf[original]
+			local from, to = original:GetDescendants(), copy:GetDescendants()
+			for index, item in from do
+				fileOf[to[index]] = fileOf[item]
+			end
 		end,
 		nameOf = function(instance: any): string?
 			return if typeof(instance) == "Instance" then instance.Name else nil

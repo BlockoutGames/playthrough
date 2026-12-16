@@ -34,6 +34,43 @@ return Playthrough.spec(function()
 		end).toThrow("the project file sets Lighting.Brightness to a value it cannot take: bright")
 	end)
 
+	test("a copy of a script folder runs the same files, as a cloned script keeps its Source", function()
+		local tree = instances.new({
+			name = "Game",
+			className = "DataModel",
+			children = {
+				{
+					name = "StarterPlayer",
+					className = "StarterPlayer",
+					children = {
+						{
+							name = "StarterPlayerScripts",
+							className = "StarterPlayerScripts",
+							children = {
+								{
+									name = "Client",
+									className = "Folder",
+									children = {
+										{
+											name = "State",
+											className = "ModuleScript",
+											filePaths = { "src/client/State.luau" },
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		})
+		local client = tree.game:GetService("StarterPlayer").StarterPlayerScripts.Client
+		local copy = client:Clone()
+		tree.copied(client, copy)
+		expect(tree.fileOf(copy.State)).toBe("src/client/State.luau")
+		expect(tree.scriptOf("src/client/State.luau")).toBe(client.State) -- the file's own instance stays the original
+	end)
+
 	test("a node's Tags and Attributes become its tags and attributes, as Rojo builds them", function()
 		local tree = instances.new({
 			name = "Game",
