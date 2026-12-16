@@ -144,7 +144,9 @@ expect(player:GetAttribute("Coins")).toBe(90)
   fidelities the stage cannot read the mesh, so give the pieces Roblox would with
   `stage:collision(meshPart, { { CFrame = CFrame.new(0, -4.5, 0), Size = Vector3.new(10, 1, 10) },
   { CFrame = ..., Size = ..., Shape = Enum.PartType.Wedge } })` (each piece in the part's space). There is
-  no simulation: parts are where the code, `stage:set` or `stage:physics` puts them.
+  no simulation: parts are where the code, `stage:set` or `stage:physics` puts them. A query
+  tests exactly only the parts whose box is near its own, so a big map stays fast (100 raycasts
+  among 45 parts take about 0.08 s).
 - **Terrain's voxels.** `workspace.Terrain` keeps Roblox's 4-stud cells, each a material and an
   occupancy: `FillBlock`, `FillBall`, `FillRegion`, `ReadVoxels` and `WriteVoxels` (regions on the
   grid, resolution 4; `ReadVoxels`' arrays are `[x][y][z]` with a `Size`). Casts hit terrain
