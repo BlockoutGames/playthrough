@@ -28,7 +28,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   them. They run at once or deferred, as your place's `Workspace.SignalBehavior` says (deferred
   when it says nothing, as on Roblox); `backstage({ signals = "immediate" })` overrides it.
 - **Roblox's rules where Lune is looser or stricter.** `Destroy` leaves an instance readable with
-  its `Parent` locked and its connections gone; read-only properties refuse writes; a callback
+  its `Parent` locked and its connections gone (setting the `Parent` it has, `nil`, is no change,
+  so Roblox lets it pass, as Fusion's cleanup relies on); read-only properties refuse writes; a callback
   (`OnServerInvoke`) cannot be read back; `Text = 5` becomes `"5"`; an attribute keeps a whole number whole (a Unix time, `2 ^ 40`), where
   Lune's own would round it; `Material = "Neon"` becomes
   the Enum item; a part's `Position` moves its `CFrame`; a reference (`Adornee`) goes back to

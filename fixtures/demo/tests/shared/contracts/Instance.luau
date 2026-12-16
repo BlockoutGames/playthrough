@@ -154,6 +154,7 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(function()
 			folder.Parent = e.game:GetService("Workspace")
 		end).toThrow("The Parent property of Contract is locked")
+		folder.Parent = nil -- the parent it has: no change, so the lock does not refuse it
 		folder:Destroy() -- again: nothing more happens
 	end)
 

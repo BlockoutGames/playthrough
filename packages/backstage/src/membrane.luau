@@ -230,17 +230,17 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 
 	-- Parent changes with their events, in Roblox's order.
 	local function setParent(real: any, parent: any)
-		if destroyed[real] then
+		local old = real.Parent
+		-- Roblox checks for no change before the lock: Parent = nil on a destroyed instance is quiet.
+		if old == parent then
+			return
+		elseif destroyed[real] then
 			error(
 				`The Parent property of {real.Name} is locked, current parent: NULL, new parent {if parent
 					then parent.Name
 					else "NULL"}`,
 				3
 			)
-		end
-		local old = real.Parent
-		if old == parent then
-			return
 		elseif parent and (parent == real or parent:IsDescendantOf(real)) then
 			error(
 				`Attempt to set parent of {real:GetFullName()} to {parent:GetFullName()} would result in circular reference`,
