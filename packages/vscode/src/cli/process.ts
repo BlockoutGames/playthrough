@@ -54,7 +54,7 @@ export function resolveCommand(command: string, options: ResolveOptions): string
 }
 
 export const notFound = (command: string) =>
-	new Error(`Could not find "${command}". Install the playthrough CLI with Rokit, or set playthrough.command.`);
+	new Error(`Could not find "${command}". Run "Playthrough: Install or Update the Command-Line Tool", install it with Rokit, or fix playthrough.command.`);
 
 /** How long a run told to stop has to end its Studio sessions before it is ended itself. */
 export const STOP_GRACE_MS = 5000;

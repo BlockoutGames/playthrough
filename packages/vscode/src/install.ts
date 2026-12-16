@@ -6,7 +6,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { hasAnyManaged, install, managedPath, readChecksums } from "./cli/install";
 
-export const INSTALL_DOCS = "https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/guide/installation.md";
+const INSTALL_DOCS = "https://github.com/BlockoutGames/playthrough/blob/HEAD/docs/guide/installation.md";
 const MISSING = "Playthrough needs its command-line tool.";
 
 let context: vscode.ExtensionContext | undefined;

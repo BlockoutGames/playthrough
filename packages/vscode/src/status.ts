@@ -6,7 +6,7 @@ import { ARGS } from "./cli/command";
 import { capture } from "./cli/process";
 import { findCommand, messageOf, project } from "./config/settings";
 
-export const WALKTHROUGH = "blockoutgames.playthrough#start";
+const WALKTHROUGH = "blockoutgames.playthrough#start";
 
 const MENU: (vscode.QuickPickItem & { command: string; args?: unknown[] })[] = [
 	{ label: "$(run-all) Run all tests", command: "playthrough.runAll" },

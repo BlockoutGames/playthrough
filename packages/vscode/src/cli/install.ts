@@ -17,7 +17,7 @@ export function targetOf(platform: string, arch: string): string | undefined {
 export const downloadUrl = (version: string, target: string) =>
 	`https://github.com/BlockoutGames/playthrough/releases/download/v${version}/playthrough-${version}-${target}.zip`;
 
-export const programName = (platform: string) => (platform === "win32" ? "playthrough.exe" : "playthrough");
+const programName = (platform: string) => (platform === "win32" ? "playthrough.exe" : "playthrough");
 
 /** Where the copy of a version lives in the extension's storage. */
 export const managedPath = (storage: string, version: string, platform: string) =>
@@ -74,12 +74,12 @@ export function readChecksums(file: string): Checksums | undefined {
 }
 
 /** The SHA-256 the extension carries for this version and target; throws when it has none. */
-export function expectedHash(checksums: Checksums | undefined, version: string, target: string): string {
+function expectedHash(checksums: Checksums | undefined, version: string, target: string): string {
 	if (!checksums) {
 		throw new Error("This build of the extension carries no checksums, so it cannot install the command-line tool. Install it with Rokit, or set playthrough.command.");
 	}
 	const expected = checksums.version === version ? checksums.sha256?.[target] : undefined;
-	if (!expected) throw new Error(`The extension carries no checksum for playthrough ${version} on ${target}.`);
+	if (!expected) throw new Error(`The extension carries no checksum for playthrough ${version} on ${target}. Install it with Rokit, or set playthrough.command.`);
 	return expected.toLowerCase();
 }
 
@@ -88,12 +88,12 @@ export function verify(zip: Buffer, checksums: Checksums | undefined, version: s
 	const expected = expectedHash(checksums, version, target);
 	const actual = crypto.createHash("sha256").update(zip).digest("hex");
 	if (actual !== expected) {
-		throw new Error(`The download of playthrough ${version} does not match its checksum (got ${actual}, expected ${expected}); it was not installed.`);
+		throw new Error(`The download of playthrough ${version} does not match its checksum (got ${actual}, expected ${expected}); it was not installed. Try again; if it keeps failing, install it with Rokit.`);
 	}
 }
 
 /** The version a program prints for `--version`, or an error. */
-export function versionOf(file: string): Promise<string> {
+function versionOf(file: string): Promise<string> {
 	return new Promise((resolve, reject) =>
 		childProcess.execFile(file, ["--version"], { windowsHide: true, timeout: 30000 }, (error, stdout) =>
 			error ? reject(error) : resolve(stdout.trim()),
@@ -113,7 +113,7 @@ export interface InstallOptions {
 
 async function fetchBuffer(url: string): Promise<Buffer> {
 	const response = await fetch(url, { redirect: "follow" });
-	if (!response.ok) throw new Error(`Downloading ${url} failed: ${response.status} ${response.statusText}`);
+	if (!response.ok) throw new Error(`Downloading ${url} failed (${response.status} ${response.statusText}). Check the connection and try again, or install it with Rokit.`);
 	return Buffer.from(await response.arrayBuffer());
 }
 
@@ -123,7 +123,7 @@ export async function install(options: InstallOptions): Promise<string> {
 	const arch = options.arch ?? process.arch;
 	const { version, storage } = options;
 	const target = targetOf(platform, arch);
-	if (!target) throw new Error(`Playthrough has no command-line tool for ${platform} ${arch}.`);
+	if (!target) throw new Error(`Playthrough has no command-line tool for ${platform} ${arch}. Build it from source and set playthrough.command.`);
 	// Refused before downloading anything: an unverifiable download is never run.
 	expectedHash(options.checksums, version, target);
 	const url = downloadUrl(version, target);
@@ -145,7 +145,7 @@ export async function install(options: InstallOptions): Promise<string> {
 	const found = await versionOf(file).catch((error: Error) => `an error: ${error.message}`);
 	if (found !== `playthrough ${version}`) {
 		fs.rmSync(folder, { recursive: true, force: true });
-		throw new Error(`The installed playthrough says ${found}, not playthrough ${version}; it was removed.`);
+		throw new Error(`The installed playthrough says ${found}, not playthrough ${version}; it was removed. Try installing again, or install it with Rokit.`);
 	}
 	removeOlder(storage, version);
 	return file;

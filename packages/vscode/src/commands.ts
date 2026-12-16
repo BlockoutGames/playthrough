@@ -186,7 +186,7 @@ export function registerCommands(tests: Tests, runner: Runner, serve: Serve): vs
 		const file = path.relative(folder.uri.fsPath, editor.document.uri.fsPath).split(path.sep).join("/");
 		const entry = tests.get(file);
 		if (!entry) {
-			vscode.window.showInformationMessage("This file is not a Playthrough spec.");
+			vscode.window.showInformationMessage("This file is not a Playthrough spec. Open a spec (such as Shop.spec.luau) to run it.");
 			return undefined;
 		}
 		return { entry, editor };
