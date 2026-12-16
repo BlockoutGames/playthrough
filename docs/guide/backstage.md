@@ -60,7 +60,9 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `TextChatMessage`'s `Timestamp` is the Unix epoch until `stage:set` gives it one.
   `TeleportOptions` has `ReservedServerId`, `ServerInstanceId`, `ShouldReserveServer` and
   `SetTeleportData`/`GetTeleportData` (nothing teleports: stub TeleportService's methods). A new
-  `InputObject` reads Roblox's defaults (`KeyCode.Unknown`, `UserInputType.None`, a zero `Delta`). A datatype
+  `InputObject` reads Roblox's defaults (`KeyCode.Unknown`, `UserInputType.None`, a zero `Delta`), a
+  Player's `MembershipType` is `None` and UserInputService's `PreferredInput` is `KeyboardAndMouse`
+  until `stage:set` gives the instance, or its class, another. A datatype
   given a stage instance takes the instance behind it (`Content.fromObject(capture)`).
 - **Time that moves only when you say.** `stage:advance(seconds)` runs 60 Hz frames, on a
   fixed grid of the clock however you slice `advance`:
@@ -163,7 +165,7 @@ it at the integration level.
 | `stage:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance. Inside `fn`, the same method on the same instance is the built-in, not the stub again (on other instances, the stub), so an `fn` that acts and then lets the engine answer calls it. Without `fn`, a spy on the built-in. |
 | `stage:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... A table reaches an engine event's handlers as it is (a copy if it holds EnumItems, which the stage's code gets as its own), and a remote's or a bindable's as a copy, as Roblox sends them. `stage:fire(signal, ...)` fires a signal the engine made: `CollectionService:GetInstanceAddedSignal(tag)`, `GetPropertyChangedSignal(name)`. |
 | `stage:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
-| `stage:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none. `stage:set(instance, { Size = ..., Position = ... })` sets several before deferred work runs, as one engine step. |
+| `stage:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none, a member Lune does not know included (it then has a `GetPropertyChangedSignal` too). `stage:set(instance, { Size = ..., Position = ... })` sets several before deferred work runs, as one engine step. |
 | `stage:listeners(signal)` | How many connections are connected to an engine signal now (`stage:listeners(part.Touched)`). Code gets no `signal:GetConnections()`, as on Roblox, where no script has it. |
 | `stage:physics(part, values)` | Moves a part as physics does: `values` sets `CFrame`, `Position`, `AssemblyLinearVelocity`, `AssemblyAngularVelocity` with no change events; `Touched` and `TouchEnded` fire for contact it starts or ends. |
 | `stage:collision(part, pieces?)` | The collision geometry Roblox would read from a mesh the stage cannot: pieces `{ CFrame?, Size, Shape? }` in the part's space (`Shape` an `Enum.PartType`, `Block` by default), or nil for the part's box. Ignored while its `CollisionFidelity` is `Box`. |

@@ -477,6 +477,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			if
 				reflection.datatype(real.ClassName, property) == nil
 				and reflection.kind(real.ClassName, property) == nil
+				and not newer(real, property)
 			then
 				error(`{property} is not a valid property name.`, 2)
 			end

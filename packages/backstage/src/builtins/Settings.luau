@@ -5,7 +5,9 @@
 -- GetControlPoints and GetControlPoint, kept per instance; a TextChatMessage's Timestamp, the
 -- Unix epoch until stage:set gives it one; TeleportOptions' ReservedServerId ("" until code sets
 -- it) and SetTeleportData / GetTeleportData, kept per instance; an InputObject's KeyCode
--- (Unknown), UserInputType and UserInputState (None), Position and Delta (zero) until written.
+-- (Unknown), UserInputType and UserInputState (None), Position and Delta (zero) until written; a
+-- Player's MembershipType (None) and UserInputService's PreferredInput (KeyboardAndMouse) until
+-- stage:set gives the instance, or its class, another.
 -- Does not claim the other user settings' effects, or
 -- Path2D's curve math (GetPositionOnCurve and the rest error until stubbed).
 
@@ -55,6 +57,8 @@ return function(engine: Engine.Engine): Settings
 		Position = roblox.Vector3.zero,
 		Delta = roblox.Vector3.zero,
 	}
+	membrane.classValues.Player = { MembershipType = roblox.Enum.MembershipType.None }
+	membrane.classValues.UserInputService = { PreferredInput = roblox.Enum.PreferredInput.KeyboardAndMouse }
 	local teleportData: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
 	engine.builtin("TeleportOptions", {
 		SetTeleportData = function(options: any, data: any)
