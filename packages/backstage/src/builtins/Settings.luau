@@ -7,7 +7,8 @@
 -- it) and SetTeleportData / GetTeleportData, kept per instance; an InputObject's KeyCode
 -- (Unknown), UserInputType and UserInputState (None), Position and Delta (zero) until written; a
 -- Player's MembershipType (None) and UserInputService's PreferredInput (KeyboardAndMouse) until
--- stage:set gives the instance, or its class, another.
+-- stage:set gives the instance, or its class, another; the asset ids whose default on Roblox is
+-- not empty (a ScrollingFrame's images, a Sky's, a ParticleEmitter's Texture).
 -- Does not claim the other user settings' effects, or
 -- Path2D's curve math (GetPositionOnCurve and the rest error until stubbed).
 
@@ -69,6 +70,24 @@ return function(engine: Engine.Engine): Settings
 			return teleportData[options]
 		end,
 	})
+	-- The asset ids whose Roblox default is not empty (the rest read "": membrane.luau).
+	membrane.classValues.ScrollingFrame = {
+		TopImage = "rbxasset://textures/ui/Scroll/scroll-top.png",
+		MidImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
+		BottomImage = "rbxasset://textures/ui/Scroll/scroll-bottom.png",
+	}
+	membrane.classValues.ParticleEmitter = { Texture = "rbxasset://textures/particles/sparkles_main.dds" }
+	membrane.classValues.ImageHandleAdornment = { Image = "rbxasset://textures/SurfacesDefault.png" }
+	membrane.classValues.Sky = {
+		SkyboxBk = "rbxasset://textures/sky/sky512_bk.tex",
+		SkyboxDn = "rbxasset://textures/sky/sky512_dn.tex",
+		SkyboxFt = "rbxasset://textures/sky/sky512_ft.tex",
+		SkyboxLf = "rbxasset://textures/sky/sky512_lf.tex",
+		SkyboxRt = "rbxasset://textures/sky/sky512_rt.tex",
+		SkyboxUp = "rbxasset://textures/sky/sky512_up.tex",
+		SunTextureId = "rbxasset://sky/sun.jpg",
+		MoonTextureId = "rbxasset://sky/moon.jpg",
+	}
 	membrane.classValues.TextChatMessage = { Timestamp = datetime.new(engine.scheduler.unixTime).fromUnixTimestamp(0) }
 
 	local wrapped = membrane.wrap(userSettings)

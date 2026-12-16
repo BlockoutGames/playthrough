@@ -81,6 +81,23 @@ local function contentText(real: any): string
 	return (string.gsub(text, "&(%a+);", ESCAPES))
 end
 
+-- A ContentId property's Content twin, or the reverse (Image and ImageContent, MeshId and
+-- MeshContent, TextureID and TextureContent), which Roblox keeps in step; nil for none.
+local function twinOf(class: string, key: string): string?
+	local datatype = reflection.datatype(class, key)
+	local base = string.match(key, "^(.+)Content$") or key
+	local names = if datatype == "ContentId"
+		then { key .. "Content", (string.gsub(key, "I[dD]$", "")) .. "Content" }
+		else { base, base .. "Id", base .. "ID" }
+	for _, name in names do
+		local other = reflection.datatype(class, name)
+		if (datatype == "ContentId" and other == "Content") or (datatype == "Content" and other == "ContentId") then
+			return name
+		end
+	end
+	return nil
+end
+
 -- `value` as Roblox would convert it for a property of type `datatype`, or nil.
 local function coerce(datatype: string?, value: any): any
 	if datatype == "String" and type(value) == "number" then
@@ -194,6 +211,8 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			return true, real.CFrame.Position
 		elseif key == "ContentText" and (real:IsA("TextLabel") or real:IsA("TextButton") or real:IsA("TextBox")) then
 			return true, contentText(real)
+		elseif key == "LocalizedText" and (real:IsA("TextLabel") or real:IsA("TextButton")) then
+			return true, real.Text -- a stage has no localization table to translate it with
 		end
 		local ok, value = pcall(function()
 			return real[key]
@@ -204,6 +223,10 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				if given and given[key] ~= nil then
 					return true, given[key]
 				end
+			end
+			-- Lune keeps no asset id's default: Roblox's is empty, but for the few built-ins give.
+			if reflection.datatype(real.ClassName, key) == "ContentId" then
+				return true, ""
 			end
 		end
 		return ok, value
@@ -310,6 +333,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			return
 		end
 		local _, old = read(real, key)
+		local datatype = reflection.datatype(real.ClassName, key)
 		if key == "Position" and real:IsA("BasePart") then
 			real.CFrame = roblox.CFrame.new(raw) * real.CFrame.Rotation
 			if not quiet then
@@ -320,7 +344,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				real[key] = raw
 			end)
 			if not ok then
-				local converted = coerce(reflection.datatype(real.ClassName, key), raw)
+				local converted = coerce(datatype, raw)
 				if converted ~= nil then
 					raw = converted
 					ok, problem = pcall(function()
@@ -329,7 +353,6 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				end
 			end
 			local over = owned[real]
-			local datatype = reflection.datatype(real.ClassName, key)
 			if ok then
 				if over then
 					over[key] = nil
@@ -347,8 +370,19 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			end
 		end
 		local _, new = read(real, key)
+		-- In step before either change event fires, so a handler of one reads the other's new value.
+		local twin = if datatype == "ContentId" or datatype == "Content" then twinOf(real.ClassName, key) else nil
+		local before, after
+		if twin then
+			_, before = read(real, twin)
+			after = if datatype == "ContentId" then roblox.Content.fromUri(new) else new.Uri or ""
+			real[twin] = after
+		end
 		if new ~= old and not quiet then
 			changed(real, key, new)
+		end
+		if twin and after ~= before and not quiet then
+			changed(real, twin, after)
 		end
 	end
 

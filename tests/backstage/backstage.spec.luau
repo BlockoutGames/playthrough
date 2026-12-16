@@ -1081,6 +1081,52 @@ return Playthrough.spec(function()
 			expect(content.Object.ClassName).toBe("Capture")
 		end)
 
+		test("asset ids read Roblox's defaults, and an image keeps Image and ImageContent in step", function()
+			local stage = fixture({ signals = "immediate" })
+			local g = stage:require(GLOBALS)
+			local new = stage.Instance.new
+			for _, read in
+				{
+					{ new("ImageLabel").Image, "" },
+					{ new("ImageButton").Image, "" },
+					{ new("ImageButton").HoverImage, "" },
+					{ new("ImageButton").PressedImage, "" },
+					{ new("Sound").SoundId, "" },
+					{ new("Decal").Texture, "" },
+					{ new("Texture").Texture, "" },
+					{ new("MeshPart").MeshId, "" },
+					{ new("Animation").AnimationId, "" },
+					{ new("VideoFrame").Video, "" },
+					{ new("ParticleEmitter").Texture, "rbxasset://textures/particles/sparkles_main.dds" },
+					{ new("ScrollingFrame").TopImage, "rbxasset://textures/ui/Scroll/scroll-top.png" },
+					{ new("Sky").SkyboxBk, "rbxasset://textures/sky/sky512_bk.tex" },
+				}
+			do
+				expect(read[1]).toBe(read[2])
+			end
+			local label = new("TextLabel")
+			label.Text = "Play"
+			expect(label.LocalizedText).toBe("Play")
+
+			local image = new("ImageLabel")
+			expect(image.ImageContent).toBe(g.Content.none)
+			local heard = {}
+			image:GetPropertyChangedSignal("ImageContent"):Connect(function()
+				table.insert(heard, image.Image) -- already in step
+			end)
+			image.Image = "rbxassetid://1"
+			expect(image.ImageContent).toBe(g.Content.fromUri("rbxassetid://1"))
+			image.ImageContent = g.Content.fromUri("rbxassetid://2")
+			expect(image.Image).toBe("rbxassetid://2")
+			image.Image = "rbxassetid://2" -- no change: no event
+			image.ImageContent = g.Content.none
+			expect(image.Image).toBe("")
+			expect(heard).toEqual({ "rbxassetid://1", "rbxassetid://2", "" })
+			local part = new("MeshPart")
+			stage:set(part, "MeshContent", g.Content.fromUri("rbxassetid://3"))
+			expect(part.MeshId).toBe("rbxassetid://3")
+		end)
+
 		test("settings() is one GlobalSettings with its Network settings", function()
 			local G = fixture():require(GLOBALS)
 			expect(G.settings()).toBe(G.settings())

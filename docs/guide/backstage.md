@@ -47,7 +47,12 @@ expect(player:GetAttribute("Coins")).toBe(90)
   each as the same item, but a spec calling the stage's modules straight with an EnumItem passes
   `stage.Enum`'s (`stage.Enum.KeyCode.E`), which is the Enum the stage's code sees. Lune's own
   datatypes' fields (`font.Weight`) give Lune's. `GetDescendants` is in
-  tree order; a label's `ContentText` is its `Text` as a player reads it (rich text tags out); a
+  tree order; a label's `ContentText` is its `Text` as a player reads it (rich text tags out),
+  and its `LocalizedText` its `Text` (a stage translates nothing); an asset id (`Image`,
+  `SoundId`, `Texture`, `MeshId`...) reads Roblox's default, `""` but for the few Roblox fills (a
+  `Sky`'s, a `ScrollingFrame`'s images, a `ParticleEmitter`'s sparkles), and keeps in step with its
+  `Content` twin as Roblox does: `Image = "rbxassetid://1"` makes `ImageContent`
+  `Content.fromUri("rbxassetid://1")`, and the other way round; a
   ModuleScript the code made at run time runs its `Source` when required; a client's game `IsLoaded` (a server's says false, as Studio's does); the game is an unpublished
   place (`PlaceId`, `GameId`, `CreatorId`, `PlaceVersion` 0, `PrivateServerId` `""`) until `stage:set`
   says otherwise; and
