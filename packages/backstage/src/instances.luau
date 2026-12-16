@@ -108,7 +108,18 @@ function instances.new(root: Node, lenient: boolean?, signalBehavior: string?): 
 	local function assign(instance: any, node: Node)
 		for name, value in (node.properties or {}) :: { [string]: any } do
 			local ok = pcall(function()
-				instance[name] = projectValue(instance, name, value)
+				-- Rojo's two that are no property: Tags (CollectionService's) and Attributes.
+				if name == "Tags" then
+					for _, tag in value do
+						instance:AddTag(tag)
+					end
+				elseif name == "Attributes" then
+					for key, attribute in value do
+						instance:SetAttribute(key, attribute)
+					end
+				else
+					instance[name] = projectValue(instance, name, value)
+				end
 			end)
 			if not ok then
 				error(`the project file sets {node.name}.{name} to a value it cannot take: {tostring(value)}`, 0)

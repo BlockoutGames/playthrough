@@ -33,4 +33,27 @@ return Playthrough.spec(function()
 			instances.new(root)
 		end).toThrow("the project file sets Lighting.Brightness to a value it cannot take: bright")
 	end)
+
+	test("a node's Tags and Attributes become its tags and attributes, as Rojo builds them", function()
+		local tree = instances.new({
+			name = "Game",
+			className = "DataModel",
+			children = {
+				{
+					name = "Workspace",
+					className = "Workspace",
+					children = {
+						{
+							name = "Board",
+							className = "Part",
+							properties = { Tags = { "Leaderboard", "Lit" }, Attributes = { Rank = 3 } },
+						},
+					},
+				},
+			},
+		})
+		local board = tree.game:GetService("Workspace").Board
+		expect(board:GetTags()).toEqual({ "Leaderboard", "Lit" })
+		expect(board:GetAttribute("Rank")).toBe(3)
+	end)
 end)
