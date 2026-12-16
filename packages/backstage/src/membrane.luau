@@ -280,12 +280,12 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				`The Parent property of {real.Name} is locked, current parent: NULL, new parent {if parent
 					then parent.Name
 					else "NULL"}`,
-				3
+				0
 			)
 		elseif parent and (parent == real or parent:IsDescendantOf(real)) then
 			error(
 				`Attempt to set parent of {real:GetFullName()} to {parent:GetFullName()} would result in circular reference`,
-				3
+				0
 			)
 		end
 		local moved = descendants(real, { real })
@@ -335,7 +335,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		local _, old = read(real, key)
 		local datatype = reflection.datatype(real.ClassName, key)
 		if key == "Position" and real:IsA("BasePart") then
-			real.CFrame = roblox.CFrame.new(raw) * real.CFrame.Rotation
+			real.CFrame = datatypes.call(roblox.CFrame.new, raw) * real.CFrame.Rotation
 			if not quiet then
 				changed(real, "CFrame", real.CFrame)
 			end
@@ -365,8 +365,10 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 					owned[real] = over
 				end
 				over[key] = if raw == nil then NONE else raw
+			elseif datatype == nil and reflection.kind(real.ClassName, key) == nil then
+				error(`{key} is not a valid member of {real.ClassName} "{real:GetFullName()}"`, 0)
 			else
-				error(problem, 3)
+				error(datatypes.message(problem), 0)
 			end
 		end
 		local _, new = read(real, key)
@@ -438,7 +440,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 	local function selfOf(proxy: any, member: string): any
 		local real = reals[proxy]
 		if real == nil then
-			error(`Expected ':' not '.' calling member function {member}`, 3)
+			error(`Expected ':' not '.' calling member function {member}`, 0)
 		end
 		return real
 	end
@@ -517,7 +519,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				and reflection.kind(real.ClassName, property) == nil
 				and not newer(real, property)
 			then
-				error(`{property} is not a valid property name.`, 2)
+				error(`{property} is not a valid property name.`, 0)
 			end
 			return signalIn(propertySignals, real, property, `{real.Name}.{property} changed`)
 		end,
@@ -560,6 +562,13 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		end,
 	}
 
+	-- Each raises Lune's errors as the strings Roblox's engine raises.
+	for name, method in instanceMethods do
+		instanceMethods[name] = function(...: any): ...any
+			return datatypes.call(method, ...)
+		end
+	end
+
 	-- A stub's or built-in's spec-side view: it gets Lune's EnumItems and its own come back as the
 	-- stage's stand-ins, as a native method's do.
 	local crossings: { [Method]: Method } = weak()
@@ -567,7 +576,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		local found = crossings[method]
 		if found == nil then
 			found = function(proxy: any, ...: any): ...any
-				return datatypes.outward(method(proxy, datatypes.inward(...)))
+				return datatypes.outward(datatypes.call(method, proxy, datatypes.inward(...)))
 			end
 			crossings[method] = found
 		end
@@ -594,9 +603,9 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				method = function(proxy: any, ...: any): ...any
 					local target = reals[proxy]
 					if target == nil then
-						error(`Expected ':' not '.' calling member function {member}`, 2)
+						error(`Expected ':' not '.' calling member function {member}`, 0)
 					end
-					return wrapAll(target[member](target, unwrapAll(...)))
+					return wrapAll(datatypes.call(target[member], target, unwrapAll(...)))
 				end
 				nativeMethods[member] = method
 			end
@@ -637,7 +646,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		if kind == "event" then
 			return signalIn(events, real, key, `{real.Name}.{key}`)
 		elseif kind == "callback" then
-			error(`{key} is a callback member of {class}; you can only set the callback value, get is not available`, 3)
+			error(`{key} is a callback member of {class}; you can only set the callback value, get is not available`, 0)
 		elseif kind == "method" then
 			return noStandIn(class, key)
 		end
@@ -650,7 +659,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		then
 			error(`{class}.{key} has no value in unit specs until the engine sets one: stage:set it, or its class`, 3)
 		end
-		error(`{key} is not a valid member of {class} "{real:GetFullName()}"`, 3)
+		error(`{key} is not a valid member of {class} "{real:GetFullName()}"`, 0)
 	end
 
 	local function newindex(real: any, key: string, value: any)
@@ -662,9 +671,9 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			byName[key] = value
 			return
 		elseif kind == "readOnly" then
-			error(`Unable to assign property {key}. Property is read only`, 3)
+			error(`Unable to assign property {key}. Property is read only`, 0)
 		elseif kind == "event" or kind == "method" then
-			error(`{key} is not a valid member of {class} "{real:GetFullName()}"`, 3)
+			error(`{key} is not a valid member of {class} "{real:GetFullName()}"`, 0)
 		end
 		write(real, key, value, false)
 		self.counts.writes += 1

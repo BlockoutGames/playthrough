@@ -961,6 +961,47 @@ return Playthrough.spec(function()
 	end)
 
 	describe("more of what code sees", function()
+		test("an engine error is a string with no script position, as Roblox's engine raises it", function()
+			local stage = fixture()
+			local g = stage:require(GLOBALS)
+			local part = stage.Instance.new("Part", stage.game:GetService("Workspace"))
+			local function problem(run: () -> ()): any
+				local _, raised = pcall(run)
+				return raised
+			end
+			expect(problem(function()
+				(part :: any).Nope = 1
+			end)).toBe('Nope is not a valid member of Part "Workspace.Part"')
+			expect(problem(function()
+				return (part :: any).Nope
+			end)).toBe('Nope is not a valid member of Part "Workspace.Part"')
+			expect(problem(function()
+				(part :: any).Size = "big"
+			end)).toBe("Failed to convert from 'string' into 'Vector3'")
+			-- Lune's own errors arrive as its words, but as strings
+			for _, run in
+				{
+					function()
+						(part :: any).Position = "up"
+					end,
+					function()
+						part:SetAttribute("no spaces", 1)
+					end,
+					function()
+						part:FindFirstChild(nil :: any)
+					end,
+					function()
+						return g.Vector3.new("up")
+					end,
+					function()
+						return g.Enum.KeyCode.Nope
+					end,
+				}
+			do
+				expect(stage.typeof(problem(run))).toBe("string")
+			end
+		end)
+
 		test("a ModuleScript made at run time runs once as itself, and stage:mock replaces one", function()
 			local stage = fixture()
 			local G = stage:require(GLOBALS)

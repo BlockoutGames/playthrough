@@ -163,6 +163,12 @@ Any engine method with no stand-in errors when called:
 Humanoid:MoveTo has no stand-in in unit specs: stage:stub it, or test this at the integration level
 ```
 
+What the engine refuses, it raises as Roblox does: a string with no script position in front,
+so code that matches on a `pcall`'s message (`Nope is not a valid member of Part
+"Workspace.Part"`, `Unable to create an Instance of type "Nope"`, `Unable to assign property
+AbsoluteSize. Property is read only`) sees the same text. Where Lune itself refuses (a value of
+the wrong type, a bad attribute name), the message is a string in Lune's words.
+
 A property the engine owns and Lune has no value for (`Humanoid.Health`, `AbsoluteSize`,
 `Player.UserId`) errors until the spec gives it one with `stage:set`; for instances the code makes
 itself, set the class: `stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))`. A stage has no physics

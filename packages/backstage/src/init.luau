@@ -156,7 +156,10 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 
 	local Instance = table.freeze({
 		new = function(className: string, parent: any?): any
-			local real = roblox.Instance.new(className)
+			local made, real = pcall(roblox.Instance.new, className)
+			if not made then
+				error(`Unable to create an Instance of type "{className}"`, 0)
+			end
 			membrane.made(real)
 			local made = membrane.wrap(real)
 			if parent ~= nil then
