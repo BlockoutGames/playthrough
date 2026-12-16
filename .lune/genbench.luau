@@ -12,7 +12,7 @@
 -- .playthrough/genbench/results.json.
 --
 -- Each module is measured in a process of its own (this script with --one), given --budget seconds
--- (300 by default): one still running then is stopped and reported as skipped, so a module whose
+-- (1800 by default): one still running then is stopped and reported as skipped, so a module whose
 -- calls or mutants never end cannot stall the run.
 
 local fs = require("@lune/fs")
@@ -87,7 +87,7 @@ local mutate = not table.find(rawArgs, "--no-mutate")
 local static = table.find(rawArgs, "--static") ~= nil
 local withHand = not table.find(rawArgs, "--no-hand")
 local cap = math.huge
-local moduleBudget = 300 -- seconds one module may take
+local moduleBudget = 1800 -- seconds one module may take
 local one: string? = nil -- the module this run measures, as a child of the run of all
 local flags: { string } = {} -- what a child run is given
 local named: { string } = {}
@@ -417,7 +417,9 @@ local function child(file: string): { [string]: any }
 		local first = string.match(said, "[^\r\n]+") or `exit code {status.code}`
 		return { module = file, seconds = os.clock() - startedAt, problem = `skipped: its run failed: {first}` }
 	end
-	return serde.decode("json", fs.readFile(rowFile(file)))
+	local row = serde.decode("json", fs.readFile(rowFile(file)))
+	row.elapsed = os.clock() - startedAt
+	return row
 end
 
 local rows = {}
