@@ -658,14 +658,14 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				error(`{event} is not an event of {real.ClassName}`, 3)
 			end
 			-- A remote's or a bindable's tables arrive as copies, as Roblox sends them; an engine
-			-- event's arrive as they are.
+			-- event's as they are, unless they hold EnumItems to give as the stage's (a copy then).
 			local copies = real:IsA("BaseRemoteEvent") or real:IsA("BindableEvent")
 			local found = events[real] and events[real][event]
 			if found then
 				local values = table.pack(...)
-				for index = 1, values.n do
-					local value = values[index]
-					values[index] = if copies or type(value) ~= "table" then wrap(value) else value
+				for at = 1, values.n do
+					local value = values[at]
+					values[at] = if copies or type(value) ~= "table" then wrap(value) else datatypes.outward(value)
 				end
 				hub.fire(found, table.unpack(values, 1, values.n))
 			end

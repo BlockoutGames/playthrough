@@ -388,7 +388,8 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		if engine.hub.kind(instance) == "RBXScriptSignal" then
 			local values = table.pack(...)
 			for index = 1, values.n do
-				values[index] = if type(values[index]) == "table" then values[index] else membrane.wrap(values[index])
+				local value = values[index]
+				values[index] = if type(value) == "table" then datatypes.outward(value) else membrane.wrap(value)
 			end
 			engine.hub.fire(instance, table.unpack(values, 1, values.n))
 		else
@@ -420,8 +421,8 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 	function self.set(_: any, instance: any, property: string | { [string]: any }, value: any)
 		if type(property) == "table" then
 			local real = realOf(instance, "set")
-			for name, given in property do
-				membrane.write(real, name, given, true)
+			for name, each in property do
+				membrane.write(real, name, each, true)
 			end
 			finish()
 			return
