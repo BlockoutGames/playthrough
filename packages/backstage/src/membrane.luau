@@ -45,6 +45,9 @@ export type Membrane = {
 	onParented: { (instance: any, moved: { any }, wasInGame: boolean, inGame: boolean) -> () },
 	onTagged: { (instance: any, tag: string, added: boolean) -> () },
 	instances: () -> number, -- instances in the game
+	-- Instances code made that are out of the game and not destroyed: each such top instance, and
+	-- what is inside it, while Lune still holds it (one nothing refers to goes when it is collected).
+	detached: () -> number,
 	-- What code did through proxies since the stage began: property writes, and the instances it
 	-- made (Instance.new, Clone) by class.
 	-- writesBy: the writes by "Class.Property".
@@ -108,6 +111,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 	local exact: { [any]: { [string]: number } } = weak()
 	local callbacks: { [any]: { [string]: any } } = weak()
 	local destroyed: { [any]: boolean } = weak()
+	local madeHere: { [any]: boolean } = weak() -- what code made, each tree by its top
 	local nativeMethods: { [string]: Method } = {}
 	local self: Membrane
 	local proxyFor: (real: any) -> any
@@ -477,6 +481,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 			if
 				reflection.datatype(real.ClassName, property) == nil
 				and reflection.kind(real.ClassName, property) == nil
+				and not newer(real, property)
 			then
 				error(`{property} is not a valid property name.`, 2)
 			end
@@ -688,8 +693,18 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 		instances = function(): number
 			return #game:GetDescendants()
 		end,
+		detached = function(): number
+			local count = 0
+			for real in madeHere do
+				if real.Parent == nil and not destroyed[real] then
+					count += 1 + #real:GetDescendants()
+				end
+			end
+			return count
+		end,
 		counts = { writes = 0, writesBy = {}, made = {} },
 		made = function(instance: any)
+			madeHere[instance] = true
 			for _, item in descendants(instance, { instance }) do
 				self.counts.made[item.ClassName] = (self.counts.made[item.ClassName] or 0) + 1
 			end

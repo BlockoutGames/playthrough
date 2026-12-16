@@ -2,8 +2,10 @@
 -- MessagingService across the stages of one cloud. Keeps: SubscribeAsync(topic, callback) returns
 -- a connection (Disconnect, Connected); PublishAsync(topic, data) hands every subscription of the
 -- topic in every server stage on the cloud a copy, as { Data, Sent } (Sent: the cloud's Unix time),
--- delivered at the next advance, never inside the publish. Server only. Does not claim Roblox's
--- delivery delay, ordering, the 1 kB size limit or rate limits; stage:stub makes calls fail.
+-- delivered at the next advance, never inside the publish. Both yield a stage thread to the next
+-- resumption point before they answer, as Roblox's do (on the spec's own thread, at once). Server
+-- only. Does not claim Roblox's delivery delay, ordering, the 1 kB size limit or rate limits;
+-- stage:stub makes calls fail.
 
 local Engine = require("../engine")
 
@@ -38,6 +40,7 @@ return function(engine: Engine.Engine)
 		SubscribeAsync = function(_, topic: string, callback: (message: any) -> ()): any
 			serverOnly("SubscribeAsync")
 			local name = topicName(topic, "SubscribeAsync")
+			scheduler.pause()
 			local signal = topics[name]
 			if signal == nil then
 				signal = engine.hub.new(`MessagingService {name}`)
@@ -53,6 +56,7 @@ return function(engine: Engine.Engine)
 		PublishAsync = function(_, topic: string, data: any)
 			serverOnly("PublishAsync")
 			local name = topicName(topic, "PublishAsync")
+			scheduler.pause()
 			for _, deliver in (cloud.topics[name] or {}) :: { (any) -> () } do
 				scheduler.task.delay(0, deliver, { Data = copy(data), Sent = scheduler.unixTime() })
 			end

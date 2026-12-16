@@ -2,7 +2,8 @@
 -- Players in a stage. Keeps: join (a Player with its UserId, Name, Backpack, PlayerGui with the
 -- StarterGui's contents cloned in, and PlayerScripts on the client with StarterPlayerScripts'
 -- contents cloned in), PlayerAdded, leave
--- (PlayerRemoving, then out of Players at once, its character destroyed),
+-- (PlayerRemoving, then out of Players at once, its character destroyed; code that takes a
+-- player out of Players, by Parent = nil or Destroy, fires PlayerRemoving after it is out),
 -- spawn (a character Model with a Humanoid at full health, a HumanoidRootPart, a Head and
 -- StarterCharacterScripts' contents in Workspace, StarterPack's tools in the Backpack,
 -- CharacterAdded, the PlayerGui's ResetOnSpawn screens cloned again), LoadCharacter,
@@ -26,6 +27,23 @@ return function(engine: Engine.Engine): Players
 	local starterPlayer = engine.game:GetService("StarterPlayer")
 	local starterPack = engine.game:GetService("StarterPack")
 	local nextId = 1
+	-- The players a join put in Players and no leave took out, by Lune instance.
+	local present: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+	local function removing(player: any)
+		membrane.fire(players, "PlayerRemoving", player)
+		local character = player.Character
+		if character then
+			membrane.destroy(character)
+		end
+	end
+	-- A player code took out of Players (Parent = nil, Destroy) leaves as Kick would have it.
+	table.insert(membrane.onParented, function(real: any)
+		if present[real] and real.Parent ~= membrane.real(players) then
+			present[real] = nil
+			removing(membrane.wrap(real))
+		end
+	end)
 
 	local function new(class: string, name: string, parent: any): any
 		local made = roblox.Instance.new(class)
@@ -87,6 +105,7 @@ return function(engine: Engine.Engine): Players
 				membrane.write(players, "LocalPlayer", player, true) -- the first to join is the client's own
 			end
 			membrane.write(player, "Parent", players, true)
+			present[real] = true
 			membrane.fire(players, "PlayerAdded", player)
 			return player
 		end,
@@ -96,11 +115,8 @@ return function(engine: Engine.Engine): Players
 			end
 			-- Then out at once, as Roblox does: an immediate handler sees the player still in Players,
 			-- a deferred one (and work a handler defers) sees it gone.
-			membrane.fire(players, "PlayerRemoving", player)
-			local character = player.Character
-			if character then
-				membrane.destroy(character)
-			end
+			present[membrane.real(player)] = nil
+			removing(player)
 			membrane.write(player, "Parent", nil, true)
 		end,
 		spawn = function(player: any): any

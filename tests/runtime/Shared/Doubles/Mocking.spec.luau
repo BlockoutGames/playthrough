@@ -88,7 +88,7 @@ return Playthrough.spec(function()
 		test("mocking something that is not a table says what it got", function()
 			expect(failure(function()
 				mock(42 :: any)
-			end)).toBe("mock expects a table or a module path, got 42")
+			end)).toBe("mock expects a table, a function or a module path, got 42")
 		end)
 
 		test("a module path outside a unit spec explains itself", function()

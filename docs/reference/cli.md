@@ -373,8 +373,12 @@ A mutant that does not compile (a `<` inside a type) is left out. A mutant that 
 stopped, and counts as caught. Some survivors change nothing a caller can see (`i < n` and
 `i ~= n` in a loop that counts up by one): read each before writing a test for it.
 
-Only unit specs run, and only those whose `require` names the module, so a module tested only
-through another module, or only end to end, has no spec to catch its mutants. The specs must pass
+Only unit specs run, and only those that require the module: their `require` names it, or, run
+once before the mutants, they loaded it (a spec whose helper builds the path, `paths.Shop` or
+`"src/" .. name`, or that loads it with `stage:require`). That first run is one pass over the
+specs that do not name every module given. A spec that loads the module only through another
+module counts too; one that tests it only end to end does not, and neither does a module with no
+unit spec at all. The specs must pass
 unmutated first. `--min-score <percent>` exits with 1 when fewer mutants are caught, for CI.
 Options: `--min-score`, `--config`.
 

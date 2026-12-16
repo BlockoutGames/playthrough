@@ -24,8 +24,15 @@ local realTask: any = task
 local realOs: any = os
 
 -- A stage's clock (Playthrough.backstage): fake timers move it as they move their own. `id` is the
--- clock itself, which stages on one cloud share.
-export type Clock = { id: any, advance: (seconds: number) -> (), timers: () -> (number, number?, number?) }
+-- clock itself, which stages on one cloud share. `owns` says whether a thread is the stage's, and
+-- `task` is the stage's own: a task call in a stage thread goes there, real or fake timers alike.
+export type Clock = {
+	id: any,
+	advance: (seconds: number) -> (),
+	timers: () -> (number, number?, number?),
+	owns: (thread: thread) -> boolean,
+	task: any,
+}
 
 -- By the stage that owns each, both held weakly so a stage the spec lets go of is freed: a clock
 -- reaches its stage's handlers, which may reach the stage, and a weak key alone would keep that.
@@ -38,6 +45,17 @@ local systemAt = 0 -- the fake os.time when the fake clock read `clockAt`
 local clockAt = 0
 local queue: { Entry } = {}
 local order = 0
+
+-- The task library of the stage `thread` belongs to, or nil: a wait in a stage thread waits on
+-- the stage's clock (Lune's own would leave the stage), and counts in its stats.
+local function stageTask(thread: thread): any
+	for _, clock in clocks do
+		if clock.owns(thread) then
+			return clock.task
+		end
+	end
+	return nil
+end
 
 local function schedule(seconds: number?, thread: thread, args: { n: number, [number]: any }, since: number?)
 	order += 1
@@ -203,7 +221,10 @@ end
 
 Timers.task = setmetatable({
 	delay = function(seconds: number?, callback: any, ...: any): thread
-		if not fake then
+		local stage = stageTask(coroutine.running())
+		if stage then
+			return stage.delay(seconds, callback, ...)
+		elseif not fake then
 			return realTask.delay(seconds, callback, ...)
 		end
 		local thread = threadOf(callback)
@@ -211,7 +232,10 @@ Timers.task = setmetatable({
 		return thread
 	end,
 	defer = function(callback: any, ...: any): thread
-		if not fake then
+		local stage = stageTask(coroutine.running())
+		if stage then
+			return stage.defer(callback, ...)
+		elseif not fake then
 			return realTask.defer(callback, ...)
 		end
 		local thread = threadOf(callback)
@@ -219,13 +243,27 @@ Timers.task = setmetatable({
 		return thread
 	end,
 	wait = function(seconds: number?): number
-		if not fake then
+		local stage = stageTask(coroutine.running())
+		if stage then
+			return stage.wait(seconds)
+		elseif not fake then
 			return realTask.wait(seconds)
 		end
 		schedule(seconds, coroutine.running(), { n = 0 }, now)
 		return coroutine.yield()
 	end,
+	spawn = function(callback: any, ...: any): thread
+		local stage = stageTask(coroutine.running())
+		if stage then
+			return stage.spawn(callback, ...)
+		end
+		return realTask.spawn(callback, ...)
+	end,
 	cancel = function(thread: thread)
+		local stage = stageTask(thread)
+		if stage then
+			return stage.cancel(thread)
+		end
 		for index = #queue, 1, -1 do
 			if queue[index].thread == thread then
 				table.remove(queue, index)

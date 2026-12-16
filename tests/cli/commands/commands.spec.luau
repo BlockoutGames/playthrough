@@ -294,6 +294,10 @@ return Playthrough.spec(function()
 				["tests/unit/Neg.spec.luau"] = SHOP_SPEC:gsub("Shop", "Neg")
 					:gsub("price%(%)%).toBe%(10%)", "neg()).toBe(-1)"),
 				["src/Lonely.luau"] = "return { one = function() return 1 end }\n",
+				-- a spec whose helper builds the path names no module: the run finds it loads one
+				["src/Hidden.luau"] = "return { two = function() return 1 + 1 end }\n",
+				["tests/unit/Built.spec.luau"] = SHOP_SPEC:gsub('"../../src/Shop"', '"../../src/" .. "Hid" .. "den"')
+					:gsub("price%(%)%).toBe%(10%)", "two()).toBe(2)"),
 				["src/Broken.luau"] = "return { two = function() return 2 end }\n",
 				["tests/unit/Broken.spec.luau"] = SHOP_SPEC:gsub("Shop", "Broken")
 					:gsub("price%(%)%).toBe%(10%)", "two()).toBe(3)"),
@@ -307,6 +311,8 @@ return Playthrough.spec(function()
 			expect(out).toContain("src/Loop.luau: 2 of 2 mutants caught (100%)")
 			expect(out).toContain("  (1 more did not compile and were left out)")
 			expect(out).toContain("src/Load.luau: 1 of 1 mutants caught (100%)")
+			expect(out).toContain("src/Hidden.luau: 1 of 1 mutants caught (100%) by")
+			expect(out).toContain("tests/unit/Built.spec.luau\n")
 			expect(out).toContain("line 1: > → >= survived    return { big = function(n: number) return n > 5 end }")
 			expect(out).toContain("src/Lonely.luau: no unit spec requires it, so nothing can catch a mutant")
 			expect(out).toContain("src/Broken.luau: its unit specs fail without a mutant; make them pass first")

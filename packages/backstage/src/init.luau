@@ -58,6 +58,7 @@ export type Stats = {
 	threads: number, -- waiting
 	timers: number, -- delays and deferred threads pending
 	instances: number, -- in the game
+	detached: number, -- made by code, out of the game and not destroyed, while still held
 	requires: number, -- modules loaded
 	writes: number, -- properties code wrote
 	writesBy: { [string]: number }, -- those writes by "Class.Property"
@@ -278,6 +279,8 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 	self.plugin = plugin
 	self.settings = wrappedSettings
 	self.Enum = datatypes.stageGlobals.Enum
+	-- typeof as the stage's code sees it: in the spec's Lune a stage instance is a table.
+	self.typeof = stageTypeof
 	-- The stage's task library, for a spec to run code as the engine would: a service's loop in a
 	-- thread of its own (`stage.task.spawn(Service.start)`). spawn and wait end as a stage call
 	-- does (deferred work runs, a stage thread's error is raised); defer and delay only queue.
@@ -334,15 +337,10 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 
 	-- Stands in for an engine method on one instance or on every instance of a class. Without
 	-- `implementation`, a spy that calls the built-in or Lune's own method, or does nothing.
-	-- Returns the mock, and that built-in as `(instance, ...)`, for an implementation that acts
-	-- and then lets the engine answer. Inside the implementation, the same method on the same
-	-- instance is that built-in too, as a spy's call through, not the stub again.
-	function self.stub(
-		_: any,
-		target: any,
-		member: string,
-		implementation: ((...any) -> ...any)?
-	): (any, (...any) -> ...any)
+	-- Returns the mock. Inside the implementation, the same method on the same instance is that
+	-- built-in, as a spy's call through, not the stub again: an implementation acts, then lets
+	-- the engine answer by calling it.
+	function self.stub(_: any, target: any, member: string, implementation: ((...any) -> ...any)?): any
 		local key: any, class: string
 		if type(target) == "string" then
 			key, class = target, target
@@ -381,7 +379,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			end
 			return table.unpack(results, 2, results.n)
 		end
-		return mock, builtin
+		return mock
 	end
 
 	-- Fires an engine event (Touched, Activated, OnServerEvent...) with `...`; or, given a signal
@@ -473,9 +471,15 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 	end
 
 	-- Moves the cloud's clock on in frames (60 Hz unless the cloud's frameRate says): every stage's
-	-- RunService events, then the waits and delays due.
-	function self.advance(_: any, seconds: number)
-		scheduler.advance(seconds)
+	-- RunService events, then the waits and delays due. `{ frames = false }`: no frames, the clock
+	-- jumping from each wait and delay due to the next, for days of waiting loops in seconds.
+	function self.advance(_: any, seconds: number, how: { frames: boolean? }?)
+		for key in (how or {}) :: any do
+			if key ~= "frames" then
+				error(`stage:advance: unknown option {key}`, 2)
+			end
+		end
+		scheduler.advance(seconds, if how then how.frames else nil)
 		finish()
 	end
 
@@ -531,6 +535,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			threads = threads,
 			timers = timers,
 			instances = membrane.instances(),
+			detached = membrane.detached(),
 			requires = modules.loaded(),
 			writes = membrane.counts.writes,
 			writesBy = table.clone(membrane.counts.writesBy),
@@ -571,6 +576,8 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			finish()
 		end,
 		timers = scheduler.timers,
+		owns = scheduler.owns,
+		task = scheduler.task,
 	}
 	self[INTERNALS] = { engine = engine, api = api, clock = clock } -- the clock lives as long as the stage
 	if Timers then

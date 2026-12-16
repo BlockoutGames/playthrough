@@ -27,8 +27,14 @@ expect(player:GetAttribute("Coins")).toBe(90)
 - **Every event, by Roblox's reflection.** `Changed`, `GetPropertyChangedSignal`,
   `ChildAdded`/`ChildRemoved`, `DescendantAdded`/`DescendantRemoving`, `AncestryChanged`,
   `Destroying`, `AttributeChanged` and `GetAttributeChangedSignal` fire when code writes through
-  them. They run at once or deferred, as your place's `Workspace.SignalBehavior` says (deferred
-  when it says nothing, as on Roblox); `backstage({ signals = "immediate" })` overrides it.
+  them. They run at once or deferred, as your project file's `Workspace.SignalBehavior` says;
+  `backstage({ signals = "immediate" })` overrides it. When it says nothing a stage defers, as
+  places made from Studio's templates are set to. Roblox's own `Default` still runs as
+  `Immediate` ([Deferred events](https://create.roblox.com/docs/scripting/events/deferred)), so a
+  place Rojo builds from a project that sets nothing runs immediate on Roblox: set
+  `SignalBehavior` in the project file and the stage and Roblox agree. Deferred handlers run at
+  the next resumption point, and every stage call (`join`, `fire`, `set`, `advance`...) ends at
+  one, so they have run when the call returns.
 - **Roblox's rules where Lune is looser or stricter.** `Destroy` leaves an instance readable with
   its `Parent` locked and its connections gone (setting the `Parent` it has, `nil`, is no change,
   so Roblox lets it pass, as Fusion's cleanup relies on); read-only properties refuse writes; a callback
@@ -60,7 +66,9 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `TextChatMessage`'s `Timestamp` is the Unix epoch until `stage:set` gives it one.
   `TeleportOptions` has `ReservedServerId`, `ServerInstanceId`, `ShouldReserveServer` and
   `SetTeleportData`/`GetTeleportData` (nothing teleports: stub TeleportService's methods). A new
-  `InputObject` reads Roblox's defaults (`KeyCode.Unknown`, `UserInputType.None`, a zero `Delta`). A datatype
+  `InputObject` reads Roblox's defaults (`KeyCode.Unknown`, `UserInputType.None`, a zero `Delta`), a
+  Player's `MembershipType` is `None` and UserInputService's `PreferredInput` is `KeyboardAndMouse`
+  until `stage:set` gives the instance, or its class, another. A datatype
   given a stage instance takes the instance behind it (`Content.fromObject(capture)`).
 - **Time that moves only when you say.** `stage:advance(seconds)` runs 60 Hz frames, on a
   fixed grid of the clock however you slice `advance`:
@@ -77,6 +85,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   another lazily inside a stage thread or a coroutine finishes at once, as on Roblox. A stage
   thread that waits on Lune itself (an `@lune/fs` read) fails the stage call that ran it. Fake timers (`Playthrough.timers`,
   `jest.useFakeTimers`) move the clock of each stage the test made with their own: `advance(2)` is `stage:advance(2)`.
+  The spec's own `task`, called in a stage thread (`stage.task.spawn(function() task.wait(10) end)`),
+  is that stage's, real or fake timers alike: it waits on the stage's clock and counts in `stage:stats()`.
 - **A short list of services**, each in its own file under
   [`packages/backstage/src/builtins`](../../packages/backstage/src/builtins) with what it
   keeps and what it does not claim: Players (join, leave, spawn, `PlayerAdded`, `LocalPlayer`,
@@ -85,7 +95,10 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `EasingDirection`, with `DelayTime`, `Reverses` and `RepeatCount`; `GetValue`; `Completed`),
   Workspace's spatial queries and collision groups (below),
   DataStoreService (the in-memory stores integration specs get: versions, key info, listing),
-  MessagingService, MemoryStoreService (hash maps, sorted maps, queues), MarketplaceService's
+  MessagingService, MemoryStoreService (hash maps, sorted maps, queues), whose calls yield a stage
+  thread to the next resumption point before they answer, as Roblox's always yield (code that
+  starts a save in a thread and then connects to hear it does hear it; on the spec's own thread
+  they answer at once), MarketplaceService's
   receipts and `BindToClose`, and TextBox focus: `CaptureFocus`, `ReleaseFocus(submitted?)`,
   `IsFocused`, `Focused`, `FocusLost(enterPressed, nil)` and UserInputService's
   `GetFocusedTextBox`, `TextBoxFocused` and `TextBoxFocusReleased`, one TextBox focused at a time
@@ -150,6 +163,22 @@ itself, set the class: `stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 
 simulation, rendering, replication, pathfinding, sound or web services: stub what your module calls, or test
 it at the integration level.
 
+## Pitfalls
+
+- **In the spec, an instance is a table.** The stage's code holds stand-ins whose `typeof` is
+  `"Instance"`, but the spec runs in Lune, where `typeof(stage.Instance.new("Part"))` is
+  `"table"`. Ask the stage: `stage.typeof(value)` answers as the stage's code does (`"Instance"`,
+  `"RBXScriptSignal"`, `"EnumItem"`...); or keep the instances you made or found in your own
+  variables rather than sorting values by type.
+- **An instance is not a list.** `instance[1]` errors (`1 is not a valid member of Part`), as on
+  Roblox: read children with `GetChildren()` or `FindFirstChild`, never by index. Helpers that
+  tell a list from an instance with `instance[1] ~= nil` or `#instance` need `stage.typeof` instead.
+- **A stub's mock keeps what it was called with.** Its `mock.calls` hold the instances it got, as
+  any mock's calls do (`toHaveBeenCalledWith(player)` reads them), so a player passed to a stub is
+  not freed while the mock lives. A soak that checks that players are freed calls the stub's
+  `mockClear()` first. (Held weakly, a call's arguments would vanish whenever the collector ran,
+  and `toHaveBeenCalledWith` would pass or fail from one run to the next.)
+
 ## The API
 
 | Call | Does |
@@ -159,24 +188,25 @@ it at the integration level.
 | `stage.game`, `stage.Instance` | The stage's `game` and `Instance.new`. |
 | `stage.player` | The client's own player (client side only). |
 | `stage:require(path)` | A project file run in this stage, with `script` and `game` from its tree; instrumented with `--coverage`. It sees the globals the spec stubbed with `Playthrough.stubGlobal` before it loaded, over the stage's own. |
-| `stage:mock(path, value?)`, `stage:spy(path)` | Every later require of that file, or of `"@lune/<name>"`, in this stage gets `value`, or a copy of the real module whose functions are mocks returning nil (`spy`: calling the real ones). A ModuleScript of the stage in place of `path` (with a `value`) stands in for a module the code makes at run time, which has no file. Returns what requires get ([Mocking](mocking.md)). |
-| `stage:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance, and the built-in as `(instance, ...)` for an `fn` that acts and then lets the engine answer. Inside `fn`, the same method on the same instance is that built-in too, not the stub again (on other instances, the stub). Without `fn`, a spy on the built-in. |
+| `stage:mock(path, value?)`, `stage:spy(path)` | Every later require of that file, or of `"@lune/<name>"`, in this stage gets `value`, or a copy of the real module whose functions are mocks returning nil (`spy`: calling the real ones); a module that returns a function, one such mock function. A ModuleScript of the stage in place of `path` (with a `value`) stands in for a module the code makes at run time, which has no file. Returns what requires get ([Mocking](mocking.md)). |
+| `stage:stub(classOrInstance, method, fn?)` | Stands in for an engine method on one instance or every instance of a class. Returns a mock ([Mocks](../reference/api/expect.md#mocks)) whose calls start with the instance. Inside `fn`, the same method on the same instance is the built-in, not the stub again (on other instances, the stub), so an `fn` that acts and then lets the engine answer calls it. Without `fn`, a spy on the built-in. |
 | `stage:fire(instance, event, ...)` | Fires an engine event: `Touched`, `Triggered`, `OnServerEvent`, `MoveToFinished`... A table reaches an engine event's handlers as it is (a copy if it holds EnumItems, which the stage's code gets as its own), and a remote's or a bindable's as a copy, as Roblox sends them. `stage:fire(signal, ...)` fires a signal the engine made: `CollectionService:GetInstanceAddedSignal(tag)`, `GetPropertyChangedSignal(name)`. |
 | `stage:callback(instance, name)` | The function code assigned to a callback: `OnServerInvoke`, `OnInvoke`, `ProcessReceipt`... |
-| `stage:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none. `stage:set(instance, { Size = ..., Position = ... })` sets several before deferred work runs, as one engine step. |
+| `stage:set(instance, property, value)` | Sets a value the engine owns, firing its change events. Given a class name instead, every instance of the class reads the value while the engine gave it none, a member Lune does not know included (it then has a `GetPropertyChangedSignal` too). `stage:set(instance, { Size = ..., Position = ... })` sets several before deferred work runs, as one engine step. |
 | `stage:listeners(signal)` | How many connections are connected to an engine signal now (`stage:listeners(part.Touched)`). Code gets no `signal:GetConnections()`, as on Roblox, where no script has it. |
 | `stage:physics(part, values)` | Moves a part as physics does: `values` sets `CFrame`, `Position`, `AssemblyLinearVelocity`, `AssemblyAngularVelocity` with no change events; `Touched` and `TouchEnded` fire for contact it starts or ends. |
 | `stage:collision(part, pieces?)` | The collision geometry Roblox would read from a mesh the stage cannot: pieces `{ CFrame?, Size, Shape? }` in the part's space (`Shape` an `Enum.PartType`, `Block` by default), or nil for the part's box. Ignored while its `CollisionFidelity` is `Box`. |
 | `stage.Enum` | The Enum the stage's code sees: its EnumItems for a spec to pass straight to the stage's modules. |
+| `stage.typeof(value)` | `typeof` as the stage's code sees it: `"Instance"` for a stage instance (a table in the spec's Lune), `"RBXScriptSignal"`, `"EnumItem"`, `"TweenInfo"`... |
 | `stage.task` | The stage's `task` (`spawn`, `defer`, `delay`, `wait`, `cancel`), for a spec to run code in a stage thread as the engine would: `stage.task.spawn(Service.start)` runs a service's loop, which then waits on the stage's clock. `spawn` and `wait` end as a stage call does; `defer` and `delay` only queue. |
 | `stage.plugin` | In a stage made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `stage:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the stage; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
-| `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. A join copies StarterGui into the `PlayerGui` (and on a client StarterPlayerScripts into `PlayerScripts`); a spawn copies StarterCharacterScripts into the character and StarterPack into the `Backpack`, as Roblox does (scripts copied do not run). `leave` fires `PlayerRemoving`, then takes the player out of Players and destroys its character at once, as Roblox does: work a handler defers, and a deferred handler, find it gone. |
-| `stage:advance(seconds)` | Moves the clock on in frames (60 Hz unless `frameRate` says). `advance(0)` runs what is deferred. |
+| `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. A join fires `PlayerAdded`: under `Immediate` its handlers run inside `join`, under `Deferred` at the end of the join's step, after work deferred before it (both before `join` returns). A join copies StarterGui into the `PlayerGui` (and on a client StarterPlayerScripts into `PlayerScripts`); a spawn copies StarterCharacterScripts into the character and StarterPack into the `Backpack`, as Roblox does (scripts copied do not run). `leave` fires `PlayerRemoving`, then takes the player out of Players and destroys its character at once, as Roblox does: work a handler defers, and a deferred handler, find it gone. Code that takes a player out of Players (`player.Parent = nil`, `player:Destroy()`) leaves it the same way, `PlayerRemoving` firing once it is out. |
+| `stage:advance(seconds, options?)` | Moves the clock on in frames (60 Hz unless `frameRate` says). `advance(0)` runs what is deferred. `{ frames = false }` runs no frames: the clock jumps from each `task.wait` and `task.delay` due to the next, in order, then to the end (below). |
 | `stage:close()` | Every player leaves, `BindToClose` runs and the clock moves until it returns (30 seconds at most), then the stage's frames stop. A client stage closing leaves its server. |
 | `stage:purchase(player, productId)` | `ProcessReceipt` runs with Roblox's receipt; returns its decision. Not granted, the receipt is offered again (same `PurchaseId`) when the player joins again. |
 | `stage:dataStores()` | The cloud's DataStoreService, with `fail(method, message?, times?)`, `budget(requestType, n)` and `requests` ([Saves](../reference/api/remotes.md#saves)). |
 | `stage:output()` | What the stage's code printed and warned, and errors the engine logged: `{ { kind, text } }`. |
-| `stage:stats(mark?)` | `{ connections, threads, timers, instances, requires, writes, writesBy, made }`: what is still live, for leak checks, and what the code did: `writes`, the properties it assigned (the same value counts; `stage:set` does not), `writesBy`, those writes by `"Class.Property"` (`writesBy["Frame.Visible"]`), and `made`, the instances it made with `Instance.new` or `Clone`, by class. Given an earlier `stats()` as `mark`, each count is the change since then and `writesBy` and `made` list only what changed since. |
+| `stage:stats(mark?)` | `{ connections, threads, timers, instances, detached, requires, writes, writesBy, made }`: what is still live, for leak checks (`instances`: in the game; `detached`: what the code made, tweens too, that is out of the game and not destroyed, each with what is inside it, counted while Lune holds it, so one nothing refers to leaves the count when the collector frees it), and what the code did: `writes`, the properties it assigned (the same value counts; `stage:set` does not), `writesBy`, those writes by `"Class.Property"` (`writesBy["Frame.Visible"]`), and `made`, the instances it made with `Instance.new`, `Clone` or `TweenService:Create`, by class. Given an earlier `stats()` as `mark`, each count is the change since then and `writesBy` and `made` list only what changed since. |
 
 An error in code the stage runs (an event handler, a delayed thread) fails the stage call that
 ran it, so it fails the test; a spec that expects it says so with
@@ -208,7 +238,7 @@ local stage = Playthrough.backstage({ now = 1798761540 }) -- 2026-12-31T23:59:00
 -- a DateTime works too (one from a stage's code), and Playthrough.cloud({ now = ... }) for several stages
 ```
 
-### Long simulations: `frameRate`
+### Long simulations: `frameRate` and `frames = false`
 
 A stage runs 60 frames a simulated second, so hours of game time cost minutes of real time.
 `Playthrough.backstage({ frameRate = 10 })`, or `Playthrough.cloud({ frameRate = 10 })` for
@@ -225,6 +255,13 @@ local stage = Playthrough.backstage({ frameRate = 1 })
 stage:require("src/server/Economy.luau").start()
 stage:advance(24 * 3600) -- a simulated day in 86,400 frames, not 5,184,000
 ```
+
+Code that only waits (a payout loop on `task.wait(60)`, a daily reset on `task.delay`) needs no
+frames at all: `stage:advance(24 * 3600, { frames = false })` jumps the clock from each wait or
+delay due to the next and runs them in order, so a day of an idle stage takes as long as its
+timers do. Nothing that runs on frames moves meanwhile: `Heartbeat`, `Stepped` and the other
+RunService events do not fire, tweens stand still, and each wait still lasts at least one frame's
+time (a `task.wait()` loop wakes every 1/60 s of the clock, so it costs as many wakes as frames).
 
 ## Examples
 

@@ -117,6 +117,11 @@ return Playthrough.spec(function()
 		fakeTask.cancel(delayed)
 		fakeTask.cancel(deferred)
 		expect(type(fakeTask.wait(0))).toBe("number")
+		local spawned = false
+		fakeTask.spawn(function()
+			spawned = true
+		end)
+		expect(spawned).toBe(true)
 		expect(fakeOs.time({ year = 2020, month = 1, day = 2, hour = 0 })).toBe(
 			os.time({ year = 2020, month = 1, day = 2, hour = 0 })
 		)

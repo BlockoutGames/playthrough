@@ -33,6 +33,37 @@ return Playthrough.spec(function()
 			expect(beats).toEqual({ a = 90, b = 90, late = 30 })
 		end)
 
+		test("advance with frames = false jumps from one timer due to the next, running no frames", function()
+			local stage = server()
+			local beats, log = 0, {} :: { { any } }
+			stage.game:GetService("RunService").Heartbeat:Connect(function()
+				beats += 1
+			end)
+			stage.task.spawn(function()
+				while true do
+					table.insert(log, { "wait", stage.task.wait(60) } :: { any })
+				end
+			end)
+			stage.task.delay(90, function()
+				table.insert(log, { "delay" })
+				stage.task.defer(table.insert, log, { "deferred" })
+			end)
+			stage:advance(24 * 60 + 30, { frames = false })
+			expect(beats).toBe(0)
+			expect(#log).toBe(26)
+			expect(log[1]).toEqual({ "wait", 60 } :: { any })
+			expect(log[2]).toEqual({ "delay" })
+			expect(log[3]).toEqual({ "deferred" })
+			expect(log[4]).toEqual({ "wait", 60 } :: { any })
+			expect(stage:stats().threads).toBe(1)
+			stage:advance(30, { frames = true })
+			expect(beats).toBe(30 * 60)
+			expect(log[27]).toEqual({ "wait", 60 } :: { any })
+			expect(function()
+				stage:advance(1, { frame = false } :: any)
+			end).toThrow("stage:advance: unknown option frame")
+		end)
+
 		test("a frameRate runs fewer, longer frames; waits resume at the first frame due", function()
 			local stage = server(nil, { frameRate = 10 })
 			local beats, dts = 0, {}
@@ -94,6 +125,59 @@ return Playthrough.spec(function()
 			local a, b = server(cloud), server(cloud)
 			a.game:GetService("DataStoreService"):GetDataStore("Saves"):SetAsync("1", { coins = 5 })
 			expect(b.game:GetService("DataStoreService"):GetDataStore("Saves"):GetAsync("1")).toEqual({ coins = 5 })
+		end)
+
+		test("a DataStore, MemoryStore or MessagingService call yields a stage thread before it answers", function()
+			local stage = server()
+			local game = stage.game
+			local saves = game:GetService("DataStoreService"):GetDataStore("Saves")
+			local ranks = game:GetService("DataStoreService"):GetOrderedDataStore("Ranks")
+			local map = game:GetService("MemoryStoreService"):GetHashMap("Cache")
+			local messaging = game:GetService("MessagingService")
+			local log = {}
+			-- A save started in a coroutine of its own, as ProfileStore's Promises run it: the code
+			-- that started it connects to hear it before it answers.
+			stage.task.spawn(function()
+				for name, call in
+					{
+						set = function()
+							saves:SetAsync("k", 1)
+						end,
+						increment = function()
+							ranks:IncrementAsync("k", 3)
+						end,
+						map = function()
+							map:SetAsync("k", 1, 60)
+						end,
+						publish = function()
+							messaging:PublishAsync("Topic", "hi")
+						end,
+					} :: { [string]: () -> () }
+				do
+					coroutine.wrap(function()
+						call()
+						table.insert(log, name)
+					end)()
+				end
+				table.insert(log, "started")
+			end)
+			expect(log[1]).toBe("started")
+			expect(#log).toBe(5)
+			-- A listing's pages, read through, yield as they advance.
+			local pages
+			stage.task.spawn(function()
+				saves:SetAsync("other", 2)
+				pages = saves:ListKeysAsync(nil, 1)
+				pages:AdvanceToNextPageAsync()
+			end)
+			expect(pages.IsFinished).toBe(true)
+			expect(#pages:GetCurrentPage()).toBe(1)
+			local sorted = ranks:GetSortedAsync(false, 10)
+			expect(sorted:GetCurrentPage()[1].value).toBe(3)
+			local listed = game:GetService("DataStoreService"):ListDataStoresAsync()
+			expect(#listed:GetCurrentPage() > 0).toBe(true)
+			-- On the spec's own thread, at once.
+			expect(saves:GetAsync("k")).toBe(1)
 		end)
 	end)
 
@@ -197,14 +281,10 @@ return Playthrough.spec(function()
 		test("lets a stub act before the built-in answers", function()
 			local stage = server()
 			local map = stage.game:GetService("MemoryStoreService"):GetHashMap("Cache")
-			local builtin: any
-			builtin = select(
-				2,
-				stage:stub("MemoryStoreHashMap", "UpdateAsync", function(self, ...)
-					map:SetAsync("k", 10, 60) -- another server, while this request is out
-					return builtin(self, ...)
-				end)
-			)
+			stage:stub("MemoryStoreHashMap", "UpdateAsync", function(self, ...)
+				map:SetAsync("k", 10, 60) -- another server, while this request is out
+				return self:UpdateAsync(...) -- the built-in, inside its own stub
+			end)
 			expect(map:UpdateAsync("k", function(value: number)
 				return value + 1
 			end, 60)).toBe(11)

@@ -27,6 +27,13 @@ return Playthrough.spec(function()
 			expect(Lamp.kind(lamp)).toBe("Instance")
 			expect({ lamp = lamp }).toEqual({ lamp = expect.any("Instance") })
 			expect(lamp.Touched).never.toEqual(expect.any("Instance")) -- a signal, not an Instance
+			-- in the spec's Lune an instance is a table: the stage's typeof answers as its code does
+			expect(typeof(lamp)).toBe("table")
+			expect(stage.typeof(lamp)).toBe("Instance")
+			expect(stage.typeof(lamp.Touched)).toBe("RBXScriptSignal")
+			expect(function()
+				return (lamp :: any)[1]
+			end).toThrow('1 is not a valid member of Part "Workspace.Lamp"')
 			expect(stage:stats().requires).toBe(2)
 		end)
 
@@ -321,6 +328,8 @@ return Playthrough.spec(function()
 			local find = stage:stub(folder, "FindFirstChild")
 			expect(folder:FindFirstChild("Inside").Name).toBe("Inside")
 			expect(find).toHaveBeenCalledWith(folder, "Inside")
+			-- the mock alone: in a table constructor nothing else slips in
+			expect(#{ stage:stub(folder, "GetChildren") }).toBe(1)
 		end)
 
 		test("inside a stub, the same method on the same instance is the built-in, not the stub", function()
@@ -355,6 +364,30 @@ return Playthrough.spec(function()
 			expect(function()
 				stage:set("Sword", "Damage", 5)
 			end).toThrow("stage:set: Sword is not a Roblox class")
+		end)
+
+		test("members Lune has no value for have Roblox's defaults, and a class value reaches any member", function()
+			local stage = fixture()
+			local player = stage:join(1)
+			local input = stage.game:GetService("UserInputService")
+			expect(player.MembershipType).toBe(stage.Enum.MembershipType.None)
+			expect(input.PreferredInput).toBe(stage.Enum.PreferredInput.KeyboardAndMouse)
+			stage:set("Player", "MembershipType", stage.Enum.MembershipType.Premium)
+			stage:set(input, "PreferredInput", stage.Enum.PreferredInput.Touch)
+			expect(player.MembershipType).toBe(stage.Enum.MembershipType.Premium)
+			expect(input.PreferredInput).toBe(stage.Enum.PreferredInput.Touch)
+			-- a member newer than Lune's reflection: read, written, and heard through its class value
+			expect(function()
+				return player.Guild
+			end).toThrow("Guild is not a valid member of Player")
+			stage:set("Player", "Guild", "none")
+			local heard = {}
+			player:GetPropertyChangedSignal("Guild"):Connect(function()
+				table.insert(heard, player.Guild)
+			end)
+			stage:set(player, "Guild", "red")
+			expect(heard).toEqual({ "red" })
+			expect(stage:join(2).Guild).toBe("none")
 		end)
 
 		test("sets engine-owned values Lune has no default for, firing their change signals", function()
@@ -512,6 +545,30 @@ return Playthrough.spec(function()
 			expect(log).toEqual({})
 			expect(stage.task.wait(10)).toBe(10) -- on the spec's own thread it advances the clock
 			expect(log).toEqual({ "deferred", "delayed", "tick" })
+		end)
+
+		test("the spec's own task, called in a stage thread, is the stage's: it waits and counts there", function()
+			local tree = assert(sourcemap.tree("fixtures/backstage/default.project.json", "rojo"))
+			local stage = Stage.new({ runtime = "packages/runtime/src", tree = tree }, nil, Mock, Timers)
+			local log = {}
+			stage.task.spawn(function()
+				Timers.task.spawn(function()
+					Timers.task.wait(10)
+					table.insert(log, "waited")
+				end)
+				Timers.task.defer(table.insert, log, "deferred")
+				Timers.task.cancel(Timers.task.delay(1, table.insert, log, "cancelled"))
+				Timers.task.delay(5, table.insert, log, "delayed")
+			end)
+			expect(stage:stats()).toEqual(expect.objectContaining({ threads = 1, timers = 1 }))
+			stage:advance(10)
+			expect(log).toEqual({ "deferred", "delayed", "waited" })
+			Timers.useFake() -- fake timers alike: a soak's waiting loop is the stage's to count
+			stage.task.spawn(function()
+				Timers.task.wait(10)
+			end)
+			expect(stage:stats().threads).toBe(1)
+			Timers.useReal()
 		end)
 
 		test("stage.task.spawn raises its thread's error, as a stage call does", function()
@@ -712,6 +769,66 @@ return Playthrough.spec(function()
 			expect(player.Parent).toBeNil()
 		end)
 
+		test("every player who leaves is freed, the first as the later ones", function()
+			local stage = fixture()
+			local players = stage.game:GetService("Players")
+			players.PlayerAdded:Connect(function(player)
+				stage:spawn(player)
+			end)
+			local held: { [number]: any } = setmetatable({}, { __mode = "v" }) :: any
+			for userId = 1, 3 do
+				held[userId] = stage:join(userId)
+				stage:advance(0.1)
+				stage:leave(held[userId])
+			end
+			stage:advance(1)
+			-- Until the collector finishes a cycle, as for a stage nothing holds.
+			for _ = 1, 2000 do
+				if next(held) == nil then
+					break
+				end
+				for _ = 1, 2000 do
+					local _garbage = table.create(64)
+				end
+			end
+			expect(next(held)).toBeNil()
+		end)
+
+		test("join fires PlayerAdded inside it under Immediate, and at the end of its step under Deferred", function()
+			for _, signals in { "immediate", "deferred" } do
+				local stage = fixture({ signals = signals })
+				local log = {}
+				stage.game:GetService("Players").PlayerAdded:Connect(function()
+					table.insert(log, "added")
+				end)
+				stage.task.defer(table.insert, log, "deferred earlier")
+				stage:join()
+				expect(log).toEqual(
+					if signals == "immediate" then { "added", "deferred earlier" } else { "deferred earlier", "added" }
+				)
+			end
+		end)
+
+		test("a player code takes out of Players, by Parent = nil or Destroy, fires PlayerRemoving", function()
+			local stage = fixture()
+			local players = stage.game:GetService("Players")
+			local left = {}
+			players.PlayerRemoving:Connect(function(player)
+				table.insert(left, { player.UserId, player.Parent == nil } :: { any })
+			end)
+			local first, second = stage:join(1), stage:join(2)
+			local character = stage:spawn(first)
+			first.Parent = nil
+			second:Destroy()
+			stage:advance(0)
+			expect(left).toEqual({ { 1, true } :: { any }, { 2, true } })
+			expect(character.Parent).toBeNil()
+			expect(players:GetPlayers()).toEqual({})
+			stage:leave(first) -- already gone: nothing more
+			stage:leave(stage:join(3))
+			expect(#left).toBe(3)
+		end)
+
 		test("an EnumItem keeps its Enum: ProfileStore's version query takes a sort direction", function()
 			local stage = fixture()
 			local store = stage.game:GetService("DataStoreService"):GetDataStore("Saves")
@@ -800,6 +917,7 @@ return Playthrough.spec(function()
 
 	test("counts what is live: connections, waiting threads, timers and instances", function()
 		local stage = fixture()
+		local tweens = stage.game:GetService("TweenService") -- a service is made when first got
 		local before = stage:stats()
 		local folder = stage.Instance.new("Folder", stage.game:GetService("Workspace"))
 		local connection = folder.ChildAdded:Connect(function() end)
@@ -808,6 +926,17 @@ return Playthrough.spec(function()
 		connection:Disconnect()
 		expect(connection.Connected).toBe(false)
 		expect(stage:stats().connections).toBe(before.connections)
+		-- what code made and holds out of the game, a tween included, until it is destroyed
+		local loose = stage.Instance.new("Folder")
+		stage.Instance.new("Part", loose)
+		local tween = tweens:Create(folder, TweenInfo.new(1), {})
+		expect(stage:stats().detached).toBe(before.detached + 3)
+		expect(stage:stats().instances).toBe(before.instances + 1)
+		expect(stage:stats(before).made).toEqual({ Folder = 2, Part = 1, Tween = 1 })
+		loose:Destroy()
+		tween:Destroy()
+		folder.Parent = nil -- out of the game, still held: detached now
+		expect(stage:stats(before)).toEqual(expect.objectContaining({ instances = 0, detached = 1 }))
 	end)
 
 	test("counts the properties code wrote and the instances it made, by class, since a mark", function()
@@ -862,6 +991,19 @@ return Playthrough.spec(function()
 			local G = stage:spy(GLOBALS)
 			expect(G.typeof(1)).toBe("number")
 			expect(G.typeof).toHaveBeenCalledWith(1)
+		end)
+
+		test("a module that returns a function spies, or mocks, as one mock function", function()
+			local FORMAT = "fixtures/backstage/src/shared/Format.luau"
+			local stage = fixture()
+			local format = stage:spy(FORMAT)
+			expect(stage:require(GLOBALS).require("./Format")(true)).toBe("on")
+			expect(format).toHaveBeenCalledWith(true)
+			expect(Playthrough.mocked(format).getMockName()).toBe("Format")
+			local other = fixture()
+			local mocked = other:mock(FORMAT)
+			expect(other:require(GLOBALS).require("./Format")(true)).toBeNil()
+			expect(mocked).toHaveBeenCalledTimes(1)
 		end)
 
 		test("Random, UserSettings, FloatCurveKey, Path2D's control points and Timestamp are there", function()

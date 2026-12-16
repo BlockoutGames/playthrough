@@ -276,10 +276,14 @@ end
 
 -- A copy of `target` (a module's table, a class, a frozen @lune library) where every function is
 -- a mock, named `name.key`, and every other field is kept. A spy's mocks call the real function
--- until stubbed; a mock's return nil.
-function Mock.of(target: { [any]: any }, spy: boolean?, name: string?): { [any]: any }
-	if type(target) ~= "table" then
-		error(`mock expects a table or a module path, got {Values.format(target)}`, 0)
+-- until stubbed; a mock's return nil. A function (a module that returns one) becomes one mock
+-- function, named `name`.
+function Mock.of(target: any, spy: boolean?, name: string?): any
+	if type(target) == "function" then
+		local _, fn = Mock.fn(if spy then target else nil, name)
+		return fn
+	elseif type(target) ~= "table" then
+		error(`mock expects a table, a function or a module path, got {Values.format(target)}`, 0)
 	end
 	local copy = {}
 	for key, value in target do

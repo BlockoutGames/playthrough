@@ -177,7 +177,9 @@ return function(engine: Engine.Engine)
 			for property in goals do
 				local _ = instance[property] -- errors for a member the instance does not have
 			end
-			local tween = membrane.wrap(roblox.Instance.new("Tween"))
+			local real = roblox.Instance.new("Tween")
+			membrane.made(real)
+			local tween = membrane.wrap(real)
 			membrane.write(tween, "Instance", instance, true)
 			membrane.write(tween, "PlaybackState", PlaybackState.Begin, true)
 			states[membrane.real(tween)] = {

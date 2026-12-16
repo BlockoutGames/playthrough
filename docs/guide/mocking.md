@@ -9,7 +9,7 @@ ends, so tests cannot leak stubs into each other.
 | ---- | ---- |
 | `Playthrough.mock(table)` | A copy of the table where every function is a mock that returns nil; other fields are kept, so code sees the same shape. Works on frozen tables, such as Lune's libraries. |
 | `Playthrough.spy(table)` | The same, but each mock calls the real function until you stub it. |
-| `Playthrough.mock(path)`, `Playthrough.spy(path)` | Unit specs: every later require of that file, or of `"@lune/<name>"`, by the modules this spec file loads gets a mocked (or spied) copy of the real module. Returns the copy. |
+| `Playthrough.mock(path)`, `Playthrough.spy(path)` | Unit specs: every later require of that file, or of `"@lune/<name>"`, by the modules this spec file loads gets a mocked (or spied) copy of the real module. Returns the copy. A module that returns a function gets one mock function (`spy`: calling the real one; `mock`: returning nil); so does `mock(fn)` or `spy(fn)`. |
 | `Playthrough.mock(path, value)` | Unit specs: those requires get `value` instead. |
 | `Playthrough.stubGlobal(name, value)` | Unit specs: the modules this spec file loads from then on see the global `name` (`print`, `warn`...) as `value`, as Vitest's `vi.stubGlobal` does; so do the modules a stage loads (`stage:require`) from then on. Returns `value`. |
 | `Playthrough.when(fn, ...).returns(...)` | What a mock function does when called with these arguments. Also `.returnsOnce(...)`, `.errors(problem)` and `.calls(fn)`; each returns the stubbing, so `.returnsOnce(1).returnsOnce(2)` chains. |
