@@ -10,6 +10,7 @@ export type Engine = {
 	join: (userId: number?) -> any,
 	leave: (player: any) -> (),
 	spawn: (player: any) -> any,
+	defer: (callback: () -> ()) -> (), -- the engine's task.defer
 }
 
 local SETTLE = 1 / 30
@@ -49,18 +50,22 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(e.game:GetService("Players"):GetPlayerFromCharacter(character)).toBe(player)
 	end)
 
-	test("Players: a leave fires PlayerRemoving while the player is still in Players", function()
+	test("Players: a leave fires PlayerRemoving, and the player is out before work it defers runs", function()
 		local e = engine()
 		local players = e.game:GetService("Players")
 		local player = e.join()
 		local character = e.spawn(player)
-		local parentWhenRemoving = nil
+		local removing, listed = nil, nil
 		players.PlayerRemoving:Connect(function(leaving: any)
-			parentWhenRemoving = leaving.Parent
+			removing = leaving
+			e.defer(function()
+				listed = #players:GetPlayers()
+			end)
 		end)
 		e.leave(player)
 		e.advance(SETTLE)
-		expect(parentWhenRemoving).toBe(players)
+		expect(removing).toBe(player)
+		expect(listed).toBe(0)
 		expect(player.Parent).toBeNil()
 		expect(character.Parent).toBeNil()
 		expect(players:GetPlayerByUserId(player.UserId)).toBeNil()

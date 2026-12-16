@@ -1,7 +1,7 @@
 --!strict
 -- Players in a stage. Keeps: join (a Player with its UserId, Name, Backpack, PlayerGui with the
 -- StarterGui's contents cloned in, and PlayerScripts on the client), PlayerAdded, leave
--- (PlayerRemoving while the player is still in Players, then out, its character destroyed),
+-- (PlayerRemoving, then out of Players at once, its character destroyed),
 -- spawn (a character Model with a Humanoid at full health, a HumanoidRootPart and a Head in
 -- Workspace, CharacterAdded, the PlayerGui's ResetOnSpawn screens cloned again), LoadCharacter,
 -- GetPlayers, GetPlayerByUserId, GetPlayerFromCharacter, Kick (the player leaves; a stub spies on
@@ -78,15 +78,14 @@ return function(engine: Engine.Engine): Players
 			if player.Parent ~= players then
 				return
 			end
+			-- Then out at once, as Roblox does: an immediate handler sees the player still in Players,
+			-- a deferred one (and work a handler defers) sees it gone.
 			membrane.fire(players, "PlayerRemoving", player)
-			-- Deferred behind PlayerRemoving's handlers, so they see the player still in Players.
-			engine.scheduler.defer(function()
-				local character = player.Character
-				if character then
-					membrane.destroy(character)
-				end
-				membrane.write(player, "Parent", nil, true)
-			end)
+			local character = player.Character
+			if character then
+				membrane.destroy(character)
+			end
+			membrane.write(player, "Parent", nil, true)
 		end,
 		spawn = function(player: any): any
 			local old = player.Character

@@ -30,6 +30,7 @@ return Playthrough.spec(function()
 			spawn = function(player: any): any
 				return stage:spawn(player)
 			end,
+			defer = stage.task.defer,
 		}
 	end
 	for _, contract in
