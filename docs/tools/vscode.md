@@ -14,7 +14,7 @@ repository:
 cd packages/vscode
 npm install
 npx @vscode/vsce package
-code --install-extension playthrough-0.1.0.vsix
+code --install-extension playthrough-*.vsix
 ```
 
 It starts when the workspace has a `playthrough.toml` or a Rojo `*.project.json`, and only in a
