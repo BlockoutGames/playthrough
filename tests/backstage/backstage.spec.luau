@@ -763,6 +763,31 @@ return Playthrough.spec(function()
 			expect(player.Parent).toBeNil()
 		end)
 
+		test("every player who leaves is freed, the first as the later ones", function()
+			local stage = fixture()
+			local players = stage.game:GetService("Players")
+			players.PlayerAdded:Connect(function(player)
+				stage:spawn(player)
+			end)
+			local held: { [number]: any } = setmetatable({}, { __mode = "v" }) :: any
+			for userId = 1, 3 do
+				held[userId] = stage:join(userId)
+				stage:advance(0.1)
+				stage:leave(held[userId])
+			end
+			stage:advance(1)
+			-- Until the collector finishes a cycle, as for a stage nothing holds.
+			for _ = 1, 2000 do
+				if next(held) == nil then
+					break
+				end
+				for _ = 1, 2000 do
+					local _garbage = table.create(64)
+				end
+			end
+			expect(next(held)).toBeNil()
+		end)
+
 		test("join fires PlayerAdded inside it under Immediate, and at the end of its step under Deferred", function()
 			for _, signals in { "immediate", "deferred" } do
 				local stage = fixture({ signals = signals })
