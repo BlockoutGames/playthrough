@@ -148,7 +148,7 @@ function loader.new(options: Options): Loader
 	local function disk(file: string): string?
 		local known = if sources then sources[file] else nil
 		if known ~= nil then
-			return known or nil
+			return if type(known) == "string" then known else nil
 		end
 		return if fs.isFile(file) then fs.readFile(file) else nil
 	end

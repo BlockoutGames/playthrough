@@ -31,13 +31,13 @@ function sourcemap.tree(project: string, builder: string, lenient: boolean?): (T
 	local properties = if type(workspace) == "table" then workspace["$properties"] else nil
 	local behavior = if type(properties) == "table" then properties.SignalBehavior else nil
 	-- Each node's $properties onto the instance of the same name in the sourcemap.
-	local function attach(project: any, node: Node)
-		if type(project["$properties"]) == "table" then
-			node.properties = project["$properties"]
+	local function attach(entry: any, node: Node)
+		if type(entry["$properties"]) == "table" then
+			node.properties = entry["$properties"]
 		end
-		for name, child in project do
+		for name, child in entry do
 			if type(child) == "table" and string.sub(name, 1, 1) ~= "$" then
-				for _, found in node.children or {} do
+				for _, found in (node.children or {}) :: { Node } do
 					if found.name == name then
 						attach(child, found)
 					end

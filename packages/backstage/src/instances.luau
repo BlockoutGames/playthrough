@@ -91,9 +91,9 @@ local function projectValue(instance: any, name: string, value: any): any
 	local datatype = reflection.datatype(instance.ClassName, name) or ""
 	local enum = string.match(datatype, "^Enum%.(.+)$")
 	if enum and type(value) == "string" then
-		return roblox.Enum[enum][value]
+		return (roblox :: any).Enum[enum][value]
 	elseif type(value) == "table" and (datatype == "Vector3" or datatype == "Vector2" or datatype == "Color3") then
-		return roblox[datatype].new(table.unpack(value))
+		return (roblox :: any)[datatype].new(table.unpack(value))
 	end
 	return value
 end
@@ -106,7 +106,7 @@ function instances.new(root: Node, lenient: boolean?, signalBehavior: string?): 
 	game:SetAttribute(LENIENT, lenient == true)
 
 	local function assign(instance: any, node: Node)
-		for name, value in node.properties or {} do
+		for name, value in (node.properties or {}) :: { [string]: any } do
 			local ok = pcall(function()
 				instance[name] = projectValue(instance, name, value)
 			end)
