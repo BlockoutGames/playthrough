@@ -113,6 +113,138 @@ return Playthrough.spec(function()
 		end)
 	end)
 
+	describe("shapes", function()
+		local down = Vector3.new(0, -20, 0)
+
+		test("a wedge is hit on its slope, which rises to the back, as a WedgePart or a Part", function()
+			local stage, workspace = world()
+			for _, make in { "WedgePart", "Part" } do
+				local wedge = stage.Instance.new(make)
+				wedge.Anchored = true
+				wedge.Size = Vector3.new(4, 4, 4)
+				if make == "Part" then
+					wedge.Shape = Enum.PartType.Wedge
+				end
+				wedge.Parent = workspace
+				local slope = Vector3.new(0, 1, -1).Unit
+				local top = workspace:Raycast(Vector3.new(0, 10, 1), down)
+				expect(top.Instance).toBe(wedge)
+				near(top.Position, Vector3.new(0, 1, 1))
+				near(top.Normal, slope)
+				-- Its box would be hit 3.9 studs higher.
+				expect(workspace:Raycast(Vector3.new(0, 10, -1.9), down).Position.Y).toBeCloseTo(-1.9, 3)
+				local front = workspace:Raycast(Vector3.new(0, -1, -10), Vector3.new(0, 0, 20))
+				near(front.Position, Vector3.new(0, -1, -1))
+				near(workspace:Raycast(Vector3.new(0, 1.5, 10), Vector3.new(0, 0, -20)).Normal, Vector3.zAxis)
+				local onSlope = workspace:Spherecast(Vector3.new(0, 10, 0), 1, down)
+				expect(onSlope.Distance).toBeCloseTo(10 - math.sqrt(2), 3)
+				near(onSlope.Normal, slope)
+				local block = workspace:Blockcast(CFrame.new(0, 10, 0), Vector3.new(2, 2, 2), down)
+				expect(block.Distance).toBeCloseTo(8, 3) -- its back bottom edge meets the slope at y = 1
+				near(block.Normal, slope)
+				local probe = stage.Instance.new("Part")
+				probe.Size = Vector3.new(0.4, 0.4, 0.4)
+				probe.CFrame = CFrame.new(0, 1.5, -1.5) -- in its box, above the slope
+				expect(workspace:GetPartsInPart(probe)).toEqual({})
+				probe.CFrame = CFrame.new(0, -1.5, 1.5)
+				expect(workspace:GetPartsInPart(probe)).toEqual({ wedge })
+				wedge:Destroy()
+			end
+		end)
+
+		test("a corner wedge rises to its corner at +X, +Y, -Z", function()
+			local stage, workspace = world()
+			local corner = stage.Instance.new("CornerWedgePart")
+			corner.Anchored = true
+			corner.Size = Vector3.new(4, 4, 4)
+			corner.Parent = workspace
+			local one = workspace:Raycast(Vector3.new(1, 10, -0.5), down)
+			expect(one.Position.Y).toBeCloseTo(0.5, 3)
+			near(one.Normal, Vector3.new(0, 1, 1).Unit)
+			local other = workspace:Raycast(Vector3.new(-1, 10, -1.5), down)
+			expect(other.Position.Y).toBeCloseTo(-1, 3)
+			near(other.Normal, Vector3.new(-1, 1, 0).Unit)
+			corner:Destroy()
+			local shaped = part(stage, Vector3.zero, Vector3.new(4, 4, 4), { Shape = Enum.PartType.CornerWedge })
+			expect(workspace:Raycast(Vector3.new(1.9, 10, -1.9), down).Position.Y).toBeCloseTo(1.9, 3)
+			-- A ball meets the ridge where the slopes meet, and does not report a wedge it starts in.
+			local ridge = workspace:Spherecast(Vector3.new(0.5, 10, -0.5), 0.5, down)
+			expect(ridge.Instance).toBe(shaped)
+			expect(ridge.Distance).toBeCloseTo(9.5 - math.sqrt(1.5) / 2, 3)
+			expect(workspace:Spherecast(Vector3.new(1, -1.5, -1), 0.2, down)).toBeNil()
+		end)
+
+		test("a cylinder lies along X, as wide as the smaller of Y and Z", function()
+			local stage, workspace = world()
+			local cylinder = part(stage, Vector3.zero, Vector3.new(4, 2, 3), { Shape = Enum.PartType.Cylinder })
+			local top = workspace:Raycast(Vector3.new(0, 10, 0.6), down)
+			expect(top.Position.Y).toBeCloseTo(0.8, 3)
+			near(top.Normal, Vector3.new(0, 0.8, 0.6))
+			expect(workspace:Raycast(Vector3.new(0, 10, 1.05), down)).toBeNil()
+			local cap = workspace:Raycast(Vector3.new(-10, 0.3, 0), Vector3.new(20, 0, 0))
+			near(cap.Position, Vector3.new(-2, 0.3, 0))
+			near(cap.Normal, -Vector3.xAxis)
+			near(workspace:Raycast(Vector3.new(10, 0, 0), Vector3.new(-20, 0, 0)).Normal, Vector3.xAxis)
+			expect(workspace:Raycast(Vector3.new(0, 0, 10), Vector3.new(0, 0, -20)).Position.Z).toBeCloseTo(1, 3)
+			-- Along its axis: through its caps, or past it outside its radius.
+			expect(workspace:Raycast(Vector3.new(-10, 1.2, 0), Vector3.new(20, 0, 0))).toBeNil()
+			expect(workspace:Raycast(Vector3.new(-10, 0.5, 0), Vector3.new(20, 0, 0)).Distance).toBeCloseTo(8, 3)
+			expect(workspace:Raycast(Vector3.new(3, 10, 0), down)).toBeNil()
+			expect(workspace:Raycast(Vector3.new(3, 10, 0), Vector3.new(0.5, -20, 0))).toBeNil()
+			expect(workspace:Raycast(Vector3.new(0, 10, 3), Vector3.new(0, 0, -1))).toBeNil()
+			expect(workspace:Raycast(Vector3.zero, Vector3.new(0, 0, 10))).toBeNil()
+			expect(workspace:Spherecast(Vector3.new(0, 10, 0), 0.5, down).Distance).toBeCloseTo(8.5, 3)
+			expect(workspace:Blockcast(CFrame.new(0, 10, 0), Vector3.new(1, 1, 1), down).Distance).toBeCloseTo(8.5, 3)
+			local probe = stage.Instance.new("Part")
+			probe.Size = Vector3.new(0.2, 0.2, 0.2)
+			probe.CFrame = CFrame.new(0, 0.95, 0.95) -- in its box, outside it
+			expect(workspace:GetPartsInPart(probe)).toEqual({})
+			probe.Shape = Enum.PartType.Ball
+			probe.Size = Vector3.new(0.6, 0.6, 0.6)
+			probe.CFrame = CFrame.new(0, 1.2, 1.2)
+			expect(workspace:GetPartsInPart(probe)).toEqual({})
+			probe.CFrame = CFrame.new(1, 0, 1.2)
+			expect(workspace:GetPartsInPart(probe)).toEqual({ cylinder })
+			probe.Shape = Enum.PartType.Cylinder
+			probe.Size = Vector3.new(2, 1, 1)
+			probe.CFrame = CFrame.new(0, 1.4, 0)
+			expect(workspace:GetPartsInPart(probe)).toEqual({ cylinder })
+			probe.CFrame = CFrame.new(0, 1.4, 1.2)
+			expect(workspace:GetPartsInPart(probe)).toEqual({})
+		end)
+
+		test("a MeshPart is its box until the spec gives its collision geometry", function()
+			local stage, workspace = world()
+			local mesh = stage.Instance.new("MeshPart")
+			mesh.Anchored = true
+			mesh.Size = Vector3.new(10, 10, 10)
+			mesh.Parent = workspace
+			expect(workspace:Raycast(Vector3.new(0, 10, -4), down).Position.Y).toBeCloseTo(5, 3)
+			stage:collision(mesh, {
+				{ CFrame = CFrame.new(0, -4.5, 0), Size = Vector3.new(10, 1, 10) },
+				{ CFrame = CFrame.new(0, -2, 2), Size = Vector3.new(10, 4, 6), Shape = Enum.PartType.Wedge },
+			})
+			expect(workspace:Raycast(Vector3.new(0, 10, -4), down).Position.Y).toBeCloseTo(-4, 3)
+			local ramp = workspace:Raycast(Vector3.new(0, 10, 2), down)
+			expect(ramp.Instance).toBe(mesh)
+			expect(ramp.Position.Y).toBeCloseTo(-2, 3)
+			-- A cast starting inside one piece starts inside the part.
+			expect(workspace:Blockcast(CFrame.new(0, -4.5, -3), Vector3.one, Vector3.new(0, 0, 10))).toBeNil()
+			expect(workspace:Blockcast(CFrame.new(0, 0, -3), Vector3.one, down).Distance).toBeCloseTo(3.5, 3)
+			mesh.CollisionFidelity = Enum.CollisionFidelity.Box
+			expect(workspace:Raycast(Vector3.new(0, 10, -4), down).Position.Y).toBeCloseTo(5, 3)
+			mesh.CollisionFidelity = Enum.CollisionFidelity.Hull
+			stage:collision(mesh, nil)
+			expect(workspace:Raycast(Vector3.new(0, 10, -4), down).Position.Y).toBeCloseTo(5, 3)
+			expect(function()
+				stage:collision(mesh, { { CFrame = CFrame.identity } })
+			end).toThrow("piece 1 has no Size")
+			expect(function()
+				stage:collision(workspace, nil)
+			end).toThrow("shapes a BasePart, not a Workspace")
+		end)
+	end)
+
 	describe("filters", function()
 		test("Exclude and Include by descendants, RespectCanCollide, and CanQuery off", function()
 			local stage, workspace = world()

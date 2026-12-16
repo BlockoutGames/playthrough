@@ -401,6 +401,13 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		finish()
 	end
 
+	-- Gives a part (a MeshPart, a union) the collision geometry Roblox reads from its mesh, which a
+	-- stage cannot: pieces of { CFrame (from the part, identity by default), Size, Shape (an
+	-- Enum.PartType, Block by default) }, or nil for the part's own box again.
+	function self.collision(_: any, part: any, pieces: { any }?)
+		api.collision(realOf(part, "collision"), pieces)
+	end
+
 	function self.join(_: any, userId: number?): any
 		local player = api.join(userId)
 		api.rejoined(player)
