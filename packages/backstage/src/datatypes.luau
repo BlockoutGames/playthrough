@@ -187,7 +187,7 @@ end
 function RANDOM.NextInteger(self: any, min: number, max: number): number
 	min, max = math.floor(min), math.floor(max)
 	if max < min then
-		error("invalid argument #2 to 'NextInteger' (interval is empty)", 2)
+		min, max = max, min -- Roblox swaps them rather than erroring (Studio: NextInteger(2, 1) gives 1 or 2)
 	end
 	return min + math.floor(unit(self) * (max - min + 1))
 end
