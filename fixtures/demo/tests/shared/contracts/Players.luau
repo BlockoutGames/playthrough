@@ -86,7 +86,8 @@ return function(test: any, expect: any, engine: () -> Engine)
 			expect(character:FindFirstChild("Health")).never.toBeNil()
 			expect(backpack:FindFirstChild("Sword")).never.toBeNil()
 			e.spawn(player)
-			expect(#backpack:GetChildren()).toBe(1) -- a respawn starts the Backpack over
+			-- a respawn starts the Backpack over: one Sword, never two
+			expect(#player:FindFirstChildOfClass("Backpack"):GetChildren()).toBe(1)
 		end
 	)
 
