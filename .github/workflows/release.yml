@@ -237,6 +237,8 @@ jobs:
 
   # Trusted publishing: vsce and ovsx trade this job's OIDC token for a short-lived store token.
   # Only this job may ask for one, and it installs nothing but the two pinned publishing tools.
+  # The VS Marketplace refuses an extension or publisher whose metadata says "Roblox" ("suspicious
+  # content"), so packages/vscode/package.json's description and keywords say Luau instead.
   marketplace:
     needs: release
     runs-on: ubuntu-latest
@@ -248,8 +250,8 @@ jobs:
         with:
           name: vsix
       - name: Publish to the Visual Studio Marketplace
-        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath ./*.vsix
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath ./*.vsix
       - name: Publish to Open VSX
         # Runs even when the Marketplace refused, so one store's trouble does not hold up the other.
         if: ${{ !cancelled() }}
-        run: npx --yes ovsx@1.5.0 publish --trusted-publishing ./*.vsix
+        run: npx --yes ovsx@1.5.0 publish --trusted-publishing --skip-duplicate ./*.vsix
