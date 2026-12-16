@@ -71,7 +71,7 @@ With [pre-commit](https://pre-commit.com) (3.2 or newer), add to `.pre-commit-co
 ```yaml
 repos:
   - repo: https://github.com/BlockoutGames/playthrough
-    rev: v0.3.0
+    rev: v0.4.0
     hooks:
       - id: playthrough-test-changed # before each commit, when a .lua or .luau file is staged
       - id: playthrough-test # before each push

@@ -92,7 +92,7 @@ aftman add BlockoutGames/playthrough
 
 ```toml [Foreman (foreman.toml)]
 [tools]
-playthrough = { source = "BlockoutGames/playthrough", version = "0.3.0" }
+playthrough = { source = "BlockoutGames/playthrough", version = "0.4.0" }
 ```
 
 :::
