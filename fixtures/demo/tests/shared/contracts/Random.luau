@@ -39,8 +39,11 @@ return function(test: any, expect: any, engine: () -> Engine)
 		random:Shuffle(list)
 		table.sort(list)
 		expect(list).toEqual({ 1, 2, 3, 4, 5, 6 })
-		expect(function()
-			random:NextInteger(2, 1)
-		end).toThrow("interval is empty")
+		for _ = 1, 20 do -- bounds the wrong way round are swapped, not an error
+			local swapped = random:NextInteger(2, 1)
+			expect(swapped == 1 or swapped == 2).toBe(true)
+			local between = random:NextNumber(2, 1)
+			expect(between >= 1 and between <= 2).toBe(true)
+		end
 	end)
 end

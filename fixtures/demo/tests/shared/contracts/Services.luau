@@ -138,7 +138,8 @@ return function(test: any, expect: any, engine: () -> Engine)
 
 	test("TweenService: GetValue eases by each style and direction", function()
 		local tweens = engine().game:GetService("TweenService")
-		-- At alpha 0.3 and 0.8: In, Out, InOut. Penner's curves (easings.net).
+		-- At alpha 0.3 and 0.8: In, Out, InOut, as Studio gives them: Penner's curves (easings.net), but
+		-- Back's InOut keeps Back's constant and Elastic's period is 4/13.
 		local expected = {
 			Linear = { 0.3, 0.8, 0.3, 0.8, 0.3, 0.8 },
 			Sine = { 0.108993, 0.690983, 0.45399, 0.951057, 0.206107, 0.904508 },
@@ -148,9 +149,9 @@ return function(test: any, expect: any, engine: () -> Engine)
 			Quint = { 0.00243, 0.32768, 0.83193, 0.99968, 0.03888, 0.99488 },
 			Exponential = { 0.007812, 0.25, 0.875, 0.996094, 0.03125, 0.992188 },
 			Circular = { 0.046061, 0.4, 0.714143, 0.979796, 0.1, 0.958258 },
-			Back = { -0.0802, 0.294198, 0.907132, 1.046451, -0.078833, 1.092556 },
+			Back = { -0.0802, 0.294198, 0.907132, 1.046451, -0.014514, 1.049676 },
 			Bounce = { 0.069375, 0.6975, 0.680625, 0.94, 0.045, 0.88625 },
-			Elastic = { -0.003906, -0.125, 0.875, 1.001953, 0.023939, 1.003906 },
+			Elastic = { -0.001222, -0.146946, 0.876539, 1.00316, -0.009657, 0.99257 },
 		}
 		for style, values in expected do
 			local index = 0

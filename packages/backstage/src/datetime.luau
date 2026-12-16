@@ -46,17 +46,6 @@ local function localized(text: string): (t: any) -> string
 	end
 end
 
-local function ordinal(n: number): string
-	local last, tens = n % 10, n % 100
-	local suffix = if tens >= 11 and tens <= 13
-		then "th"
-		elseif last == 1 then "st"
-		elseif last == 2 then "nd"
-		elseif last == 3 then "rd"
-		else "th"
-	return `{n}{suffix}`
-end
-
 -- Days since 1970-01-01 of a civil date (Howard Hinnant's days_from_civil).
 local function daysOf(year: number, month: number, day: number): number
 	year -= if month <= 2 then 1 else 0
@@ -109,12 +98,6 @@ local TOKENS: { { string | (t: any) -> string } } = {
 		end,
 	},
 	{
-		"Mo",
-		function(t)
-			return ordinal(t.month)
-		end,
-	},
-	{
 		"M",
 		function(t)
 			return tostring(t.month)
@@ -127,12 +110,6 @@ local TOKENS: { { string | (t: any) -> string } } = {
 		end,
 	},
 	{
-		"DDDo",
-		function(t)
-			return ordinal(daysOf(t.year, t.month, t.day) - daysOf(t.year, 1, 1) + 1)
-		end,
-	},
-	{
 		"DDD",
 		function(t)
 			return tostring(daysOf(t.year, t.month, t.day) - daysOf(t.year, 1, 1) + 1)
@@ -142,12 +119,6 @@ local TOKENS: { { string | (t: any) -> string } } = {
 		"DD",
 		function(t)
 			return string.format("%02d", t.day)
-		end,
-	},
-	{
-		"Do",
-		function(t)
-			return ordinal(t.day)
 		end,
 	},
 	{
