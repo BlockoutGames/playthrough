@@ -209,6 +209,11 @@ it at the integration level.
   not freed while the mock lives. A soak that checks that players are freed calls the stub's
   `mockClear()` first. (Held weakly, a call's arguments would vanish whenever the collector ran,
   and `toHaveBeenCalledWith` would pass or fail from one run to the next.)
+- **Adding keys while iterating can visit different keys than on Roblox.** Luau leaves
+  `for k in next, t do t[other] = ... end` undefined when the loop adds keys, and its answer
+  depends on whether the code runs in a safe environment. Roblox runs scripts in one; Lune runs a
+  module with its own globals outside one, so such a loop can visit a different set of keys in a
+  unit spec. Collect the new keys in a second table and add them after the loop.
 
 ## The API
 
