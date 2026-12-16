@@ -115,6 +115,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			require("@self/builtins/CollectionService"),
 			require("@self/builtins/TweenService"),
 			require("@self/builtins/WorldRoot"),
+			require("@self/builtins/PVInstance"),
 			require("@self/builtins/DataStoreService"),
 			require("@self/builtins/MessagingService"),
 			require("@self/builtins/MemoryStoreService"),
@@ -391,6 +392,21 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 		end
 		membrane.write(realOf(instance, "set"), property, value, true)
 		finish()
+	end
+
+	-- Moves a part as physics does (a client's character replicating to the server, a falling
+	-- part): its CFrame, Position or assembly velocities change with no change events, and Touched
+	-- and TouchEnded fire for the parts it starts or stops touching. stage:set is a script's write.
+	function self.physics(_: any, part: any, values: { [string]: any })
+		api.physics(realOf(part, "physics"), values)
+		finish()
+	end
+
+	-- Gives a part (a MeshPart, a union) the collision geometry Roblox reads from its mesh, which a
+	-- stage cannot: pieces of { CFrame (from the part, identity by default), Size, Shape (an
+	-- Enum.PartType, Block by default) }, or nil for the part's own box again.
+	function self.collision(_: any, part: any, pieces: { any }?)
+		api.collision(realOf(part, "collision"), pieces)
 	end
 
 	function self.join(_: any, userId: number?): any

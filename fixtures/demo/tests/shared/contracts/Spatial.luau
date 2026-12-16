@@ -89,6 +89,106 @@ return function(test: any, expect: any, engine: () -> Engine)
 		folder:Destroy()
 	end)
 
+	test("Workspace:Raycast meets a wedge, a corner wedge and a cylinder on their own shapes", function()
+		local e = engine()
+		local workspace = e.game:GetService("Workspace")
+		local folder = e.Instance.new("Folder")
+		folder.Name = "Contract"
+		folder.Parent = workspace
+		local function solid(class: string, at: Vector3, size: Vector3, shape: any?): any
+			local made = e.Instance.new(class)
+			made.Anchored = true
+			made.Size = size
+			made.CFrame = CFrame.new(AT + at)
+			if shape then
+				made.Shape = shape
+			end
+			made.Parent = folder
+			return made
+		end
+		-- A wedge rises to its back (+Z); a corner wedge to its corner at +X, +Y, -Z; a cylinder lies
+		-- along X.
+		local wedge = solid("WedgePart", Vector3.new(0, 0, 0), Vector3.new(4, 4, 4))
+		local corner = solid("CornerWedgePart", Vector3.new(10, 0, 0), Vector3.new(4, 4, 4))
+		local cylinder = solid("Part", Vector3.new(20, 0, 0), Vector3.new(4, 2, 2), e.Enum.PartType.Cylinder)
+		local turned = solid("Part", Vector3.new(30, 0, 0), Vector3.new(4, 4, 4), e.Enum.PartType.Wedge)
+		e.advance(SETTLE)
+		local params = only(folder, RaycastParams.new())
+		local down = Vector3.new(0, -20, 0)
+		local onWedge = workspace:Raycast(AT + Vector3.new(0, 10, 1), down, params)
+		expect(onWedge.Instance).toBe(wedge)
+		near(onWedge.Position, AT + Vector3.new(0, 1, 1))
+		near(onWedge.Normal, Vector3.new(0, 1, -1).Unit)
+		local onCorner = workspace:Raycast(AT + Vector3.new(11, 10, -0.5), down, params)
+		expect(onCorner.Instance).toBe(corner)
+		near(onCorner.Position, AT + Vector3.new(11, 0.5, -0.5))
+		near(onCorner.Normal, Vector3.new(0, 1, 1).Unit)
+		local onCylinder = workspace:Raycast(AT + Vector3.new(20, 10, 0.6), down, params)
+		expect(onCylinder.Instance).toBe(cylinder)
+		near(onCylinder.Position, AT + Vector3.new(20, 0.8, 0.6))
+		near(onCylinder.Normal, Vector3.new(0, 0.8, 0.6))
+		expect(workspace:Raycast(AT + Vector3.new(20, 10, 0.98), Vector3.new(0, -9.5, 0), params)).toBeNil()
+		local onShape = workspace:Raycast(AT + Vector3.new(30, 10, -1), down, params)
+		expect(onShape.Instance).toBe(turned)
+		near(onShape.Position, AT + Vector3.new(30, -1, -1))
+		folder:Destroy()
+	end)
+
+	test("Terrain keeps 4-stud voxels, and a ray hits its water unless IgnoreWater", function()
+		local e = engine()
+		local workspace = e.game:GetService("Workspace")
+		local terrain = workspace.Terrain
+		local Water, Air = e.Enum.Material.Water, e.Enum.Material.Air
+		-- 16 x 12 x 16 studs of water on the grid, its top at AT.
+		terrain:FillBlock(CFrame.new(AT + Vector3.new(0, -6, 0)), Vector3.new(16, 12, 16), Water)
+		local region = Region3.new(AT + Vector3.new(-8, -12, -8), AT + Vector3.new(8, 4, 8))
+		local materials, occupancies = terrain:ReadVoxels(region, 4)
+		expect(materials.Size).toEqual(Vector3.new(4, 4, 4))
+		expect(materials[2][3][2]).toBe(Water)
+		expect(occupancies[2][3][2]).toBeCloseTo(1, 3)
+		expect(materials[2][4][2]).toBe(Air)
+		expect(occupancies[2][4][2]).toBe(0)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { terrain }
+		local hit = workspace:Raycast(AT + Vector3.new(2, 10, 2), Vector3.new(0, -20, 0), params)
+		expect(hit.Instance).toBe(terrain)
+		expect(hit.Material).toBe(Water)
+		expect(math.abs(hit.Position.Y - AT.Y)).toBeLessThan(0.5)
+		params.IgnoreWater = true
+		expect(workspace:Raycast(AT + Vector3.new(2, 10, 2), Vector3.new(0, -20, 0), params)).toBeNil()
+		terrain:FillBlock(CFrame.new(AT + Vector3.new(0, -6, 0)), Vector3.new(16, 12, 16), Air)
+		local _, cleared = terrain:ReadVoxels(region, 4)
+		expect(cleared[2][3][2]).toBe(0)
+	end)
+
+	test("GetPivot and PivotTo: a part by its PivotOffset, a model by its PrimaryPart or its bounds", function()
+		local e = engine()
+		local model = e.Instance.new("Model")
+		local function block(at: Vector3): any
+			local made = e.Instance.new("Part")
+			made.Anchored = true
+			made.Size = Vector3.new(2, 2, 2)
+			made.CFrame = CFrame.new(AT + at)
+			made.Parent = model
+			return made
+		end
+		local a, b = block(Vector3.new(0, 1, 0)), block(Vector3.new(4, 1, 0))
+		model.Parent = e.game:GetService("Workspace")
+		near(model:GetPivot().Position, AT + Vector3.new(2, 1, 0))
+		model:PivotTo(CFrame.new(AT + Vector3.new(2, 11, 0)))
+		near(a.Position, AT + Vector3.new(0, 11, 0))
+		near(b.Position, AT + Vector3.new(4, 11, 0))
+		a.PivotOffset = CFrame.new(0, -1, 0)
+		near(a:GetPivot().Position, AT + Vector3.new(0, 10, 0))
+		model.PrimaryPart = a
+		near(model:GetPivot().Position, AT + Vector3.new(0, 10, 0))
+		model:PivotTo(CFrame.new(AT) * CFrame.Angles(0, math.rad(90), 0))
+		near(a.Position, AT + Vector3.new(0, 1, 0))
+		near(b.Position, AT + Vector3.new(0, 1, -4))
+		model:Destroy()
+	end)
+
 	test("Workspace's overlap queries find parts by bounds and by shape", function()
 		local e, folder, parts = scene()
 		local workspace = e.game:GetService("Workspace")
