@@ -1,7 +1,7 @@
 --!strict
 -- The player's settings and a few members Lune's reflection lacks. Keeps: UserSettings(), one
--- per stage, its GetService("UserGameSettings") with SavedQualityLevel (Automatic until code or
--- stage:set changes it, which fires its change events); Path2D's SetControlPoints,
+-- per stage, its GetService("UserGameSettings"), also its child GameSettings as on Roblox, with
+-- SavedQualityLevel (Automatic until code or stage:set changes it, which fires its change events); Path2D's SetControlPoints,
 -- GetControlPoints and GetControlPoint, kept per instance; a TextChatMessage's Timestamp, the
 -- Unix epoch until stage:set gives it one; TeleportOptions' ReservedServerId ("" until code sets
 -- it) and SetTeleportData / GetTeleportData, kept per instance; an InputObject's KeyCode
@@ -21,6 +21,7 @@ return function(engine: Engine.Engine): Settings
 	local membrane = engine.membrane
 	local userSettings = roblox.Instance.new("UserSettings")
 	local game = roblox.Instance.new("UserGameSettings")
+	game.Name = "GameSettings" -- UserSettings().GameSettings finds it by name, as on Roblox
 	game.SavedQualityLevel = roblox.Enum.SavedQualitySetting.Automatic
 	game.Parent = userSettings
 	engine.builtin("UserSettings", {

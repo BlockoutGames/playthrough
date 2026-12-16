@@ -1019,6 +1019,8 @@ return Playthrough.spec(function()
 
 			local gameSettings = g.UserSettings():GetService("UserGameSettings")
 			expect(g.UserSettings()).toBe(g.UserSettings())
+			expect(g.UserSettings().GameSettings).toBe(gameSettings)
+			expect(stage.UserSettings()).toBe(g.UserSettings()) -- the spec reaches the stage's own
 			expect(gameSettings.SavedQualityLevel).toBe(g.Enum.SavedQualitySetting.Automatic)
 			local changed = 0
 			gameSettings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(function()

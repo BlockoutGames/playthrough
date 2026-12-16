@@ -278,6 +278,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 	self.Instance = Instance
 	self.plugin = plugin
 	self.settings = wrappedSettings
+	self.UserSettings = api.UserSettings -- as the stage's code calls it: stage.UserSettings().GameSettings
 	self.Enum = datatypes.stageGlobals.Enum
 	-- typeof as the stage's code sees it: in the spec's Lune a stage instance is a table.
 	self.typeof = stageTypeof

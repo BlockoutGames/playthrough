@@ -58,7 +58,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   Workspace's spatial queries take them (below). `settings()` (also `stage.settings`) is
   Studio's GlobalSettings, with its `Network` settings, and in a `plugin = true` stage its
   `Studio` settings: stub `StudioTheme`'s `GetColor` for `settings().Studio.Theme`, and
-  `stage:fire` its `ThemeChanged`. `UserSettings():GetService("UserGameSettings")` has
+  `stage:fire` its `ThemeChanged`. `UserSettings():GetService("UserGameSettings")`, also
+  `UserSettings().GameSettings` (and the spec's `stage.UserSettings()`), has
   `SavedQualityLevel` (Automatic until code or `stage:set` changes it). `Random` (`new(seed?)`,
   `NextNumber`, `NextInteger`, `NextUnitVector`, `Shuffle`, `Clone`) gives one sequence per seed,
   its own, not Roblox's numbers; `FloatCurveKey`, `Path2DControlPoint` (with Path2D's
@@ -196,6 +197,7 @@ it at the integration level.
 | `stage:listeners(signal)` | How many connections are connected to an engine signal now (`stage:listeners(part.Touched)`). Code gets no `signal:GetConnections()`, as on Roblox, where no script has it. |
 | `stage:physics(part, values)` | Moves a part as physics does: `values` sets `CFrame`, `Position`, `AssemblyLinearVelocity`, `AssemblyAngularVelocity` with no change events; `Touched` and `TouchEnded` fire for contact it starts or ends. |
 | `stage:collision(part, pieces?)` | The collision geometry Roblox would read from a mesh the stage cannot: pieces `{ CFrame?, Size, Shape? }` in the part's space (`Shape` an `Enum.PartType`, `Block` by default), or nil for the part's box. Ignored while its `CollisionFidelity` is `Box`. |
+| `stage.UserSettings()` | The stage's `UserSettings()`, as its code calls it: `stage.UserSettings().GameSettings`. |
 | `stage.Enum` | The Enum the stage's code sees: its EnumItems for a spec to pass straight to the stage's modules. |
 | `stage.typeof(value)` | `typeof` as the stage's code sees it: `"Instance"` for a stage instance (a table in the spec's Lune), `"RBXScriptSignal"`, `"EnumItem"`, `"TweenInfo"`... |
 | `stage.task` | The stage's `task` (`spawn`, `defer`, `delay`, `wait`, `cancel`), for a spec to run code in a stage thread as the engine would: `stage.task.spawn(Service.start)` runs a service's loop, which then waits on the stage's clock. `spawn` and `wait` end as a stage call does; `defer` and `delay` only queue. |
