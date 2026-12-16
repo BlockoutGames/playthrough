@@ -41,6 +41,9 @@ export type Scheduler = {
 	resume: (thread: thread, ...any) -> (),
 	owns: (thread: thread) -> boolean,
 	suspend: (what: string) -> ...any, -- yields a stage thread until something resumes it
+	-- Yields a stage thread to the next resumption point, as a call that waits on Roblox's
+	-- servers does at the least; on the spec's own thread it returns at once.
+	pause: () -> (),
 	-- On the spec's own thread: moves the clock a frame at a time until `ready()`.
 	block: (what: string, ready: () -> boolean) -> (),
 	-- `frames` false: no frames, the clock jumping from one timer due to the next.
@@ -263,6 +266,13 @@ function scheduler.new(frame: (dt: number) -> (), frameRate: number?, start: num
 		suspend = function(what: string): ...any
 			suspended[coroutine.running()] = what
 			return coroutine.yield()
+		end,
+		pause = function()
+			local running = coroutine.running()
+			if owns(running) then
+				table.insert(deferred, { thread = running, args = { n = 0 } })
+				coroutine.yield()
+			end
 		end,
 		block = function(what: string, ready: () -> boolean)
 			local waited = 0

@@ -9,8 +9,10 @@
 --     allOrNothing) -> values, id (higher priority first; read items hide until removed or their
 --     invisibility ends), RemoveAsync(id).
 -- Each structure is an Instance of its class, so stage:stub can make its calls fail or act. Items
--- expire on the cloud's clock; values are copied in and out. Server only. Does not claim Roblox's
--- size, rate or memory limits (a game checks its own), or ReadAsync's wait (it answers at once).
+-- expire on the cloud's clock; values are copied in and out. Each call yields a stage thread to
+-- the next resumption point before it answers, as Roblox's always yield (on the spec's own thread
+-- it answers at once). Server only. Does not claim Roblox's latency, size, rate or memory limits
+-- (a game checks its own), or ReadAsync's wait for items (it answers at once).
 
 local roblox: any = require("@lune/roblox")
 local Engine = require("../engine")
@@ -84,6 +86,17 @@ return function(engine: Engine.Engine)
 		return items
 	end
 
+	-- `methods`, each yielding first.
+	local function yielding(methods: { [string]: any }): { [string]: any }
+		for name, method in methods do
+			methods[name] = function(...: any): ...any
+				scheduler.pause()
+				return method(...)
+			end
+		end
+		return methods
+	end
+
 	local function mapMethods(sorted: boolean): { [string]: any }
 		local methods = {}
 		function methods.GetAsync(map: any, key: string): (any, any)
@@ -122,7 +135,7 @@ return function(engine: Engine.Engine)
 		return methods
 	end
 
-	engine.builtin("MemoryStoreHashMap", mapMethods(false))
+	engine.builtin("MemoryStoreHashMap", yielding(mapMethods(false)))
 	local sortedMethods = mapMethods(true)
 	function sortedMethods.GetRangeAsync(map: any, direction: any, count: number, lower: any?, upper: any?): { any }
 		local list = {}
@@ -155,63 +168,66 @@ return function(engine: Engine.Engine)
 		end
 		return result
 	end
-	engine.builtin("MemoryStoreSortedMap", sortedMethods)
+	engine.builtin("MemoryStoreSortedMap", yielding(sortedMethods))
 
 	local ids = 0
-	engine.builtin("MemoryStoreQueue", {
-		AddAsync = function(queue: any, value: any, expiration: number, priority: number?)
-			local state = stateOf(queue)
-			state.order += 1
-			table.insert(state.items, {
-				value = copy(value),
-				expires = expiry(expiration),
-				priority = priority or 0,
-				order = state.order,
-				hiddenUntil = 0,
-			})
-		end,
-		ReadAsync = function(queue: any, count: number, allOrNothing: boolean?): ({ any }?, string?)
-			local state = stateOf(queue)
-			local now = scheduler.now()
-			local ready = {}
-			for index = #state.items, 1, -1 do
-				if state.items[index].expires <= now then
-					table.remove(state.items, index)
+	engine.builtin(
+		"MemoryStoreQueue",
+		yielding({
+			AddAsync = function(queue: any, value: any, expiration: number, priority: number?)
+				local state = stateOf(queue)
+				state.order += 1
+				table.insert(state.items, {
+					value = copy(value),
+					expires = expiry(expiration),
+					priority = priority or 0,
+					order = state.order,
+					hiddenUntil = 0,
+				})
+			end,
+			ReadAsync = function(queue: any, count: number, allOrNothing: boolean?): ({ any }?, string?)
+				local state = stateOf(queue)
+				local now = scheduler.now()
+				local ready = {}
+				for index = #state.items, 1, -1 do
+					if state.items[index].expires <= now then
+						table.remove(state.items, index)
+					end
 				end
-			end
-			for _, item in state.items do
-				if item.hiddenUntil <= now then
-					table.insert(ready, item)
+				for _, item in state.items do
+					if item.hiddenUntil <= now then
+						table.insert(ready, item)
+					end
 				end
-			end
-			table.sort(ready, function(a, b)
-				return if a.priority ~= b.priority then a.priority > b.priority else a.order < b.order
-			end)
-			if #ready == 0 or (allOrNothing and #ready < count) then
-				return nil, nil
-			end
-			ids += 1
-			local id = `{queue.Name}:{ids}`
-			local values, taken = {}, {}
-			for index = 1, math.min(count, #ready) do
-				ready[index].hiddenUntil = now + state.invisibility
-				table.insert(values, copy(ready[index].value))
-				table.insert(taken, ready[index])
-			end
-			state.reads[id] = taken
-			return values, id
-		end,
-		RemoveAsync = function(queue: any, id: string)
-			local state = stateOf(queue)
-			for _, item in state.reads[id] or {} do
-				local index = table.find(state.items, item)
-				if index then
-					table.remove(state.items, index)
+				table.sort(ready, function(a, b)
+					return if a.priority ~= b.priority then a.priority > b.priority else a.order < b.order
+				end)
+				if #ready == 0 or (allOrNothing and #ready < count) then
+					return nil, nil
 				end
-			end
-			state.reads[id] = nil
-		end,
-	})
+				ids += 1
+				local id = `{queue.Name}:{ids}`
+				local values, taken = {}, {}
+				for index = 1, math.min(count, #ready) do
+					ready[index].hiddenUntil = now + state.invisibility
+					table.insert(values, copy(ready[index].value))
+					table.insert(taken, ready[index])
+				end
+				state.reads[id] = taken
+				return values, id
+			end,
+			RemoveAsync = function(queue: any, id: string)
+				local state = stateOf(queue)
+				for _, item in state.reads[id] or {} do
+					local index = table.find(state.items, item)
+					if index then
+						table.remove(state.items, index)
+					end
+				end
+				state.reads[id] = nil
+			end,
+		})
+	)
 
 	engine.builtin("MemoryStoreService", {
 		GetHashMap = function(_, name: string): any

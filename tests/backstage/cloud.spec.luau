@@ -126,6 +126,59 @@ return Playthrough.spec(function()
 			a.game:GetService("DataStoreService"):GetDataStore("Saves"):SetAsync("1", { coins = 5 })
 			expect(b.game:GetService("DataStoreService"):GetDataStore("Saves"):GetAsync("1")).toEqual({ coins = 5 })
 		end)
+
+		test("a DataStore, MemoryStore or MessagingService call yields a stage thread before it answers", function()
+			local stage = server()
+			local game = stage.game
+			local saves = game:GetService("DataStoreService"):GetDataStore("Saves")
+			local ranks = game:GetService("DataStoreService"):GetOrderedDataStore("Ranks")
+			local map = game:GetService("MemoryStoreService"):GetHashMap("Cache")
+			local messaging = game:GetService("MessagingService")
+			local log = {}
+			-- A save started in a coroutine of its own, as ProfileStore's Promises run it: the code
+			-- that started it connects to hear it before it answers.
+			stage.task.spawn(function()
+				for name, call in
+					{
+						set = function()
+							saves:SetAsync("k", 1)
+						end,
+						increment = function()
+							ranks:IncrementAsync("k", 3)
+						end,
+						map = function()
+							map:SetAsync("k", 1, 60)
+						end,
+						publish = function()
+							messaging:PublishAsync("Topic", "hi")
+						end,
+					} :: { [string]: () -> () }
+				do
+					coroutine.wrap(function()
+						call()
+						table.insert(log, name)
+					end)()
+				end
+				table.insert(log, "started")
+			end)
+			expect(log[1]).toBe("started")
+			expect(#log).toBe(5)
+			-- A listing's pages, read through, yield as they advance.
+			local pages
+			stage.task.spawn(function()
+				saves:SetAsync("other", 2)
+				pages = saves:ListKeysAsync(nil, 1)
+				pages:AdvanceToNextPageAsync()
+			end)
+			expect(pages.IsFinished).toBe(true)
+			expect(#pages:GetCurrentPage()).toBe(1)
+			local sorted = ranks:GetSortedAsync(false, 10)
+			expect(sorted:GetCurrentPage()[1].value).toBe(3)
+			local listed = game:GetService("DataStoreService"):ListDataStoresAsync()
+			expect(#listed:GetCurrentPage() > 0).toBe(true)
+			-- On the spec's own thread, at once.
+			expect(saves:GetAsync("k")).toBe(1)
+		end)
 	end)
 
 	describe("MessagingService", function()

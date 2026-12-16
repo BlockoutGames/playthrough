@@ -89,7 +89,10 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `EasingDirection`, with `DelayTime`, `Reverses` and `RepeatCount`; `GetValue`; `Completed`),
   Workspace's spatial queries and collision groups (below),
   DataStoreService (the in-memory stores integration specs get: versions, key info, listing),
-  MessagingService, MemoryStoreService (hash maps, sorted maps, queues), MarketplaceService's
+  MessagingService, MemoryStoreService (hash maps, sorted maps, queues), whose calls yield a stage
+  thread to the next resumption point before they answer, as Roblox's always yield (code that
+  starts a save in a thread and then connects to hear it does hear it; on the spec's own thread
+  they answer at once), MarketplaceService's
   receipts and `BindToClose`, and TextBox focus: `CaptureFocus`, `ReleaseFocus(submitted?)`,
   `IsFocused`, `Focused`, `FocusLost(enterPressed, nil)` and UserInputService's
   `GetFocusedTextBox`, `TextBoxFocused` and `TextBoxFocusReleased`, one TextBox focused at a time
