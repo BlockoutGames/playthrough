@@ -72,6 +72,24 @@ return function(test: any, expect: any, engine: () -> Engine)
 		expect(players:GetPlayerFromCharacter(character)).toBeNil()
 	end)
 
+	test(
+		"Players: a spawn copies StarterCharacterScripts into the character and StarterPack into the Backpack",
+		function()
+			local e = engine()
+			local characterScripts = e.Instance.new("StarterCharacterScripts")
+			e.Instance.new("Script", characterScripts).Name = "Health"
+			characterScripts.Parent = e.game:GetService("StarterPlayer")
+			e.Instance.new("Tool", e.game:GetService("StarterPack")).Name = "Sword"
+			local player = e.join()
+			local character = e.spawn(player)
+			local backpack = player:FindFirstChildOfClass("Backpack")
+			expect(character:FindFirstChild("Health")).never.toBeNil()
+			expect(backpack:FindFirstChild("Sword")).never.toBeNil()
+			e.spawn(player)
+			expect(#backpack:GetChildren()).toBe(1) -- a respawn starts the Backpack over
+		end
+	)
+
 	test("Players: LoadCharacter copies the StarterGui's screens that reset, and keeps the rest", function()
 		local e = engine()
 		local starterGui = e.game:GetService("StarterGui")

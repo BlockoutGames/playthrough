@@ -590,6 +590,11 @@ return Playthrough.spec(function()
 			expect(players.LocalPlayer).toBe(stage.player)
 			expect(stage.player.UserId).toBe(9)
 			expect(stage.player:FindFirstChildOfClass("PlayerScripts")).never.toBeNil()
+			local scripts = stage.Instance.new("StarterPlayerScripts")
+			stage.Instance.new("LocalScript", scripts).Name = "Camera"
+			scripts.Parent = stage.game:GetService("StarterPlayer")
+			local other = stage:join(10)
+			expect(other:FindFirstChildOfClass("PlayerScripts"):FindFirstChild("Camera")).never.toBeNil()
 			local hud = stage.Instance.new("ScreenGui")
 			hud.Name = "Hud"
 			hud.Parent = stage.game:GetService("StarterGui")
