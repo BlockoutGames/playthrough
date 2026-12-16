@@ -6,7 +6,8 @@ own `game` built from your Rojo sourcemap (with the `$properties` your project f
 instances, as Rojo reads them: an Enum by name, numbers, strings, booleans, `Vector3`, `Vector2`
 or `Color3` as arrays, a `CFrame` as 12 numbers, a `Font` by its fields, and the explicit forms
 such as `{ "CFrame": { "position": [...], "orientation": [...] } }`, `{ "UDim2": [[0.5, 10], [1,
-0]] }`, `{ "Enum": 288 }` or `{ "Color3uint8": [255, 0, 0] }`), its own module cache, its own
+0]] }`, `{ "Enum": 288 }` or `{ "Color3uint8": [255, 0, 0] }`; a part's `Position` moves its
+`CFrame`, as on Roblox), its own module cache, its own
 clock. Unit specs only:
 at the integration and end-to-end levels the engine is real, and `backstage()` errors there.
 
