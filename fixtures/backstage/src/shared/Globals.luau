@@ -19,5 +19,6 @@ return {
 	UserSettings = UserSettings,
 	FloatCurveKey = FloatCurveKey,
 	Path2DControlPoint = Path2DControlPoint,
+	Content = Content,
 	UDim2 = UDim2,
 }

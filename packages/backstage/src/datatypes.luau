@@ -2,7 +2,8 @@
 -- Roblox's datatypes for the modules unit specs load in Lune: Lune's own (@lune/roblox), so
 -- Vector3, Vector2, CFrame, Color3, UDim, UDim2, Enum, Instance.new and the rest behave and print
 -- as Roblox's do (`typeof` already knows them), and TweenInfo, RaycastParams, OverlapParams,
--- DockWidgetPluginGuiInfo, Random, FloatCurveKey and Path2DControlPoint, which Lune lacks.
+-- DockWidgetPluginGuiInfo, Random, FloatCurveKey and Path2DControlPoint, which Lune lacks. In a
+-- stage, a datatype given a stage instance (Content.fromObject) gets Lune's instance behind it.
 -- Each EnumItem is one value, as on Roblox, so code can key a table by one (Lune makes a new
 -- EnumItem each time one is read). In a stage each is a stand-in whose EnumType is the stage's
 -- Enum, so `item.EnumType == Enum.SortDirection` holds there too; the stage's membrane and
@@ -251,6 +252,14 @@ local Path2DControlPoint = table.freeze({
 	end,
 })
 
+-- Stage instances' proxies and the Lune instances behind them (membrane.luau registers each), so
+-- a datatype that takes an instance (Content.fromObject) gets Lune's.
+-- shortcut: a datatype's instance fields (content.Object) read back Lune's; wrap them when a spec needs the proxy.
+local instanceOf: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+function engine.proxy(proxy: any, real: any)
+	instanceOf[proxy] = real
+end
+
 -- The one EnumItem equal to `item`. In a copy of this module a unit run loaded (a spec's stage),
 -- the global Enum is the run's own, whose items are the ones specs name: this copy hands those out.
 local items: { [string]: any } = {}
@@ -302,7 +311,7 @@ end
 -- is copied, keys and cycles too; any other table (a stub's mock, a signal, a RaycastParams) is kept.
 local function through(item: (any) -> any, value: any, seen: { [any]: any }): any
 	local named = engine.typeof(value)
-	if named == "EnumItem" or typeof(value) == "EnumItem" then
+	if named == "EnumItem" or typeof(value) == "EnumItem" or instanceOf[value] then
 		return item(value)
 	elseif type(value) ~= "table" or getmetatable(value) ~= nil or named then
 		return value
@@ -397,7 +406,9 @@ stageEnum = enumOf(roblox.Enum, "Enums", engine.standIn, {})
 
 -- Values from Lune or from code outside stages, as a stage's code takes them.
 local function outward(...: any): ...any
-	return converted(engine.standIn, ...)
+	return converted(function(value: any): any
+		return if instanceOf[value] then value else engine.standIn(value)
+	end, ...)
 end
 
 -- Values from a stage's code, as Lune and code outside stages take them.
@@ -438,7 +449,9 @@ for name, value in engine.globals do
 				local field = value[key]
 				if type(field) == "function" then
 					return function(...: any): ...any
-						return outward(field(inward(...)))
+						return outward(field(converted(function(given: any): any
+							return instanceOf[given] or engine.real(given)
+						end, ...)))
 					end
 				end
 				return outward(field)

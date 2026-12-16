@@ -55,7 +55,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `NextNumber`, `NextInteger`, `NextUnitVector`, `Shuffle`, `Clone`) gives one sequence per seed,
   its own, not Roblox's numbers; `FloatCurveKey`, `Path2DControlPoint` (with Path2D's
   `SetControlPoints`, `GetControlPoints`, `GetControlPoint`) and `DateTime` are there, and a
-  `TextChatMessage`'s `Timestamp` is the Unix epoch until `stage:set` gives it one.
+  `TextChatMessage`'s `Timestamp` is the Unix epoch until `stage:set` gives it one. A datatype
+  given a stage instance takes the instance behind it (`Content.fromObject(capture)`).
 - **Time that moves only when you say.** `stage:advance(seconds)` runs 60 Hz frames, on a
   fixed grid of the clock however you slice `advance`:
   RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the

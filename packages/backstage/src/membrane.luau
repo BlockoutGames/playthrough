@@ -121,6 +121,7 @@ function membrane.new(game: any, hub: Signal.Hub, scheduler: Scheduler.Scheduler
 				proxy = proxyFor(value)
 				proxies[value] = proxy
 				reals[proxy] = value
+				datatypes.proxy(proxy, value)
 			end
 			return proxy
 		elseif typeof(value) == "EnumItem" then
