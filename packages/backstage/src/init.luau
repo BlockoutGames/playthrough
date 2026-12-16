@@ -58,6 +58,7 @@ export type Stats = {
 	threads: number, -- waiting
 	timers: number, -- delays and deferred threads pending
 	instances: number, -- in the game
+	detached: number, -- made by code, out of the game and not destroyed, while still held
 	requires: number, -- modules loaded
 	writes: number, -- properties code wrote
 	writesBy: { [string]: number }, -- those writes by "Class.Property"
@@ -532,6 +533,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			threads = threads,
 			timers = timers,
 			instances = membrane.instances(),
+			detached = membrane.detached(),
 			requires = modules.loaded(),
 			writes = membrane.counts.writes,
 			writesBy = table.clone(membrane.counts.writesBy),

@@ -886,6 +886,7 @@ return Playthrough.spec(function()
 
 	test("counts what is live: connections, waiting threads, timers and instances", function()
 		local stage = fixture()
+		local tweens = stage.game:GetService("TweenService") -- a service is made when first got
 		local before = stage:stats()
 		local folder = stage.Instance.new("Folder", stage.game:GetService("Workspace"))
 		local connection = folder.ChildAdded:Connect(function() end)
@@ -894,6 +895,17 @@ return Playthrough.spec(function()
 		connection:Disconnect()
 		expect(connection.Connected).toBe(false)
 		expect(stage:stats().connections).toBe(before.connections)
+		-- what code made and holds out of the game, a tween included, until it is destroyed
+		local loose = stage.Instance.new("Folder")
+		stage.Instance.new("Part", loose)
+		local tween = tweens:Create(folder, TweenInfo.new(1), {})
+		expect(stage:stats().detached).toBe(before.detached + 3)
+		expect(stage:stats().instances).toBe(before.instances + 1)
+		expect(stage:stats(before).made).toEqual({ Folder = 2, Part = 1, Tween = 1 })
+		loose:Destroy()
+		tween:Destroy()
+		folder.Parent = nil -- out of the game, still held: detached now
+		expect(stage:stats(before)).toEqual(expect.objectContaining({ instances = 0, detached = 1 }))
 	end)
 
 	test("counts the properties code wrote and the instances it made, by class, since a mark", function()
