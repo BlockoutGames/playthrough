@@ -334,15 +334,10 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 
 	-- Stands in for an engine method on one instance or on every instance of a class. Without
 	-- `implementation`, a spy that calls the built-in or Lune's own method, or does nothing.
-	-- Returns the mock, and that built-in as `(instance, ...)`, for an implementation that acts
-	-- and then lets the engine answer. Inside the implementation, the same method on the same
-	-- instance is that built-in too, as a spy's call through, not the stub again.
-	function self.stub(
-		_: any,
-		target: any,
-		member: string,
-		implementation: ((...any) -> ...any)?
-	): (any, (...any) -> ...any)
+	-- Returns the mock. Inside the implementation, the same method on the same instance is that
+	-- built-in, as a spy's call through, not the stub again: an implementation acts, then lets
+	-- the engine answer by calling it.
+	function self.stub(_: any, target: any, member: string, implementation: ((...any) -> ...any)?): any
 		local key: any, class: string
 		if type(target) == "string" then
 			key, class = target, target
@@ -381,7 +376,7 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			end
 			return table.unpack(results, 2, results.n)
 		end
-		return mock, builtin
+		return mock
 	end
 
 	-- Fires an engine event (Touched, Activated, OnServerEvent...) with `...`; or, given a signal

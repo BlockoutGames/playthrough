@@ -197,14 +197,10 @@ return Playthrough.spec(function()
 		test("lets a stub act before the built-in answers", function()
 			local stage = server()
 			local map = stage.game:GetService("MemoryStoreService"):GetHashMap("Cache")
-			local builtin: any
-			builtin = select(
-				2,
-				stage:stub("MemoryStoreHashMap", "UpdateAsync", function(self, ...)
-					map:SetAsync("k", 10, 60) -- another server, while this request is out
-					return builtin(self, ...)
-				end)
-			)
+			stage:stub("MemoryStoreHashMap", "UpdateAsync", function(self, ...)
+				map:SetAsync("k", 10, 60) -- another server, while this request is out
+				return self:UpdateAsync(...) -- the built-in, inside its own stub
+			end)
 			expect(map:UpdateAsync("k", function(value: number)
 				return value + 1
 			end, 60)).toBe(11)

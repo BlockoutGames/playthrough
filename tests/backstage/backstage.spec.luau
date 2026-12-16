@@ -321,6 +321,8 @@ return Playthrough.spec(function()
 			local find = stage:stub(folder, "FindFirstChild")
 			expect(folder:FindFirstChild("Inside").Name).toBe("Inside")
 			expect(find).toHaveBeenCalledWith(folder, "Inside")
+			-- the mock alone: in a table constructor nothing else slips in
+			expect(#{ stage:stub(folder, "GetChildren") }).toBe(1)
 		end)
 
 		test("inside a stub, the same method on the same instance is the built-in, not the stub", function()
