@@ -32,7 +32,11 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: release
+    # The environment only for the bot's key: this runs on every push to main, and a deployment
+    # record for each would bury the real releases in the repository's deployments list.
+    environment:
+      name: release
+      deployment: false
     permissions:
       contents: read
     outputs:
