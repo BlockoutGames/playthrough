@@ -376,11 +376,12 @@ function search.variants(value: any, constants: Constants, depth: number?): { an
 		end
 	elseif kind == "string" then
 		add("")
-		for _, length in lengths do
-			add(string.rep(string.sub(value, 1, 1) ~= "" and string.sub(value, 1, 1) or "a", length))
-		end
+		-- The source's own words before the lengths it compares: a word is most often what it wants.
 		for _, each in constants.strings do
 			add(each)
+		end
+		for _, length in lengths do
+			add(string.rep(string.sub(value, 1, 1) ~= "" and string.sub(value, 1, 1) or "a", length))
 		end
 		if #value <= 100 then
 			-- The constants one after another, and the characters text formats turn on, as text the

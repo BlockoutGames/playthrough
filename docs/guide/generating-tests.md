@@ -113,10 +113,10 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   time: a number to `0`, one more or less, its negation, its double, and the numbers the module's
   source holds and the ones either side, those it compares against first (with those it reads
   from a module it requires by path: `Config.capacity` brings the `64` of `capacity = 64` there,
-  and `Config.items[id]` the keys of `items`); a string to `""`, a string each of the module's own `string.match`, `find`, `gsub`
+  and `Config.items[id]` the keys of `items`); a string to `""`, the short strings the source holds
+  (punctuation first), a string each of the module's own `string.match`, `find`, `gsub`
   and `gmatch` patterns matches and one beside it that it does not
-  (`"1111-11"` and `"1111-1"` for `"^(%d%d%d%d)%-%d%d$"`), the short strings the source holds
-  (punctuation first), and itself followed by one of them or by a character text formats turn on
+  (`"1111-11"` and `"1111-1"` for `"^(%d%d%d%d)%-%d%d$"`), and itself followed by one of them or by a character text formats turn on
   (a space, a newline, a digit, a quote, ..., an `é`, a byte that is not UTF-8); a table loses
   its last element, repeats its first, becomes a map of its first under `text`, drops a field or
   changes one (the fields take turns, down to tables three levels deep), and an empty one
