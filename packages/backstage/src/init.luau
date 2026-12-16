@@ -473,13 +473,13 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 	-- Moves the cloud's clock on in frames (60 Hz unless the cloud's frameRate says): every stage's
 	-- RunService events, then the waits and delays due. `{ frames = false }`: no frames, the clock
 	-- jumping from each wait and delay due to the next, for days of waiting loops in seconds.
-	function self.advance(_: any, seconds: number, options: { frames: boolean? }?)
-		for key in (options or {}) :: any do
+	function self.advance(_: any, seconds: number, how: { frames: boolean? }?)
+		for key in (how or {}) :: any do
 			if key ~= "frames" then
 				error(`stage:advance: unknown option {key}`, 2)
 			end
 		end
-		scheduler.advance(seconds, if options then options.frames else nil)
+		scheduler.advance(seconds, if how then how.frames else nil)
 		finish()
 	end
 

@@ -133,7 +133,7 @@ return {
 								table.insert(pickedBy[file], spec)
 							end
 						end,
-					},
+					} :: { [string]: any },
 				})
 			end
 		end

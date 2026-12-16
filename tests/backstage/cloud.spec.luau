@@ -35,13 +35,13 @@ return Playthrough.spec(function()
 
 		test("advance with frames = false jumps from one timer due to the next, running no frames", function()
 			local stage = server()
-			local beats, log = 0, {}
+			local beats, log = 0, {} :: { { any } }
 			stage.game:GetService("RunService").Heartbeat:Connect(function()
 				beats += 1
 			end)
 			stage.task.spawn(function()
 				while true do
-					table.insert(log, { "wait", stage.task.wait(60) })
+					table.insert(log, { "wait", stage.task.wait(60) } :: { any })
 				end
 			end)
 			stage.task.delay(90, function()
@@ -51,14 +51,14 @@ return Playthrough.spec(function()
 			stage:advance(24 * 60 + 30, { frames = false })
 			expect(beats).toBe(0)
 			expect(#log).toBe(26)
-			expect(log[1]).toEqual({ "wait", 60 })
+			expect(log[1]).toEqual({ "wait", 60 } :: { any })
 			expect(log[2]).toEqual({ "delay" })
 			expect(log[3]).toEqual({ "deferred" })
-			expect(log[4]).toEqual({ "wait", 60 })
+			expect(log[4]).toEqual({ "wait", 60 } :: { any })
 			expect(stage:stats().threads).toBe(1)
 			stage:advance(30, { frames = true })
 			expect(beats).toBe(30 * 60)
-			expect(log[27]).toEqual({ "wait", 60 })
+			expect(log[27]).toEqual({ "wait", 60 } :: { any })
 			expect(function()
 				stage:advance(1, { frame = false } :: any)
 			end).toThrow("stage:advance: unknown option frame")

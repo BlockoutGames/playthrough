@@ -815,14 +815,14 @@ return Playthrough.spec(function()
 			local players = stage.game:GetService("Players")
 			local left = {}
 			players.PlayerRemoving:Connect(function(player)
-				table.insert(left, { player.UserId, player.Parent == nil })
+				table.insert(left, { player.UserId, player.Parent == nil } :: { any })
 			end)
 			local first, second = stage:join(1), stage:join(2)
 			local character = stage:spawn(first)
 			first.Parent = nil
 			second:Destroy()
 			stage:advance(0)
-			expect(left).toEqual({ { 1, true }, { 2, true } } :: { any })
+			expect(left).toEqual({ { 1, true } :: { any }, { 2, true } })
 			expect(character.Parent).toBeNil()
 			expect(players:GetPlayers()).toEqual({})
 			stage:leave(first) -- already gone: nothing more
