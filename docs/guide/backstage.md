@@ -3,8 +3,11 @@
 `Playthrough.backstage()` runs your game's own modules in Lune, on Backstage, a small Roblox
 engine. A stage is one side of the game: a server, or a client with its `LocalPlayer`. It has its
 own `game` built from your Rojo sourcemap (with the `$properties` your project file gives its
-instances: an Enum by name, numbers, strings, booleans, and `Vector3`, `Vector2` or `Color3` as
-arrays), its own module cache, its own clock. Unit specs only:
+instances, as Rojo reads them: an Enum by name, numbers, strings, booleans, `Vector3`, `Vector2`
+or `Color3` as arrays, a `CFrame` as 12 numbers, a `Font` by its fields, and the explicit forms
+such as `{ "CFrame": { "position": [...], "orientation": [...] } }`, `{ "UDim2": [[0.5, 10], [1,
+0]] }`, `{ "Enum": 288 }` or `{ "Color3uint8": [255, 0, 0] }`), its own module cache, its own
+clock. Unit specs only:
 at the integration and end-to-end levels the engine is real, and `backstage()` errors there.
 
 Backstage lives in [`packages/backstage`](../../packages/backstage) and needs nothing from the

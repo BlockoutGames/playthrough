@@ -57,6 +57,13 @@ return Playthrough.spec(function()
 			expect(stage.game:GetService("Lighting").Ambient).toBe(Color3.new(0.5, 0.25, 1))
 		end)
 
+		test("builds a project file that writes its values in Rojo's explicit forms", function()
+			local tree = assert(sourcemap.tree("fixtures/demo/default.project.json", "rojo"))
+			local stage = Stage.new({ runtime = "packages/runtime/src", tree = tree }, nil, Mock)
+			local baseplate = stage.game:GetService("Workspace").Baseplate
+			expect({ baseplate.CFrame, baseplate.Size }).toEqual({ CFrame.new(0, -1, 0), Vector3.new(256, 2, 256) })
+		end)
+
 		test("gives each stage its own module cache", function()
 			local first, second = fixture(), fixture()
 			expect(first:require(LAMP)).never.toBe(second:require(LAMP))
