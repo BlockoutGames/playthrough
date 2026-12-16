@@ -142,7 +142,7 @@ $versionInfo = [WindowsExe]::VersionInfo([int] $numbers.Groups[1].Value, [int] $
 $manifest = @"
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="BlockoutGames.Playthrough" version="$($numbers.Groups[1].Value).$($numbers.Groups[2].Value).$($numbers.Groups[3].Value).0" processorArchitecture="amd64"/>
+  <assemblyIdentity type="win32" name="BlockoutGames.Playthrough" version="$($numbers.Groups[1].Value).$($numbers.Groups[2].Value).$($numbers.Groups[3].Value).0" processorArchitecture="*"/>
   <description>Playthrough: tests for Roblox games</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security>
