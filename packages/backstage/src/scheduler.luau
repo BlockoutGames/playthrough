@@ -3,7 +3,8 @@
 -- cloud's frame rate (60 Hz unless it says), on a fixed grid of the clock however advance slices
 -- it, each running `frame` (every stage's frame events), then the waits and delays due, then
 -- deferred work. `task` and the
--- clocks (os.clock, os.time, os.date, tick, time, elapsedTime) read this clock.
+-- clocks (os.clock, os.time, os.date, tick, time, elapsedTime) read this clock; os.clock also
+-- moves a tenth of a microsecond with every read, as a CPU clock moves between two reads.
 --
 -- Keeps: task.spawn, defer, delay, wait, cancel (synchronize and desynchronize do nothing),
 -- threads resumed in time order, at least one frame per wait. A thread is the stage's when the
@@ -17,6 +18,8 @@
 local scheduler = {}
 
 local UPTIME = 1000
+-- os.clock's step between two reads at one stage time: Roblox's is a CPU clock that always moves.
+local TICK = 1e-7
 -- Deferred work run by one flush before it gives up: work that defers itself forever.
 local LIMIT = 100000
 -- Stage seconds a wait on the spec's own thread moves the clock before it gives up.
@@ -218,10 +221,14 @@ function scheduler.new(frame: (dt: number) -> (), frameRate: number?): Scheduler
 		return epoch + now
 	end
 
+	local lastClock = 0
 	local clock = setmetatable({
 		-- A server that has run a while: code such as ProfileStore throttles on os.clock() > n.
+		-- Each read is later than the one before (Fusion recomputes only what changed since its
+		-- last read), and the stage's time once the clock moves past those steps.
 		clock = function(): number
-			return UPTIME + now
+			lastClock = math.max(UPTIME + now, lastClock + TICK)
+			return lastClock
 		end,
 		time = function(date: any?): number
 			return if date == nil then math.floor(unixTime()) else os.time(date)

@@ -388,6 +388,17 @@ return Playthrough.spec(function()
 			end).toThrow("task.wait(inf) on the spec's own thread waits past 600 seconds")
 		end)
 
+		test("os.clock moves with every read, and with the stage's clock", function()
+			local stage = fixture()
+			local clock = stage:require(GLOBALS).os.clock
+			local first = clock()
+			local second = clock()
+			expect(second > first).toBe(true)
+			expect(second - first).toBeCloseTo(0, 5)
+			stage:advance(1)
+			expect(clock()).toBe(first + 1)
+		end)
+
 		test("a thread cancelled or resumed early is not resumed again", function()
 			local stage = fixture()
 			local task = stage:require(GLOBALS).task

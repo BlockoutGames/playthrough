@@ -54,7 +54,9 @@ expect(player:GetAttribute("Coins")).toBe(90)
   fixed grid of the clock however you slice `advance`:
   RunService's events (`PreRender` on the client, `Stepped`, `Heartbeat`...), then the
   `task.wait` and `task.delay` threads due, then deferred work. `os.clock`, `os.time`, `tick`,
-  `time` and `DateTime.now` read the stage's clock. A wait on the spec's own thread
+  `time` and `DateTime.now` read the stage's clock; `os.clock` also moves a tenth of a
+  microsecond with every read, as Roblox's CPU clock does between two reads (Fusion recomputes
+  only what changed after its last read). A wait on the spec's own thread
   (`task.wait`, a signal's `Wait`, `WaitForChild`, `InvokeServer`) moves the clock until it is
   answered, so a spec can call code that waits; a coroutine the code runs inside a stage
   thread (`coroutine.wrap`, as evaera's Promise does) is the stage's, so its waits yield it. A
