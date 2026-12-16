@@ -57,7 +57,9 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `time` and `DateTime.now` read the stage's clock. A wait on the spec's own thread
   (`task.wait`, a signal's `Wait`, `WaitForChild`, `InvokeServer`) moves the clock until it is
   answered, so a spec can call code that waits; a coroutine the code runs inside a stage
-  thread (`coroutine.wrap`, as evaera's Promise does) is the stage's, so its waits yield it. Fake timers (`Playthrough.timers`,
+  thread (`coroutine.wrap`, as evaera's Promise does) is the stage's, so its waits yield it. A
+  `require` never yields: a stage reads its tree's files up front, so a module that requires
+  another lazily inside a stage thread or a coroutine finishes at once, as on Roblox. Fake timers (`Playthrough.timers`,
   `jest.useFakeTimers`) move the clock of each stage the test made with their own: `advance(2)` is `stage:advance(2)`.
 - **A short list of services**, each in its own file under
   [`packages/backstage/src/builtins`](../../packages/backstage/src/builtins) with what it

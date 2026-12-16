@@ -36,6 +36,7 @@ function stage.new(context: Context, given: any, Mock: any, Timers: any): any
 				treeProblem = context.treeProblem,
 				environment = environment,
 				stubs = context.stubs,
+				preread = true,
 			})
 		end,
 	}, given, Mock, Timers)
