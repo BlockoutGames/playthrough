@@ -94,7 +94,7 @@ rokit add rojo-rbx/rojo               # builds the test place, if the project ha
 Then, from your project's folder (an empty one works too):
 
 ```bash
-playthrough init      # playthrough.toml, a spec in tests/unit, tests/integration and tests/e2e, and the runtime
+playthrough init      # playthrough.toml, a spec per level, the runtime, and the skill and MCP server for AI agents
 playthrough doctor    # checks Studio, Rojo, the config and the runtime
 playthrough test      # unit specs in Lune, then integration and end-to-end specs in Studio
 ```

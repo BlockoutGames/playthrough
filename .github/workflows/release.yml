@@ -128,8 +128,6 @@ jobs:
         working-directory: packages/vscode
         run: |
           npm ci --ignore-scripts
-          # The Marketplace shows the extension's CHANGELOG.md: release-please keeps the root one.
-          cp ../../CHANGELOG.md CHANGELOG.md
           npm run package -- -o "../../dist/playthrough-vscode-$VERSION.vsix"
 
       - name: Attach the files and publish the release

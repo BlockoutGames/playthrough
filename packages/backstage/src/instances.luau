@@ -1,5 +1,5 @@
 --!strict
--- Roblox's instance tree as unit specs in Lune see it: the project's instances from the Rojo (or
+-- Roblox's instance tree as code in Lune sees it: a project's instances from its Rojo (or
 -- Argon) sourcemap, built as Lune's own Roblox instances (@lune/roblox). `script`, `game` and
 -- `workspace` have Roblox's members (names, Parent, children, attributes, FindFirstChild,
 -- GetChildren, GetDescendants, IsA, Clone, Destroy), and `Instance.new` trees can be parented
@@ -8,20 +8,29 @@
 -- Lune's instances hold properties, not the engine behind them: no signals (Changed, ChildAdded,
 -- GetPropertyChangedSignal), no physics, and a part's Position and CFrame are not linked.
 
-local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
-local paths = require("../util/paths")
-local place = require("../studio/place")
+local reflection = require("./reflection")
 
 local instances = {}
 
-export type Node = { name: string, className: string, filePaths: { string }?, children: { Node }? }
+-- `properties`: the project file's $properties for the instance, as its JSON gives them.
+export type Node = {
+	name: string,
+	className: string,
+	filePaths: { string }?,
+	children: { Node }?,
+	properties: { [string]: any }?,
+}
 
 export type Tree = {
 	game: any,
 	scriptOf: (file: string) -> any?, -- the instance a file became, or nil when it is not in the tree
 	fileOf: (instance: any) -> string?, -- the module file behind an instance, or nil
 	nameOf: (instance: any) -> string?, -- the instance's name, or nil for anything else
+	root: Node, -- the sourcemap it was built from, for stages that build their own
+	signalBehavior: string?, -- the project's Workspace.SignalBehavior, when it sets one
+	-- A ModuleScript the code made at run time: its full name and Source, or nil (stages only).
+	sourceOf: ((instance: any) -> (string?, string?))?,
 }
 
 -- Set on a game whose WaitForChild gives an empty child for one that is missing (for listing
@@ -29,8 +38,8 @@ export type Tree = {
 local LENIENT = "PlaythroughLenient"
 
 -- Lune's instances have no WaitForChild. Nothing appears later in Lune: a child that is not there
--- now never will be. Registered once per process: a spec may load this module again.
-pcall(roblox.implementMethod, "Instance", "WaitForChild", function(self: any, name: string): any
+-- now never will be.
+function instances.waitForChild(self: any, name: string): any
 	local child = self:FindFirstChild(name)
 	if child then
 		return child
@@ -42,12 +51,21 @@ pcall(roblox.implementMethod, "Instance", "WaitForChild", function(self: any, na
 		return made
 	end
 	error(`WaitForChild: {name} is not a child of {self:GetFullName()}`, 2)
-end)
+end
+-- Registered once per process: a spec may load this module again, and the first copy's stays.
+pcall(roblox.implementMethod, "Instance", "WaitForChild", instances.waitForChild)
+
+-- Forward slashes, no doubled or trailing ones: a sourcemap's paths and a caller's agree.
+local function normalize(path: string): string
+	local forward = string.gsub(path, "\\", "/")
+	local collapsed = string.gsub(forward, "//+", "/")
+	return (string.gsub(collapsed, "(.)/$", "%1"))
+end
 
 local function sourceFile(node: Node): string?
 	for _, file in (node.filePaths or {}) :: { string } do
 		if string.match(file, "%.luau?$") then
-			return paths.normalize(file)
+			return normalize(file)
 		end
 	end
 	return nil
@@ -66,17 +84,55 @@ local function make(node: Node, parent: any): any
 	return if made then instance else roblox.Instance.new("Folder")
 end
 
-function instances.new(root: Node, lenient: boolean?): Tree
+-- `value` as the project file writes it, in the form property `name` of `instance` takes: an Enum
+-- item by name, a Vector3, Vector2 or Color3 from an array, or the value itself.
+-- shortcut: Rojo's explicit forms ({ "Vector3": [...] }) and other array types are left out; add them when a project sets one.
+local function projectValue(instance: any, name: string, value: any): any
+	local datatype = reflection.datatype(instance.ClassName, name) or ""
+	local enum = string.match(datatype, "^Enum%.(.+)$")
+	if enum and type(value) == "string" then
+		return (roblox :: any).Enum[enum][value]
+	elseif type(value) == "table" and (datatype == "Vector3" or datatype == "Vector2" or datatype == "Color3") then
+		return (roblox :: any)[datatype].new(table.unpack(value))
+	end
+	return value
+end
+
+function instances.new(root: Node, lenient: boolean?, signalBehavior: string?): Tree
 	local game = roblox.Instance.new("DataModel")
 	game.Name = root.name
 	local byFile: { [string]: any } = {}
 	local fileOf: { [any]: string } = {}
 	game:SetAttribute(LENIENT, lenient == true)
 
+	local function assign(instance: any, node: Node)
+		for name, value in (node.properties or {}) :: { [string]: any } do
+			local ok = pcall(function()
+				-- Rojo's two that are no property: Tags (CollectionService's) and Attributes.
+				if name == "Tags" then
+					for _, tag in value do
+						instance:AddTag(tag)
+					end
+				elseif name == "Attributes" then
+					for key, attribute in value do
+						instance:SetAttribute(key, attribute)
+					end
+				else
+					instance[name] = projectValue(instance, name, value)
+				end
+			end)
+			if not ok then
+				error(`the project file sets {node.name}.{name} to a value it cannot take: {tostring(value)}`, 0)
+			end
+		end
+	end
+	assign(game, root)
+
 	local function build(node: Node, parent: any)
 		local instance = make(node, parent)
 		instance.Name = node.name
 		instance.Parent = parent
+		assign(instance, node)
 		local file = sourceFile(node)
 		if file then
 			byFile[file] = instance
@@ -93,7 +149,7 @@ function instances.new(root: Node, lenient: boolean?): Tree
 	return {
 		game = game,
 		scriptOf = function(file: string): any?
-			return byFile[paths.normalize(file)]
+			return byFile[normalize(file)]
 		end,
 		fileOf = function(instance: any): string?
 			return fileOf[instance]
@@ -101,20 +157,9 @@ function instances.new(root: Node, lenient: boolean?): Tree
 		nameOf = function(instance: any): string?
 			return if typeof(instance) == "Instance" then instance.Name else nil
 		end,
+		root = root,
+		signalBehavior = signalBehavior,
 	}
-end
-
--- The project's tree, for specs written for Roblox (require(script.Parent.Module)), or why there
--- is none: a project with no builder installed still runs its path-based specs.
-function instances.fromProject(project: string, builder: string, lenient: boolean?): (Tree?, string?)
-	if not fs.isFile(project) then
-		return nil, `there is no project file at {project}`
-	end
-	local made, map = pcall(place.sourcemap, project, builder)
-	if not made then
-		return nil, tostring(map)
-	end
-	return instances.new(map, lenient), nil
 end
 
 return instances
