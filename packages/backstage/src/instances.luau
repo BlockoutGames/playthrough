@@ -9,10 +9,18 @@
 -- GetPropertyChangedSignal), no physics, and a part's Position and CFrame are not linked.
 
 local roblox = require("@lune/roblox")
+local reflection = require("./reflection")
 
 local instances = {}
 
-export type Node = { name: string, className: string, filePaths: { string }?, children: { Node }? }
+-- `properties`: the project file's $properties for the instance, as its JSON gives them.
+export type Node = {
+	name: string,
+	className: string,
+	filePaths: { string }?,
+	children: { Node }?,
+	properties: { [string]: any }?,
+}
 
 export type Tree = {
 	game: any,
@@ -76,6 +84,20 @@ local function make(node: Node, parent: any): any
 	return if made then instance else roblox.Instance.new("Folder")
 end
 
+-- `value` as the project file writes it, in the form property `name` of `instance` takes: an Enum
+-- item by name, a Vector3, Vector2 or Color3 from an array, or the value itself.
+-- shortcut: Rojo's explicit forms ({ "Vector3": [...] }) and other array types are left out; add them when a project sets one.
+local function projectValue(instance: any, name: string, value: any): any
+	local datatype = reflection.datatype(instance.ClassName, name) or ""
+	local enum = string.match(datatype, "^Enum%.(.+)$")
+	if enum and type(value) == "string" then
+		return roblox.Enum[enum][value]
+	elseif type(value) == "table" and (datatype == "Vector3" or datatype == "Vector2" or datatype == "Color3") then
+		return roblox[datatype].new(table.unpack(value))
+	end
+	return value
+end
+
 function instances.new(root: Node, lenient: boolean?, signalBehavior: string?): Tree
 	local game = roblox.Instance.new("DataModel")
 	game.Name = root.name
@@ -83,10 +105,23 @@ function instances.new(root: Node, lenient: boolean?, signalBehavior: string?): 
 	local fileOf: { [any]: string } = {}
 	game:SetAttribute(LENIENT, lenient == true)
 
+	local function assign(instance: any, node: Node)
+		for name, value in node.properties or {} do
+			local ok = pcall(function()
+				instance[name] = projectValue(instance, name, value)
+			end)
+			if not ok then
+				error(`the project file sets {node.name}.{name} to a value it cannot take: {tostring(value)}`, 0)
+			end
+		end
+	end
+	assign(game, root)
+
 	local function build(node: Node, parent: any)
 		local instance = make(node, parent)
 		instance.Name = node.name
 		instance.Parent = parent
+		assign(instance, node)
 		local file = sourceFile(node)
 		if file then
 			byFile[file] = instance

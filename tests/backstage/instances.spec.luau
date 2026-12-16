@@ -1,5 +1,6 @@
 --!strict
--- A project's instance tree (packages/backstage/src/instances.luau): Lune's WaitForChild.
+-- A project's instance tree (packages/backstage/src/instances.luau): Lune's WaitForChild, and
+-- the project file's properties.
 local Playthrough = require("../../packages/runtime/src")
 local instances = require("../../packages/backstage/src/instances")
 local test, expect = Playthrough.test, Playthrough.expect
@@ -20,5 +21,16 @@ return Playthrough.spec(function()
 		expect(function()
 			strict:WaitForChild("Built") -- the method Lune's instances get
 		end).toThrow("is not a child")
+	end)
+
+	test("a node's properties are set on its instance, and one it cannot take errors", function()
+		local root = {
+			name = "Game",
+			className = "DataModel",
+			children = { { name = "Lighting", className = "Lighting", properties = { Brightness = "bright" } } },
+		}
+		expect(function()
+			instances.new(root)
+		end).toThrow("the project file sets Lighting.Brightness to a value it cannot take: bright")
 	end)
 end)
