@@ -685,6 +685,63 @@ return Playthrough.spec(function()
 			end).toThrow("DataStoreService can't be used from the client")
 		end)
 
+		test("answers a client's startup calls as a desktop does", function()
+			local stage = fixture({ side = "client", signals = "immediate" })
+			local g = stage:require(GLOBALS)
+			local service = function(name: string): any
+				return stage.game:GetService(name)
+			end
+			local gui = service("GuiService")
+			expect({ gui:GetGuiInset() }).toEqual({ Vector2.zero, Vector2.zero })
+			expect(gui:IsTenFootInterface()).toBe(false)
+
+			local actions = service("ContextActionService")
+			local bind = stage:stub("ContextActionService", "BindActionAtPriority")
+			local function handler() end
+			actions:BindAction("Menu", handler, false, g.Enum.KeyCode.M)
+			actions:BindActionAtPriority("Inventory", handler, true, 2000, g.Enum.KeyCode.I)
+			expect(bind).toHaveBeenCalledWith(actions, "Inventory", handler, true, 2000, g.Enum.KeyCode.I)
+			expect(actions:GetButton("Inventory")).toBeNil()
+			actions:UnbindAction("Menu")
+			actions:UnbindAllActions()
+
+			local teleport = service("TeleportService")
+			expect(teleport:GetLocalPlayerTeleportData()).toBeNil()
+			expect(teleport:GetArrivingTeleportGui()).toBeNil()
+			teleport:SetTeleportGui(stage.Instance.new("ScreenGui"))
+			expect(teleport:GetTeleportSetting("Lobby")).toBeNil()
+			teleport:SetTeleportSetting("Lobby", 3)
+			expect(teleport:GetTeleportSetting("Lobby")).toBe(3)
+
+			local sound = stage.Instance.new("Sound")
+			sound.SoundId = "rbxassetid://9"
+			sound.TimePosition = 4
+			expect({ sound.IsPlaying, sound.IsPaused, sound.TimeLength }).toEqual({ false, true, 0 })
+			local heard = {}
+			for _, event in { "Played", "Paused", "Resumed", "Stopped" } do
+				sound[event]:Connect(function(id: string)
+					table.insert(heard, `{event} {id} {sound.Playing}`)
+				end)
+			end
+			sound:Play()
+			expect({ sound.Playing, sound.IsPlaying, sound.IsPaused }).toEqual({ true, true, false })
+			sound:Pause()
+			sound:Resume()
+			sound:Stop()
+			expect({ sound.Playing, sound.IsPlaying, sound.IsPaused, sound.TimePosition }).toEqual({
+				false,
+				false,
+				true,
+				0,
+			})
+			expect(heard).toEqual({
+				"Played rbxassetid://9 true",
+				"Paused rbxassetid://9 false",
+				"Resumed rbxassetid://9 true",
+				"Stopped rbxassetid://9 false",
+			})
+		end)
+
 		test("refuses userId on the server and unknown options", function()
 			expect(function()
 				Playthrough.backstage({ userId = 1 } :: any)

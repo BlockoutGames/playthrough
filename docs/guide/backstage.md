@@ -109,6 +109,17 @@ expect(player:GetAttribute("Coins")).toBe(90)
   `IsFocused`, `Focused`, `FocusLost(enterPressed, nil)` and UserInputService's
   `GetFocusedTextBox`, `TextBoxFocused` and `TextBoxFocusReleased`, one TextBox focused at a time
   per stage (nothing types or clicks: the spec calls these). The real ProfileStore runs on them.
+  What a client's startup calls (TopbarPlus and the like) answers as a desktop does:
+  GuiService's `GetGuiInset` (no inset: a stage has no top bar; stub it for one) and
+  `IsTenFootInterface` (false); ContextActionService's `BindAction`, `BindActionAtPriority`,
+  `UnbindAction` and `UnbindAllActions` bind nothing, as no key is ever pressed (a spy on
+  `BindAction` holds the handler to call), and `GetButton` is nil (no touch buttons);
+  TeleportService's `GetLocalPlayerTeleportData` and `GetArrivingTeleportGui` are nil,
+  `SetTeleportGui` is quiet, and `SetTeleportSetting` keeps what `GetTeleportSetting` reads
+  (nothing teleports: stub `TeleportAsync`). A Sound's `Play`, `Pause`, `Resume` and `Stop` set
+  `Playing`, `IsPlaying` and `IsPaused` (`Stop` also puts `TimePosition` back to 0) and fire
+  `Played`, `Paused`, `Resumed` and `Stopped` with its `SoundId`; there is no audio, so
+  `TimePosition` stands still and `Ended` fires only when the spec fires it.
 - **Several servers and their clients.** Stages made with one `Playthrough.cloud()` share its
   clock, DataStores, MessagingService and MemoryStoreService, as the servers of one game do. A
   client stage made with `server = serverStage` joins that server as a player; its remotes fire
@@ -172,7 +183,7 @@ the wrong type, a bad attribute name), the message is a string in Lune's words.
 A property the engine owns and Lune has no value for (`Humanoid.Health`, `AbsoluteSize`,
 `Player.UserId`) errors until the spec gives it one with `stage:set`; for instances the code makes
 itself, set the class: `stage:set("GuiBase2d", "AbsoluteSize", Vector2.new(380, 120))`. A stage has no physics
-simulation, rendering, replication, pathfinding, sound or web services: stub what your module calls, or test
+simulation, rendering, replication, pathfinding, audio or web services: stub what your module calls, or test
 it at the integration level.
 
 ## Pitfalls

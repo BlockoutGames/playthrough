@@ -140,6 +140,8 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			require("@self/builtins/Plugin"),
 			require("@self/builtins/TextBox"),
 			require("@self/builtins/Settings"),
+			require("@self/builtins/Client"),
+			require("@self/builtins/Sound"),
 		} :: { (Engine.Engine) -> any }
 	do
 		for name, value in install(engine) or {} do
