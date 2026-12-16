@@ -763,6 +763,21 @@ return Playthrough.spec(function()
 			expect(player.Parent).toBeNil()
 		end)
 
+		test("join fires PlayerAdded inside it under Immediate, and at the end of its step under Deferred", function()
+			for _, signals in { "immediate", "deferred" } do
+				local stage = fixture({ signals = signals })
+				local log = {}
+				stage.game:GetService("Players").PlayerAdded:Connect(function()
+					table.insert(log, "added")
+				end)
+				stage.task.defer(table.insert, log, "deferred earlier")
+				stage:join()
+				expect(log).toEqual(
+					if signals == "immediate" then { "added", "deferred earlier" } else { "deferred earlier", "added" }
+				)
+			end
+		end)
+
 		test("a player code takes out of Players, by Parent = nil or Destroy, fires PlayerRemoving", function()
 			local stage = fixture()
 			local players = stage.game:GetService("Players")

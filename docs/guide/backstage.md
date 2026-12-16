@@ -27,8 +27,14 @@ expect(player:GetAttribute("Coins")).toBe(90)
 - **Every event, by Roblox's reflection.** `Changed`, `GetPropertyChangedSignal`,
   `ChildAdded`/`ChildRemoved`, `DescendantAdded`/`DescendantRemoving`, `AncestryChanged`,
   `Destroying`, `AttributeChanged` and `GetAttributeChangedSignal` fire when code writes through
-  them. They run at once or deferred, as your place's `Workspace.SignalBehavior` says (deferred
-  when it says nothing, as on Roblox); `backstage({ signals = "immediate" })` overrides it.
+  them. They run at once or deferred, as your project file's `Workspace.SignalBehavior` says;
+  `backstage({ signals = "immediate" })` overrides it. When it says nothing a stage defers, as
+  places made from Studio's templates are set to. Roblox's own `Default` still runs as
+  `Immediate` ([Deferred events](https://create.roblox.com/docs/scripting/events/deferred)), so a
+  place Rojo builds from a project that sets nothing runs immediate on Roblox: set
+  `SignalBehavior` in the project file and the stage and Roblox agree. Deferred handlers run at
+  the next resumption point, and every stage call (`join`, `fire`, `set`, `advance`...) ends at
+  one, so they have run when the call returns.
 - **Roblox's rules where Lune is looser or stricter.** `Destroy` leaves an instance readable with
   its `Parent` locked and its connections gone (setting the `Parent` it has, `nil`, is no change,
   so Roblox lets it pass, as Fusion's cleanup relies on); read-only properties refuse writes; a callback
@@ -177,7 +183,7 @@ it at the integration level.
 | `stage.Enum` | The Enum the stage's code sees: its EnumItems for a spec to pass straight to the stage's modules. |
 | `stage.task` | The stage's `task` (`spawn`, `defer`, `delay`, `wait`, `cancel`), for a spec to run code in a stage thread as the engine would: `stage.task.spawn(Service.start)` runs a service's loop, which then waits on the stage's clock. `spawn` and `wait` end as a stage call does; `defer` and `delay` only queue. |
 | `stage.plugin` | In a stage made with `plugin = true`, the Plugin your plugin's scripts see as `plugin`: `CreateToolbar` and its `CreateButton`, `CreateDockWidgetPluginGui` (and `Async`, with `DockWidgetPluginGuiInfo.new`) make instances inside it to find and `stage:fire` (`Click`, `Unloading`); `GetSetting` and `SetSetting` keep values for the stage; stub any other method (`OpenScript`). Plugin-only, so no integration contract checks it against Studio. |
-| `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. A join copies StarterGui into the `PlayerGui` (and on a client StarterPlayerScripts into `PlayerScripts`); a spawn copies StarterCharacterScripts into the character and StarterPack into the `Backpack`, as Roblox does (scripts copied do not run). `leave` fires `PlayerRemoving`, then takes the player out of Players and destroys its character at once, as Roblox does: work a handler defers, and a deferred handler, find it gone. Code that takes a player out of Players (`player.Parent = nil`, `player:Destroy()`) leaves it the same way, `PlayerRemoving` firing once it is out. |
+| `stage:join(userId?)`, `stage:leave(player)`, `stage:spawn(player)` | Players come and go; `spawn` gives a character and returns it. A join fires `PlayerAdded`: under `Immediate` its handlers run inside `join`, under `Deferred` at the end of the join's step, after work deferred before it (both before `join` returns). A join copies StarterGui into the `PlayerGui` (and on a client StarterPlayerScripts into `PlayerScripts`); a spawn copies StarterCharacterScripts into the character and StarterPack into the `Backpack`, as Roblox does (scripts copied do not run). `leave` fires `PlayerRemoving`, then takes the player out of Players and destroys its character at once, as Roblox does: work a handler defers, and a deferred handler, find it gone. Code that takes a player out of Players (`player.Parent = nil`, `player:Destroy()`) leaves it the same way, `PlayerRemoving` firing once it is out. |
 | `stage:advance(seconds, options?)` | Moves the clock on in frames (60 Hz unless `frameRate` says). `advance(0)` runs what is deferred. `{ frames = false }` runs no frames: the clock jumps from each `task.wait` and `task.delay` due to the next, in order, then to the end (below). |
 | `stage:close()` | Every player leaves, `BindToClose` runs and the clock moves until it returns (30 seconds at most), then the stage's frames stop. A client stage closing leaves its server. |
 | `stage:purchase(player, productId)` | `ProcessReceipt` runs with Roblox's receipt; returns its decision. Not granted, the receipt is offered again (same `PurchaseId`) when the player joins again. |
