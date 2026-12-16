@@ -31,7 +31,8 @@ explore.BUDGET = 20 -- seconds of searching, after which only the calls already 
 local HEADER = "Characterises %s as it behaves today (playthrough generate). Review each expectation: "
 	.. "one that looks wrong is a bug in the module; fix the module, then generate again."
 local RUNS = 2 -- times the written spec must pass whole
-local ROUNDS = 8 -- rounds of the search at most
+local ROUNDS = 8 -- rounds a learning call goes on learning at most
+local MAX_ROUNDS = 40 -- rounds of the search at most
 explore.POOL = 400 -- calls in one round at most
 local VARIANTS = 40 -- changed copies of one kept call at most
 local VALID = 400 -- calls that ran and could be tests, kept for minimising at most
@@ -419,7 +420,8 @@ local function build(
 	end
 
 	-- Round by round: run the pool, keep what reaches new code, and make the next pool from it.
-	for round = 1, ROUNDS do
+	local waiting: { sandbox.Candidate } = {} -- calls past a round's cap, for the next
+	for round = 1, MAX_ROUNDS do
 		local run = sandbox.run(context, pool)
 		local nextPool: { sandbox.Candidate }, front = {}, 0
 		-- What a learning call built goes `first`, ahead of the changes of other calls, so the round's
@@ -626,27 +628,29 @@ local function build(
 				end
 			end
 		end
-		if #nextPool == 0 or os.clock() - started > explore.BUDGET then
+		-- What a round's cap left over runs in the next, behind what learning calls built and ahead of
+		-- the new changes: the search ends when nothing is left to try, not when a round is full.
+		local queue = table.move(nextPool, 1, front, 1, {})
+		table.move(waiting, 1, #waiting, #queue + 1, queue)
+		table.move(nextPool, front + 1, #nextPool, #queue + 1, queue)
+		if #queue == 0 or os.clock() - started > explore.BUDGET then
 			break
 		end
 		-- The members take turns, so one with many changes to try leaves room for the others.
 		local byMember: { [string]: { sandbox.Candidate } }, members = {}, {}
-		for _, each in nextPool do
+		for _, each in queue do
 			if not byMember[each.member] then
 				byMember[each.member] = {}
 				table.insert(members, each.member)
 			end
 			table.insert(byMember[each.member], each)
 		end
-		-- One past the cap is untried again, so a later call's changes may bring it back.
-		pool = {}
-		for turn = 1, #nextPool do
+		pool, waiting = {}, {}
+		for turn = 1, #queue do
 			for _, member in members do
 				local each = byMember[member][turn]
-				if each and #pool < explore.POOL then
-					table.insert(pool, each)
-				elseif each then
-					tried[code(each)] = nil
+				if each then
+					table.insert(if #pool < explore.POOL then pool else waiting, each)
 				end
 			end
 		end

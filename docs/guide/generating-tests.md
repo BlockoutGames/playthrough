@@ -126,7 +126,8 @@ kept call ran (it counts lines and branches as `--coverage` does), for up to 20 
   written as `table.create(50, 1)`.
   Before those, each argument, or field of a table argument, is made equal to another of its
   type, so a check such as `trade.from == userId` takes both ways.
-  The members take turns too, so one with many changes leaves room for the rest. A call at a
+  The members take turns too, so one with many changes leaves room for the rest; what a round
+  has no room for runs in the next, so the search ends when nothing is left to try. A call at a
   number the source holds that takes another branch than the call it came from is kept too, so
   a test fails when a comparison moves (`>=` to `>`).
 - **Arguments it learns.** An argument with no type, or one it could only build as `{}`, is first
