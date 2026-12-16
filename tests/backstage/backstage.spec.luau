@@ -61,7 +61,9 @@ return Playthrough.spec(function()
 			local tree = assert(sourcemap.tree("fixtures/demo/default.project.json", "rojo"))
 			local stage = Stage.new({ runtime = "packages/runtime/src", tree = tree }, nil, Mock)
 			local baseplate = stage.game:GetService("Workspace").Baseplate
-			expect({ baseplate.CFrame, baseplate.Size }).toEqual({ CFrame.new(0, -1, 0), Vector3.new(256, 2, 256) })
+			expect({ baseplate.CFrame, baseplate.Size }).toEqual(
+				{ CFrame.new(0, -1, 0), Vector3.new(256, 2, 256) } :: { any }
+			)
 		end)
 
 		test("gives each stage its own module cache", function()
@@ -760,7 +762,7 @@ return Playthrough.spec(function()
 			local sound = stage.Instance.new("Sound")
 			sound.SoundId = "rbxassetid://9"
 			sound.TimePosition = 4
-			expect({ sound.IsPlaying, sound.IsPaused, sound.TimeLength }).toEqual({ false, true, 0 })
+			expect({ sound.IsPlaying, sound.IsPaused, sound.TimeLength }).toEqual({ false, true, 0 } :: { any })
 			local heard = {}
 			for _, event in { "Played", "Paused", "Resumed", "Stopped" } do
 				sound[event]:Connect(function(id: string)
@@ -777,7 +779,7 @@ return Playthrough.spec(function()
 				false,
 				true,
 				0,
-			})
+			} :: { any })
 			expect(heard).toEqual({
 				"Played rbxassetid://9 true",
 				"Paused rbxassetid://9 false",
@@ -1066,7 +1068,7 @@ return Playthrough.spec(function()
 			local stage = fixture()
 			local g = stage:require(GLOBALS)
 			local part = stage.Instance.new("Part", stage.game:GetService("Workspace"))
-			local function problem(run: () -> ()): any
+			local function problem(run: () -> ...any): any
 				local _, raised = pcall(run)
 				return raised
 			end

@@ -60,7 +60,7 @@ return Playthrough.spec(function()
 			Enum.Material.Neon,
 			true,
 			0.25,
-		})
+		} :: { any })
 		expect(part:HasTag("Lit")).toBe(true)
 		expect(built("Part", { CFrame = { 1, 2, 3, 0, 0, 1, 0, 1, 0, -1, 0, 0 } }).CFrame).toBe(turned)
 		expect(built("Part", { BrickColor = { BrickColor = 194 } }).BrickColor).toBe(BrickColor.new(194))
@@ -72,19 +72,21 @@ return Playthrough.spec(function()
 		expect({ frame.Size, frame.BackgroundColor3 }).toEqual({
 			UDim2.new(0.5, 10, 1, -20),
 			Color3.fromRGB(255, 0, 51),
-		})
+		} :: { any })
 		expect(built("UICorner", { CornerRadius = { UDim = { 0, 8 } } }).CornerRadius).toBe(UDim.new(0, 8))
 		expect(built("ParticleEmitter", { Lifetime = { NumberRange = { 1, 2 } } }).Lifetime).toBe(NumberRange.new(1, 2))
 		local image = built("ImageLabel", {
 			SliceCenter = { Rect = { { 1, 2 }, { 3, 4 } } },
 			Image = { ContentId = "rbxassetid://1" },
+			ImageRectOffset = { Vector2 = { 5, 6 } },
 			ImageContent = { Content = { Uri = "rbxassetid://2" } },
 		})
-		expect({ image.SliceCenter, image.Image, image.ImageContent }).toEqual({
+		expect({ image.SliceCenter, image.Image, image.ImageRectOffset, image.ImageContent }).toEqual({
 			Rect.new(1, 2, 3, 4),
 			"rbxassetid://1",
+			Vector2.new(5, 6),
 			Content.fromUri("rbxassetid://2"),
-		})
+		} :: { any })
 		expect(built("ImageLabel", { ImageContent = { Content = "None" } }).ImageContent).toBe(Content.none)
 		expect(built("ImageLabel", { ImageContent = "rbxassetid://3" }).ImageContent).toBe(
 			Content.fromUri("rbxassetid://3")
@@ -97,7 +99,7 @@ return Playthrough.spec(function()
 			Text = { String = "Hi" },
 			LayoutOrder = { Int32 = 2 },
 		})
-		expect({ label.FontFace, label.Text, label.LayoutOrder }).toEqual({ bold, "Hi", 2 })
+		expect({ label.FontFace, label.Text, label.LayoutOrder }).toEqual({ bold, "Hi", 2 } :: { any })
 		expect(built("TextLabel", { FontFace = { family = "rbxasset://fonts/families/GothamSSm.json" } }).FontFace).toBe(
 			Font.new("rbxasset://fonts/families/GothamSSm.json")
 		)

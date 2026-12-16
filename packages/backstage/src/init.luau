@@ -159,13 +159,13 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 
 	local Instance = table.freeze({
 		new = function(className: string, parent: any?): any
-			local made, real = pcall(roblox.Instance.new, className)
-			if not made and #reflection.lineage(className) > 0 then
+			local created, real = pcall(roblox.Instance.new, className)
+			if not created and #reflection.lineage(className) > 0 then
 				error(
 					`{className} is newer than Lune's reflection database, so a stage cannot make one: stage:mock the module that makes it, or test this at the integration level`,
 					2
 				)
-			elseif not made then
+			elseif not created then
 				error(`Unable to create an Instance of type "{className}"`, 0)
 			end
 			membrane.made(real)

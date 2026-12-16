@@ -86,7 +86,7 @@ end
 local function twinOf(class: string, key: string): string?
 	local datatype = reflection.datatype(class, key)
 	local base = string.match(key, "^(.+)Content$") or key
-	local names = if datatype == "ContentId"
+	local names: { string } = if datatype == "ContentId"
 		then { key .. "Content", (string.gsub(key, "I[dD]$", "")) .. "Content" }
 		else { base, base .. "Id", base .. "ID" }
 	for _, name in names do
