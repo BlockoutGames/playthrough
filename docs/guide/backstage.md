@@ -79,6 +79,8 @@ expect(player:GetAttribute("Coins")).toBe(90)
   another lazily inside a stage thread or a coroutine finishes at once, as on Roblox. A stage
   thread that waits on Lune itself (an `@lune/fs` read) fails the stage call that ran it. Fake timers (`Playthrough.timers`,
   `jest.useFakeTimers`) move the clock of each stage the test made with their own: `advance(2)` is `stage:advance(2)`.
+  The spec's own `task`, called in a stage thread (`stage.task.spawn(function() task.wait(10) end)`),
+  is that stage's, real or fake timers alike: it waits on the stage's clock and counts in `stage:stats()`.
 - **A short list of services**, each in its own file under
   [`packages/backstage/src/builtins`](../../packages/backstage/src/builtins) with what it
   keeps and what it does not claim: Players (join, leave, spawn, `PlayerAdded`, `LocalPlayer`,

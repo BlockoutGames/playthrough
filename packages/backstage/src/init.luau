@@ -566,6 +566,8 @@ function backstage.new(context: Context, given: Options?, Mock: any, Timers: any
 			finish()
 		end,
 		timers = scheduler.timers,
+		owns = scheduler.owns,
+		task = scheduler.task,
 	}
 	self[INTERNALS] = { engine = engine, api = api, clock = clock } -- the clock lives as long as the stage
 	if Timers then
